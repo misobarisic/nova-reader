@@ -688,14 +688,19 @@ pub(crate) fn set_timeline_posters(ui: &AppWindow, matches: impl Fn(&str) -> boo
             }
         }
     }
-    let shelf = bridge.get_shelf();
-    for index in 0..shelf.row_count() {
-        if let Some(mut row) = shelf.row_data(index)
-            && matches(row.artwork_key.as_str())
-            && row.poster != *image
-        {
-            row.poster = image.clone();
-            shelf.set_row_data(index, row);
+    // History's shelf and Library's "Continue reading" shelf.
+    for shelf in [
+        bridge.get_shelf(),
+        ui.global::<crate::LibraryBridge>().get_shelf(),
+    ] {
+        for index in 0..shelf.row_count() {
+            if let Some(mut row) = shelf.row_data(index)
+                && matches(row.artwork_key.as_str())
+                && row.poster != *image
+            {
+                row.poster = image.clone();
+                shelf.set_row_data(index, row);
+            }
         }
     }
 }
