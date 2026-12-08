@@ -8,7 +8,7 @@ import { LibraryScroll } from "@NovaUiBase/library-scroll.slint";
 import { Spinner } from "std-widgets.slint";
 import { ItemRow, ShelfEntry } from "@NovaUiShared";
 import { Appearance } from "@NovaUiShared";
-import { SeriesGrid } from "library-cards.slint";
+import { SeriesGrid, LibraryViewSwitch } from "library-cards.slint";
 import { LibrarySearchReveal } from "library-search.slint";
 import { CinemaIconButton, CinemaChip, CinemaSectionHeader, CinemaFocusRing } from "cinema-controls.slint";
 
@@ -54,11 +54,8 @@ component LibrarySortMenu inherits Rectangle {
     in property <bool> descending;
     in property <length> anchor-x;
     in property <length> anchor-y;
-    // The header's one "Sort and view" button also switches grid and list.
-    in property <bool> list-view;
     callback picked-sort(int);
     callback picked-direction(bool);
-    callback picked-view(bool);
     callback closed;
     private property <[SortChoice]> choices: [
         { label: @tr("Last read"), code: 3 },
@@ -76,7 +73,7 @@ component LibrarySortMenu inherits Rectangle {
     animate scale-progress { duration: root.motion ? (root.shown ? Anim.player_fade : Anim.player_fast) : 0ms; easing: cubic-bezier(0.2, 0.85, 0.3, 1); }
     animate fade-progress { duration: root.motion ? Anim.player_fast : 0ms; easing: ease-out; }
     changed motion => { root.scale-progress = root.shown ? 1 : 0; root.fade-progress = root.shown ? 1 : 0; }
-    // Keyboard selection over the five sorts, two directions and two views.
+    // Keyboard selection over the five sorts and two directions.
     private property <int> focus-index: 0;
     init => { reveal.start(); }
     reveal := Timer {
@@ -94,8 +91,7 @@ component LibrarySortMenu inherits Rectangle {
     }
     function activate(index: int) {
         if index < 5 { root.picked-sort(root.choices[index].code); }
-        else if index < 7 { root.picked-direction(index == 5); }
-        else { root.picked-view(index == 8); }
+        else { root.picked-direction(index == 5); }
         root.dismiss();
     }
     key := FocusScope {
@@ -104,7 +100,7 @@ component LibrarySortMenu inherits Rectangle {
             if e.text == Key.Escape || e.text == Key.Back { root.dismiss(); return accept; }
             if e.text == Key.DownArrow || e.text == Key.UpArrow {
                 SettingsStyle.keyboard-mode = true;
-                root.focus-index = Math.mod(root.focus-index + (e.text == Key.UpArrow ? 8 : 1), 9);
+                root.focus-index = Math.mod(root.focus-index + (e.text == Key.UpArrow ? 6 : 1), 7);
                 return accept;
             }
             if (e.text == Key.Return || e.text == " ") && !e.repeat { root.activate(root.focus-index); return accept; }
@@ -149,21 +145,6 @@ component LibrarySortMenu inherits Rectangle {
                     label: @tr("Ascending"); checked: !root.descending;
                     focused: root.focus-index == 6 && key.has-focus; live: root.shown;
                     activated => { root.activate(6); }
-                }
-                Rectangle { height: 9px; Rectangle { y: 4px; height: 1px; background: Theme.current.border_medium; } }
-                Text {
-                    text: @tr("View"); color: Theme.current.text_muted; font-size: 12px; font-weight: 600;
-                    height: 28px; vertical-alignment: center;
-                }
-                SortMenuItem {
-                    label: @tr("Grid view"); checked: !root.list-view;
-                    focused: root.focus-index == 7 && key.has-focus; live: root.shown;
-                    activated => { root.activate(7); }
-                }
-                SortMenuItem {
-                    label: @tr("List view"); checked: root.list-view;
-                    focused: root.focus-index == 8 && key.has-focus; live: root.shown;
-                    activated => { root.activate(8); }
                 }
             }
         }
@@ -474,7 +455,7 @@ export component LibraryPage inherits Rectangle {
                         icon: root.search-open ? @image-url("../../assets/icons/navigation/close.svg") : @image-url("../../assets/icons/navigation/search.svg");
                         clicked => { root.toggle-search(); }
                     }
-                    // Sort and view in one menu; the glyph shows the direction.
+                    // Sort opens its menu; the glyph shows the direction.
                     sort-button := Rectangle {
                         width: Cinema.touch; height: Cinema.touch; y: 4px;
                         border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
@@ -496,6 +477,12 @@ export component LibraryPage inherits Rectangle {
                             visible-focus: sort-key.has-focus && SettingsStyle.keyboard-mode; radius: parent.border-radius;
                             target-width: parent.width; target-height: parent.height;
                         }
+                    }
+                    // Grid and list stay a separate, always visible switch
+                    // beside Sort (34px tall, centred in the 56px row).
+                    Rectangle {
+                        width: 80px; height: 56px;
+                        LibraryViewSwitch { y: 11px; list-view: root.list-view; picked(list) => { root.remember-position(); Appearance.setting-changed("library_list_view", list ? 1 : 0); } }
                     }
                     if !root.narrow: CinemaIconButton {
                         y: 4px;
@@ -625,11 +612,10 @@ export component LibraryPage inherits Rectangle {
     }
     if root.sort-menu-open: LibrarySortMenu {
         width: root.width; height: root.height;
-        sort: root.sort; descending: root.descending; list-view: root.list-view;
+        sort: root.sort; descending: root.descending;
         anchor-x: root.sort-menu-x; anchor-y: root.sort-menu-y;
         picked-sort(code) => { root.pick-sort(code); }
         picked-direction(descending) => { root.pick-direction(descending); }
-        picked-view(list) => { root.remember-position(); Appearance.setting-changed("library_list_view", list ? 1 : 0); }
         closed => { root.sort-menu-open = false; sort-key.focus(); }
     }
 }
