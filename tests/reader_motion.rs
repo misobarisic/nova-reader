@@ -72,10 +72,11 @@ fn rail(ui: &AppWindow) -> ElementHandle {
         .expect("OSD rail")
 }
 
-/// Back x, bookmark x, rail y.
+/// Back y, bookmark x, rail y. The top bar slides up and the bottom bar down;
+/// neither moves sideways.
 fn osd_positions(ui: &AppWindow) -> (f32, f32, f32) {
     (
-        back(ui).absolute_position().x,
+        back(ui).absolute_position().y,
         bookmark(ui).absolute_position().x,
         rail(ui).absolute_position().y,
     )
@@ -144,10 +145,11 @@ fn reader_osd_slides_to_its_edges_and_lets_go_of_input_while_hiding() {
     ui.set_reader_osd(true);
     settle();
     let shown = osd_positions(&ui);
-    // Geometry when shown is unchanged: gutter + safe area from each edge.
-    assert!((shown.0 - 12.).abs() < 0.5);
-    assert!((shown.1 + 44. + 12. - WIDTH).abs() < 0.5);
-    assert!((shown.2 + 190. - HEIGHT).abs() < 0.5);
+    // Shown: 48px actions centred in the 64px top bar, 4px from each side;
+    // the phone bottom bar is 132px tall.
+    assert!((shown.0 - 8.).abs() < 0.5);
+    assert!((shown.1 + 48. + 4. - WIDTH).abs() < 0.5);
+    assert!((shown.2 + 132. - HEIGHT).abs() < 0.5);
     assert_eq!(back(&ui).accessible_enabled(), Some(true));
     assert!(
         (back(&ui).computed_opacity() - 1.).abs() < 0.01,
@@ -158,8 +160,8 @@ fn reader_osd_slides_to_its_edges_and_lets_go_of_input_while_hiding() {
     ui.set_reader_osd(false);
     advance(60);
     let partway = osd_positions(&ui);
-    assert!(partway.0 < shown.0 && partway.0 > -(44. + 12.));
-    assert!(partway.1 > shown.1 && partway.1 < WIDTH);
+    assert!(partway.0 < shown.0 && partway.0 > -64.);
+    assert!((partway.1 - shown.1).abs() < 0.5);
     assert!(partway.2 > shown.2 && partway.2 < HEIGHT);
     assert_eq!(back(&ui).accessible_enabled(), Some(false));
     assert!((back(&ui).computed_opacity() - 1.).abs() < 0.01);
@@ -233,12 +235,13 @@ fn reader_osd_keeps_its_wide_layout_and_slides_the_same_way() {
     ui.set_reader_osd(true);
     settle();
     let shown = osd_positions(&ui);
-    assert!((shown.0 - 18.).abs() < 0.5);
+    // 48px actions centred in the 68px desktop top bar.
+    assert!((shown.0 - 10.).abs() < 0.5);
     ui.set_reader_osd(false);
     advance(60);
-    // Partway out, each group is heading for its own edge.
+    // Partway out, each bar is heading for its own edge.
     let partway = osd_positions(&ui);
-    assert!(partway.0 < shown.0 && partway.1 > shown.1 && partway.2 > shown.2);
+    assert!(partway.0 < shown.0 && partway.2 > shown.2);
     settle();
     assert_hidden(&ui);
 }

@@ -237,7 +237,7 @@ fn settings_controls_follow_saved_values_after_edit_and_reset() {
         }
     });
     settle();
-    control(&ui, "Display", AccessibleRole::Tab).invoke_accessible_default_action();
+    control(&ui, "Page", AccessibleRole::Tab).invoke_accessible_default_action();
     settle();
     for removed in ["Chapter navigator", "Show on the left", "Navigator height"] {
         assert!(
@@ -246,7 +246,7 @@ fn settings_controls_follow_saved_values_after_edit_and_reset() {
                 .is_none()
         );
     }
-    let counter = control(&ui, "Page counter", AccessibleRole::Checkbox);
+    let counter = control(&ui, "Page number while reading", AccessibleRole::Checkbox);
     counter.mock_single_click(slint::platform::PointerEventButton::Left);
     settle();
     assert!(settings.get_show_page_number());

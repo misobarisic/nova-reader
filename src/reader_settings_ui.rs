@@ -18,6 +18,7 @@ pub(crate) fn apply(ui: &AppWindow, preferences: &Preferences) {
     settings.set_paged_rotate_wide(preferences.paged.rotate_wide);
     settings.set_paged_flip_wide(preferences.paged.flip_wide);
     settings.set_paged_double_tap_zoom(preferences.paged.double_tap_zoom);
+    settings.set_paged_fit(preferences.paged.fit.into());
     settings.set_webtoon_tap_zones(preferences.webtoon.tap_zones.into());
     settings.set_webtoon_invert_taps(preferences.webtoon.invert_taps.into());
     settings.set_webtoon_side_padding(i32::from(preferences.webtoon.side_padding));
