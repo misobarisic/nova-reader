@@ -6,10 +6,24 @@ with shared cache, codecs and controls from Nova Kit revision
 Reader adapts destinations and reader content, rather than defining a second
 navigation or settings design system.
 
+- The look is Nova's "Cinema" language, Nova Kit's default: warm charcoal
+  surfaces (`Theme.standard`), one solid accent-filled primary per view, a white
+  focus ring, `Cinema` tokens (type scale, 4px spacing, 16/48px gutters) and the
+  kit's Card style / Button style presets. `cinema-controls.slint` holds the
+  reader's buttons, icon buttons, chips, section headers and segmented controls.
+  Covers carry titles below the art; list content sits in raised groups with
+  hairlines; section titles are sentence case. The approved reference is the
+  redesign preview (Library with Continue reading, Updates rows, Series, reader
+  chrome, reader settings, Look and feel).
+- The reading layer is separate from the theme: the page ground (Black, Dark
+  #1b1815, Sepia #efe4cc, Paper #f6f3ee, White, Auto) is a reading choice, and
+  text drawn on the page follows the ground's ink. Reader chrome is always a solid
+  dark `#12100ef0` bar with a hairline, readable over every ground.
 - `navigation.slint` adapts Nova's `sidenav.slint` and `bottomnav.slint`:
-  64px icon rail, 56px item pitch, immediate 48px accent circle, and shared
-  icon-only `NavFeedback`. The narrow bar is 68px high, has five equal slots,
-  24px icons and 12px labels, and selects with accent color without a tile fill.
+  the labelled 76px rail (64px item pitch, 24px icon over a 12px label, an
+  accent-wash marker) and shared icon-only `NavFeedback`. The narrow bar is 64px
+  high, has five equal slots, 24px icons and 12px labels, and marks the selected
+  tab with an accent-wash pill behind its icon.
   Both bars consume gap taps and support keyboard and accessible activation.
   Nova's transparent-bar option releases the layout slot and draws its existing
   32px dark fade above the tabs. Scroll content reserves end space so the final
@@ -44,11 +58,13 @@ navigation or settings design system.
   Supported destinations are local import,
   settings (theme, display, look and feel, sources, categories, data, cache and sync) and About. It does not advertise
   unsupported video or tracking features.
-- `theme-settings.slint` adapts Nova's Theme and Look and feel modules with Kit
-  cards, segmented controls, swatches and toggles. `settings-row.slint` re-exports the Kit
+- `theme-settings.slint` is Nova's Look and feel page: accent swatches, True
+  black, Card style + Compact, Button style, Animations, then a collapsed
+  Advanced group (separate motion switches, transparent bar, accent-tinted
+  surfaces). `settings-row.slint` re-exports the Kit
   `SettingsRow`, which preserves Nova's side-by-side/stacked measurement; Reader's
-  `SettingsHighlight` is the Kit's disabled one, so rows draw no search highlight. Eight accents, three background styles, card/button radius, card
-  spacing and transparent navigation apply live. Motion offers Nova's master,
+  `SettingsHighlight` is the Kit's disabled one, so rows draw no search highlight. Eight accents (the kit's, violet first), three background styles, the
+  card/button presets, Compact and transparent navigation apply live. Motion offers Nova's master,
   page-transition, hover and navigation-feedback switches. Palette derivation
   comes from Nova's Rust implementation. Device preferences persist independently
   of portable library metadata; theme reset preserves motion choices.

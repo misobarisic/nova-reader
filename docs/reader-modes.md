@@ -143,7 +143,11 @@ Android keeps its screen-width fit; narrow desktop windows are also respected.
 Side padding (0–25% on each side) is applied **after** the column cap. Previously
 it was applied to the window before the 1100px cap, making padding edits
 ineffective on sufficiently wide windows. Zoom then multiplies the fitted width.
-Paged modes retain their own 1100px cap and fit-to-screen-height behavior.
+Paged modes retain their own 1100px cap and size pages by the series' **Fit**:
+Screen (contain, the old behaviour), Width, Height or Original (one image pixel
+per physical pixel once decoded). Fit is a paged layout field (`paged_fit`), saved
+per series from the in-reader panel and synchronized like the other layout fields;
+a page larger than the viewport pans, and Space/Down scroll it before turning.
 
 ## Suwayomi WebUI comparison
 
@@ -157,10 +161,10 @@ code is copied for this change.
 | Layout modes | Single page, double page, continuous vertical, continuous horizontal, Webtoon | LTR/RTL/vertical paged, seamless Webtoon, long strip with gaps |
 | Direction | Separate LTR/RTL setting | Direction is part of the paged mode choice |
 | Automatic/default | Auto-Webtoon option and layout profiles; per-series default flags | Metadata-driven Automatic plus explicit Default inheritance |
-| Scaling | Width, height, screen, original, plus stretch | Paged contain-fit; Webtoon width-fit; source-anchored zoom |
+| Scaling | Width, height, screen, original, plus stretch | Paged Fit per series (Screen, Width, Height, Original); Webtoon width-fit; source-anchored zoom over the fitted size |
 | Width/gaps | Optional 10–100% reader width; configurable page gap | Persistent desktop pixel column cap plus 0–25% side padding; seamless or fixed-gap strips |
-| Desktop quick UI | Mode, spread offset, scale, direction, auto-scroll, Settings | Bottom OSD with mode, chapter/progress/navigation actions and a More settings panel |
-| Settings UI | Tabbed dialog, per-setting reset/default controls | Shared global/in-reader form with Reading mode, General and Filters tabs; per-series layout/orientation reset |
+| Desktop quick UI | Mode, spread offset, scale, direction, auto-scroll, Settings | Top bar (title, bookmark, screencap, fullscreen) and one floating bottom bar with chapter/progress, mode, pages, chapters and settings |
+| Settings UI | Tabbed dialog, per-setting reset/default controls | Shared global/in-reader form with Layout, Page and Color tabs; per-series layout/orientation/Fit reset |
 | Storage scope | Server/global and manga metadata, active-device prefixes and layout profiles | Peer-sync field records for portable preferences; explicit device-local controls for hardware/layout-specific choices |
 
 Suwayomi's useful distinction is **layout versus scale versus direction**. Its
