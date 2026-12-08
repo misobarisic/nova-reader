@@ -1,6 +1,6 @@
-//! Updates "Grouped" and History "Combined": dated chapter rows grouped by
-//! local day, then by series, and flattened into lines of known kinds and
-//! heights so the Slint list keeps creating only the rows near its viewport.
+//! Updates and History "Combined": dated chapter rows grouped by local day
+//! (History then by series), flattened into lines of known kinds and heights
+//! so the Slint list keeps creating only the rows near its viewport.
 //!
 //! The shapes are pure so ordering, ranges, expansion and sessions are
 //! unit-tested here; `app.rs` builds the facts and publishes the lines.
@@ -50,10 +50,13 @@ pub(crate) enum Kind {
     Day = 0,
     GroupHeader = 1,
     Chapter = 2,
-    ShowMore = 3,
+    // 3 was Updates' "Show N more" inside a series card; the page keeps
+    // drawing it, but Rust no longer builds one.
     GroupActions = 4,
     Single = 5,
     TimelineItem = 6,
+    /// Updates: one new chapter, a row of its day's list group.
+    Row = 7,
 }
 
 impl Kind {
@@ -66,11 +69,12 @@ impl Kind {
             // A 64×96 cover with 10px above and below.
             Kind::GroupHeader => 116.,
             Kind::Chapter => 48.,
-            Kind::ShowMore => 42.,
             Kind::GroupActions => 50.,
             Kind::Single => 116.,
             // A 44×66 cover with 8px above and below.
             Kind::TimelineItem => 82.,
+            // A 44×66 image with 10px above and below.
+            Kind::Row => 86.,
         }
     }
 }
@@ -92,6 +96,9 @@ pub(crate) type ExpansionState = HashMap<String, Expansion>;
 pub(crate) const PEEK: usize = 3;
 /// Space between cards, below the last line of each.
 pub(crate) const CARD_GAP: f32 = 8.;
+/// An Updates day heading: the 44px title row and the gap above it that
+/// separates it from the previous day's group.
+pub(crate) const UPDATES_DAY: f32 = 64.;
 /// History's "Pick up where you left off" holds at most this many series.
 pub(crate) const SHELF: usize = 6;
 
@@ -104,8 +111,6 @@ pub(crate) struct Line {
     /// Facts covered: the chapter itself, a group, a session or a day.
     pub facts: Vec<usize>,
     pub expanded: bool,
-    /// "Show N more": how many are hidden.
-    pub hidden: usize,
     /// Closes a card: bottom corners and the gap below.
     pub last: bool,
     pub y: f32,
@@ -177,12 +182,14 @@ impl Builder {
     }
     fn push(&mut self, kind: Kind, key: String, facts: Vec<usize>) -> &mut Line {
         let height = kind.height(self.timeline);
+        self.push_sized(kind, key, facts, height)
+    }
+    fn push_sized(&mut self, kind: Kind, key: String, facts: Vec<usize>, height: f32) -> &mut Line {
         self.lines.push(Line {
             kind,
             key,
             facts,
             expanded: false,
-            hidden: 0,
             last: false,
             y: self.y,
             height,
@@ -200,64 +207,17 @@ impl Builder {
     }
 }
 
-/// Updates. `grouped == false` is "By day only": today's flat list of
-/// single rows under day headings.
-pub(crate) fn updates(
-    facts: &[Fact],
-    grouped: bool,
-    state: &ExpansionState,
-    top: f32,
-) -> (Vec<Line>, f32) {
+/// Updates: one row per new chapter, newest first, in one list group per
+/// local day under its heading. The older "by day and series" cards are
+/// gone, so the stored `updates_grouping` choice no longer changes this.
+pub(crate) fn updates(facts: &[Fact], top: f32) -> (Vec<Line>, f32) {
     let mut out = Builder::new(false, top);
     for day in days(facts) {
-        out.push(Kind::Day, String::new(), day.facts.clone());
-        for group in day.groups {
-            if !grouped {
-                for fact in group {
-                    out.push(Kind::Single, String::new(), vec![fact]);
-                    out.close();
-                }
-                continue;
-            }
-            if group.len() == 1 {
-                out.push(Kind::Single, String::new(), group);
-                out.close();
-                continue;
-            }
-            let key = group_key("u", &facts[group[0]]);
-            // Small groups have nothing to hide: they open fully.
-            let default = if group.len() <= PEEK {
-                Expansion::Full
-            } else {
-                Expansion::Peek
-            };
-            let expansion = state.get(&key).copied().unwrap_or(default);
-            let expansion = if group.len() <= PEEK && expansion == Expansion::Peek {
-                Expansion::Full
-            } else {
-                expansion
-            };
-            out.push(Kind::GroupHeader, key.clone(), group.clone())
-                .expanded = expansion == Expansion::Full;
-            if expansion == Expansion::Collapsed {
-                out.close();
-                continue;
-            }
-            let shown = if expansion == Expansion::Peek {
-                PEEK
-            } else {
-                group.len()
-            };
-            for &fact in &group[..shown] {
-                out.push(Kind::Chapter, key.clone(), vec![fact]);
-            }
-            if shown < group.len() {
-                out.push(Kind::ShowMore, key.clone(), group[shown..].to_vec())
-                    .hidden = group.len() - shown;
-            }
-            out.push(Kind::GroupActions, key, group);
-            out.close();
+        out.push_sized(Kind::Day, String::new(), day.facts.clone(), UPDATES_DAY);
+        for &fact in &day.facts {
+            out.push(Kind::Row, String::new(), vec![fact]);
         }
+        out.close();
     }
     (out.lines, out.y)
 }
@@ -302,56 +262,6 @@ pub(crate) fn history_timeline(facts: &[Fact], top: f32) -> (Vec<Line>, f32) {
         out.y += CARD_GAP;
     }
     (out.lines, out.y)
-}
-
-/// Wide screens: lay each day's cards out in two columns. A card (a group
-/// with its chapters and actions, a single row or a timeline item) goes to
-/// the shorter column, so expanding one only moves the cards below it in
-/// its own column. Day headings span both columns. Gaps between lines are
-/// kept as the one-column layout made them.
-pub(crate) fn two_columns(mut lines: Vec<Line>, end: f32) -> (Vec<Line>, f32) {
-    let starts_card = |kind: Kind| {
-        matches!(
-            kind,
-            Kind::Day | Kind::GroupHeader | Kind::Single | Kind::TimelineItem
-        )
-    };
-    // Units: [first, last) ranges, each a day heading or one card.
-    let mut units: Vec<(usize, usize)> = Vec::new();
-    for (i, line) in lines.iter().enumerate() {
-        if i == 0 || starts_card(line.kind) {
-            units.push((i, i + 1));
-        } else if let Some(unit) = units.last_mut() {
-            unit.1 = i + 1;
-        }
-    }
-    let original_y: Vec<f32> = lines.iter().map(|l| l.y).collect();
-    let Some(&first) = original_y.first() else {
-        return (lines, end);
-    };
-    let mut y = first;
-    let mut columns = [first; 2];
-    for (k, &(from, to)) in units.iter().enumerate() {
-        // The unit's footprint: its lines and the gap after them.
-        let next = units.get(k + 1).map_or(end, |&(n, _)| original_y[n]);
-        let size = next - original_y[from];
-        if lines[from].kind == Kind::Day {
-            y = columns[0].max(columns[1]);
-            lines[from].y = y;
-            lines[from].column = 0;
-            y += size;
-            columns = [y; 2];
-            continue;
-        }
-        let column = usize::from(columns[1] < columns[0]);
-        let shift = columns[column] - original_y[from];
-        for line in &mut lines[from..to] {
-            line.y += shift;
-            line.column = column as i32 + 1;
-        }
-        columns[column] += size;
-    }
-    (lines, columns[0].max(columns[1]).max(y))
 }
 
 /// Wide History: whole days go into the shorter of two columns, each day
@@ -543,82 +453,38 @@ mod tests {
     }
 
     #[test]
-    fn a_burst_groups_into_one_peeking_card() {
-        let facts = burst("a", 41, 54, 10);
-        let (lines, _) = updates(&facts, true, &ExpansionState::new(), 0.);
-        use Kind::*;
-        assert_eq!(
-            kinds(&lines),
-            [
-                Day,
-                GroupHeader,
-                Chapter,
-                Chapter,
-                Chapter,
-                ShowMore,
-                GroupActions
-            ]
-        );
-        assert_eq!(lines[5].hidden, 11);
-        assert!(lines[6].last);
-        assert_eq!(
-            updates_summary(&facts, &lines[1].facts),
-            ("14 new".into(), "Chapters 41–54".into())
-        );
-        // Newest first inside the group; "Read" starts at the oldest unread.
-        assert_eq!(facts[lines[2].facts[0]].number.as_deref(), Some("54"));
-        assert_eq!(
-            facts[first_unread(&facts, &lines[1].facts).unwrap()]
-                .number
-                .as_deref(),
-            Some("41")
-        );
-        // Positions follow the heights, with the gap after the card.
-        assert_eq!(lines[1].y, 44.);
-        let (_, end) = updates(&facts, true, &ExpansionState::new(), 0.);
-        assert_eq!(end, 44. + 116. + 3. * 48. + 42. + 50. + CARD_GAP);
-    }
-
-    #[test]
-    fn several_series_and_days_keep_their_order() {
+    fn updates_are_one_row_per_chapter_in_a_group_per_day() {
         let mut facts = Vec::new();
         facts.extend(burst("a", 10, 11, 10));
         facts.push(fact("b", "5", 10, false));
         facts.extend(burst("c", 1, 4, 10));
-        // The same series again on an older day is a separate group.
+        // The same series again on an older day sits under that day.
         facts.extend(burst("a", 8, 9, 9));
         let found = days(&facts);
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].groups.len(), 3);
         assert_eq!(found[0].facts.len(), 7);
         assert_eq!(found[1].groups, vec![vec![7, 8]]);
-        let (lines, _) = updates(&facts, true, &ExpansionState::new(), 0.);
+        let (lines, end) = updates(&facts, 0.);
         use Kind::*;
-        assert_eq!(
-            kinds(&lines),
-            [
-                Day,
-                // a: two chapters open fully, no "more".
-                GroupHeader,
-                Chapter,
-                Chapter,
-                GroupActions,
-                // b: one chapter is a single row.
-                Single,
-                // c: four chapters peek at three.
-                GroupHeader,
-                Chapter,
-                Chapter,
-                Chapter,
-                ShowMore,
-                GroupActions,
-                Day,
-                GroupHeader,
-                Chapter,
-                Chapter,
-                GroupActions,
-            ]
-        );
+        let mut expected = vec![Day];
+        expected.extend([Row; 7]);
+        expected.push(Day);
+        expected.extend([Row; 2]);
+        assert_eq!(kinds(&lines), expected);
+        // Rows keep the facts' order (newest first), one chapter each.
+        let rows: Vec<usize> = lines
+            .iter()
+            .filter(|l| l.kind == Row)
+            .map(|l| l.facts[0])
+            .collect();
+        assert_eq!(rows, (0..9).collect::<Vec<_>>());
+        assert!(lines.iter().all(|l| l.kind == Day || l.facts.len() == 1));
+        // Each day's group closes on its last row, with the gap after it.
+        assert!(lines[7].last && !lines[6].last && lines[10].last);
+        assert_eq!(lines[1].y, UPDATES_DAY);
+        assert_eq!(lines[8].y, UPDATES_DAY + 7. * 86. + CARD_GAP);
+        assert_eq!(end, 2. * UPDATES_DAY + 9. * 86. + 2. * CARD_GAP);
         assert_eq!(
             day_subtitle(&facts, &found[0].facts),
             "date 10 · 7 chapters"
@@ -648,27 +514,16 @@ mod tests {
     }
 
     #[test]
-    fn expansion_survives_rebuilds_and_cycles() {
-        let facts = burst("a", 1, 14, 3);
+    fn expansion_cycles() {
+        // Large groups: full, peek, header only, then peek again.
         let mut state = ExpansionState::new();
-        let header = |state: &ExpansionState| updates(&facts, true, state, 0.).0[1].clone();
-        let key = header(&state).key;
-        // "Show 11 more" opens everything.
-        state.insert(key.clone(), Expansion::Full);
-        let (lines, _) = updates(&facts, true, &state, 0.);
-        assert_eq!(lines.iter().filter(|l| l.kind == Kind::Chapter).count(), 14);
-        assert!(!lines.iter().any(|l| l.kind == Kind::ShowMore));
-        assert!(header(&state).expanded);
-        // A header tap goes back to three, then to the header alone.
-        toggle(&mut state, &key, 14, false);
-        let (lines, _) = updates(&facts, true, &state, 0.);
-        assert_eq!(lines.iter().filter(|l| l.kind == Kind::Chapter).count(), 3);
-        toggle(&mut state, &key, 14, false);
-        let (lines, _) = updates(&facts, true, &state, 0.);
-        assert_eq!(kinds(&lines), [Kind::Day, Kind::GroupHeader]);
-        assert!(lines[1].last);
-        toggle(&mut state, &key, 14, false);
-        assert_eq!(state[&key], Expansion::Peek);
+        state.insert("k".into(), Expansion::Full);
+        toggle(&mut state, "k", 14, false);
+        assert_eq!(state["k"], Expansion::Peek);
+        toggle(&mut state, "k", 14, false);
+        assert_eq!(state["k"], Expansion::Collapsed);
+        toggle(&mut state, "k", 14, false);
+        assert_eq!(state["k"], Expansion::Peek);
         // Small groups toggle between open and closed.
         let mut small = ExpansionState::new();
         toggle(&mut small, "k", 2, false);
@@ -678,32 +533,17 @@ mod tests {
     }
 
     #[test]
-    fn day_only_is_a_flat_list_and_filters_run_first() {
+    fn filters_run_before_the_rows_are_built() {
         let mut facts = burst("a", 1, 4, 2);
         facts[0].read = true;
         facts[1].download_state = 5;
-        let (lines, _) = updates(&facts, false, &ExpansionState::new(), 0.);
-        assert_eq!(
-            kinds(&lines),
-            [
-                Kind::Day,
-                Kind::Single,
-                Kind::Single,
-                Kind::Single,
-                Kind::Single
-            ]
-        );
         assert_eq!(filter_counts(&facts), [4, 3, 1]);
         let mut all_read = burst("b", 1, 2, 2);
         for f in &mut all_read {
             f.read = true;
         }
         let unread: Vec<_> = all_read.into_iter().filter(|f| passes(f, 1)).collect();
-        assert!(
-            updates(&unread, true, &ExpansionState::new(), 0.)
-                .0
-                .is_empty()
-        );
+        assert!(updates(&unread, 0.).0.is_empty());
     }
 
     #[test]
@@ -770,32 +610,6 @@ mod tests {
         assert_eq!(progress(&f), Some(0.3));
         f.pages = None;
         assert_eq!(progress(&f), None);
-    }
-    #[test]
-    fn two_columns_fill_the_shorter_side_under_full_width_days() {
-        let mut facts = burst("a", 1, 5, 1);
-        facts.extend(burst("b", 1, 1, 1));
-        facts.extend(burst("c", 1, 1, 1));
-        facts.extend(burst("d", 1, 1, 0));
-        let (lines, end) = updates(&facts, true, &ExpansionState::new(), 0.);
-        let (two, two_end) = two_columns(lines.clone(), end);
-        // Day headings span; the five-chapter group takes the left column,
-        // both singles fit on the right beside it.
-        assert_eq!(two[0].column, 0);
-        assert_eq!(two[1].column, 1);
-        let singles: Vec<_> = two.iter().filter(|l| l.kind == Kind::Single).collect();
-        assert_eq!(singles[0].column, 2);
-        assert_eq!(singles[0].y, two[1].y);
-        assert_eq!(singles[1].column, 2);
-        // The next day starts below the taller column.
-        let day = two.iter().rposition(|l| l.kind == Kind::Day).unwrap();
-        let group_end = two[1..day]
-            .iter()
-            .filter(|l| l.column == 1)
-            .map(|l| l.y + l.height)
-            .fold(0., f32::max);
-        assert_eq!(two[day].y, group_end + CARD_GAP);
-        assert!(two_end < end);
     }
     #[test]
     fn wide_history_keeps_each_day_whole_in_one_column() {
