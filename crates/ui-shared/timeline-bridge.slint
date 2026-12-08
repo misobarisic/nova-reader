@@ -1,10 +1,12 @@
+import { ItemRow } from "media-models.slint";
+
 // Updates and History: one flattened, positioned line per visible row. Rust
-// groups by day and series (`src/timeline_groups.rs`) and computes each
-// line's `y` and `height`, so the page creates only the lines near its
-// viewport and an expanding group simply moves the lines below it.
+// groups by day (History then by series, `src/timeline_groups.rs`) and
+// computes each line's `y` and `height`, so the page creates only the lines
+// near its viewport and an expanding group simply moves the lines below it.
 export struct TimelineEntry {
     // 0 day, 1 group header, 2 chapter, 3 show more, 4 group actions,
-    // 5 single row, 6 timeline item.
+    // 5 single row, 6 timeline item, 7 Updates chapter row.
     kind: int,
     // Position in `entries`; the sticky day heading acts through it.
     index: int,
@@ -32,6 +34,8 @@ export struct TimelineEntry {
     has-unread: bool,
     // Closes a card: bottom corners.
     last: bool,
+    // Opens an Updates day group: top corners.
+    first: bool,
     // Wide layout: 1 left, 2 right column; 0 the full width.
     column: int,
     poster: image,
@@ -81,8 +85,9 @@ export global TimelineBridge {
     in-out property <int> refresh-total;
     in-out property <int> filter;
     in-out property <[int]> filter-counts: [0, 0, 0];
-    // Updates grouping (By day and series / By day only) and History view
-    // (0 session cards, 1 timeline) live in `Appearance`.
+    // History view (0 session cards, 1 timeline) lives in `Appearance`.
+    // Updates is always one row per chapter; the old `updates-grouping`
+    // choice is kept there only so stored preferences still load.
     in-out property <bool> search-open;
     in-out property <string> query;
     // Bumped when a different list is shown; the page scrolls to its top.
@@ -96,6 +101,10 @@ export global TimelineBridge {
     callback search(string);
     callback shelf-picked(int);
     callback request-artwork(int, int);
+    // An Updates row asks for its chapter menu: Rust fills `menu-chapter`
+    // from the row's `ItemRow` and answers whether the line has a chapter.
+    callback chapter-menu-requested(int) -> bool;
+    in-out property <ItemRow> menu-chapter;
     // The lines near the viewport, which the page renders (Rust keeps it in
     // step with `entries` and `window-changed`).
     in-out property <[TimelineEntry]> shown;

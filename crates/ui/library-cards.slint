@@ -1,26 +1,28 @@
-// Poster/list geometry and painting adapted from Nova b69a1e5 library.slint.
-import { Theme, Anim, SettingsStyle, ControlInput } from "@NovaUiShared";
+// Poster/list geometry and painting adapted from Nova b69a1e5 library.slint;
+// the library look follows Nova's Cinema cards (title and meta below the cover).
+import { Theme, Cinema, Anim, SettingsStyle, ControlInput } from "@NovaUiShared";
+import { CinemaFocusRing } from "cinema-controls.slint";
 import { FeedbackProgress } from "@NovaUiBase/feedback-motion.slint";
 import { ItemRow } from "@NovaUiShared";
 import { ReaderImageInteraction } from "reader-context-menu.slint";
 import { DownloadGlyph } from "download-controls.slint";
 
-// The unread count, or "+N" in accent for chapters new since the last visit.
+// One accent count pill: "+N" for chapters new since the last visit, else
+// the unread count (Cinema's `.cnt`, always round like a notification dot).
 component CountBadge inherits Rectangle {
     in property <ItemRow> card;
     private property <int> unread: max(0, root.card.total - root.card.completed);
     private property <bool> fresh: root.card.new-count > 0;
     visible: root.fresh || root.unread > 0;
-    width: badge-text.preferred-width + 14px; height: 20px;
-    border-radius: min(Theme.button_corner_radius, self.height / 2);
-    background: root.fresh ? Theme.current.accent : Theme.current.hero_control;
-    border-width: root.fresh ? 0px : 1px; border-color: Theme.current.border_overlay;
+    width: max(self.height, badge-text.preferred-width + 14px); height: 24px;
+    border-radius: self.height / 2;
+    background: Theme.current.accent;
     accessible-role: text;
     accessible-label: root.fresh ? @tr("{} new chapters", root.card.new-count) : @tr("{} unread", root.unread);
     badge-text := Text {
         text: root.fresh ? "+" + root.card.new-count : root.unread;
-        color: root.fresh ? Theme.current.on_accent : Theme.current.text_bright;
-        font-size: 11px; font-weight: 700;
+        color: Theme.current.on_accent;
+        font-size: Cinema.fs-caption; font-weight: 700;
         horizontal-alignment: center; vertical-alignment: center;
     }
 }
@@ -86,63 +88,64 @@ export component LibraryCard inherits Rectangle {
     private property <bool> lifted: hover.has-hover && !hover.pressed && !ControlInput.touch-feedback && Anim.enabled && Anim.hover;
     private property <bool> partly-read: root.card.completed > 0 && root.card.completed < root.card.total;
     // ----------------------------------------------------- library grid card
+    // The cover alone carries the badges and the progress line; title and
+    // detail sit below it, never on the art.
     if root.library-style && !root.list-view: library-lift := Rectangle {
         width: 100%; height: 100%;
         y: root.lifted ? -4px : 0px;
         animate y { duration: Anim.hover_fast; easing: ease-out; }
-        // Explicit position: an unpositioned child is centred in the card.
-        cover-art := Rectangle {
+        // Explicit positions: an unpositioned child is centred in the card.
+        cover-frame := Rectangle {
             x: 0px; y: 0px; width: 100%; height: root.width * 3 / 2;
-            border-radius: Theme.card_corner_radius; clip: true;
-            background: Theme.current.home_artwork_placeholder;
-            border-width: scope.has-focus ? 2px : 0px; border-color: Theme.current.focus_ring;
-            drop-shadow-offset-y: 4px; drop-shadow-blur: 12px; drop-shadow-color: Theme.current.scrim_shadow;
-            if root.card.poster.width > 0: Image { source: root.card.poster; image-fit: cover; width: 100%; height: 100%; }
-            if root.card.poster.width == 0: Image {
-                source: @image-url("../../assets/icons/navigation/library.svg"); image-fit: contain;
-                width: 36px; height: 36px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-                colorize: Theme.current.text_muted;
-            }
-            if !root.in-library-badge: CountBadge { x: 6px; y: 6px; card: root.card; }
-            if root.in-library-badge && root.card.bookmarked: InLibraryPill { x: 6px; y: 6px; }
-            if root.card.downloaded-count > 0: Rectangle {
-                x: parent.width - self.width - 6px; y: 6px; width: 22px; height: 22px;
-                border-radius: min(Theme.button_corner_radius, self.height / 2);
-                background: Theme.current.hero_control;
-                accessible-role: text; accessible-label: @tr("Downloaded");
-                DownloadGlyph {
-                    x: 4px; y: 4px; width: 14px; height: 14px; glyph: "download";
-                    stroke: Theme.current.accent_soft; stroke-width: 2px;
+            cover-art := Rectangle {
+                width: 100%; height: 100%;
+                border-radius: Theme.card_corner_radius; clip: true;
+                background: Theme.current.home_artwork_placeholder;
+                if root.card.poster.width > 0: Image { source: root.card.poster; image-fit: cover; width: 100%; height: 100%; }
+                if root.card.poster.width == 0: Image {
+                    source: @image-url("../../assets/icons/navigation/library.svg"); image-fit: contain;
+                    width: 36px; height: 36px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    colorize: Theme.current.text_muted;
+                }
+                if !root.in-library-badge: CountBadge { x: parent.width - self.width - 6px; y: 6px; card: root.card; }
+                if root.in-library-badge && root.card.bookmarked: InLibraryPill { x: parent.width - self.width - 6px; y: 6px; }
+                if root.card.downloaded-count > 0: Rectangle {
+                    x: 6px; y: 6px; width: 24px; height: 24px;
+                    border-radius: min(Theme.button_corner_radius, self.height / 2);
+                    background: Theme.current.hero_control;
+                    accessible-role: text; accessible-label: @tr("Downloaded");
+                    DownloadGlyph {
+                        x: 5px; y: 5px; width: 14px; height: 14px; glyph: "download";
+                        stroke: Theme.current.accent_soft; stroke-width: 2px;
+                    }
+                }
+                if root.partly-read: cover_progress_track := Rectangle {
+                    x: 0px; y: parent.height - 3px; height: 3px; width: 100%;
+                    background: Theme.current.progress_track_overlay;
+                    accessible-role: progress-indicator; accessible-label: @tr("Reading progress");
+                    accessible-value: Math.round(root.card.completed * 100 / root.card.total) + "%";
+                    cover_progress_fill := Rectangle {
+                        x: 0px; y: 0px; height: 100%; background: Theme.current.progress_fill;
+                        width: parent.width * root.card.completed / root.card.total;
+                    }
                 }
             }
-            // Title and detail sit on the cover over a dark fade, so every
-            // cover reads the same whatever its colours.
-            Rectangle {
-                x: 0px; y: parent.height - self.height; width: 100%;
-                height: min(parent.height, caption.preferred-height + 36px);
-                background: @linear-gradient(180deg, #00000000 0%, #000000b3 55%, #000000e0 100%);
+            CinemaFocusRing {
+                visible-focus: scope.has-focus; radius: Theme.card_corner_radius;
+                target-width: parent.width; target-height: parent.height;
             }
-            caption := VerticalLayout {
-                x: 8px; y: parent.height - self.height - 8px; width: parent.width - 16px; height: self.preferred-height;
-                spacing: 2px; alignment: end;
-                Text {
-                    text: root.card.title; color: #ffffff;
-                    font-size: 13px; font-weight: 600; wrap: word-wrap; max-lines: 2; overflow: elide; min-width: 0px;
-                }
-                if root.card.detail != "": Text {
-                    text: root.card.detail; font-size: 11px; overflow: elide; min-width: 0px;
-                    color: root.card.detail-success ? Theme.current.scope_synced_text : #ffffffb8;
-                }
+        }
+        caption := VerticalLayout {
+            x: 0px; y: cover-frame.height + 8px; width: parent.width;
+            height: max(0px, parent.height - self.y);
+            spacing: 2px; alignment: start;
+            Text {
+                text: root.card.title; color: Theme.current.text_primary;
+                font-size: Cinema.fs-body; font-weight: 600; overflow: elide; min-width: 0px;
             }
-            if root.partly-read: cover_progress_track := Rectangle {
-                y: parent.height - 3px; height: 3px; width: 100%;
-                background: Theme.current.progress_track_overlay;
-                accessible-role: progress-indicator; accessible-label: @tr("Reading progress");
-                accessible-value: Math.round(root.card.completed * 100 / root.card.total) + "%";
-                cover_progress_fill := Rectangle {
-                    x: 0px; y: 0px; height: 100%; background: Theme.current.progress_fill;
-                    width: parent.width * root.card.completed / root.card.total;
-                }
+            if root.card.detail != "": Text {
+                text: root.card.detail; font-size: Cinema.fs-meta; overflow: elide; min-width: 0px;
+                color: root.card.detail-success ? Cinema.ok : Theme.current.text_muted;
             }
         }
     }
@@ -150,8 +153,10 @@ export component LibraryCard inherits Rectangle {
     if root.library-style && root.list-view: Rectangle {
         width: 100%; height: 100%;
         border-radius: Theme.card_corner_radius;
-        background: hover.has-hover || scope.has-focus ? Theme.current.control_hover : transparent;
-        border-width: scope.has-focus ? 2px : 0px; border-color: Theme.current.focus_ring;
+        background: hover.has-hover || scope.has-focus ? Cinema.hover-wash : transparent;
+        border-width: scope.has-focus ? Cinema.focus-width : 0px; border-color: Theme.current.focus_ring;
+        // Cinema rows are divided by hairlines, not boxed.
+        Rectangle { x: 72px; y: parent.height - 1px; width: max(0px, parent.width - 72px); height: 1px; background: Cinema.line; }
         Rectangle {
             x: 8px; y: (parent.height - self.height) / 2; width: 52px; height: 78px;
             border-radius: Theme.card_corner_radius; clip: true;
@@ -161,8 +166,8 @@ export component LibraryCard inherits Rectangle {
         VerticalLayout {
             x: 72px; width: max(1px, parent.width - self.x - 12px - (list-badge.visible ? list-badge.width + 10px : 0px));
             alignment: center; spacing: 4px;
-            Text { text: root.card.title; color: Theme.current.text_home_title; font-size: 15px; font-weight: 600; overflow: elide; min-width: 0px; }
-            if root.card.list-detail != "": Text { text: root.card.list-detail; color: Theme.current.text_muted; font-size: 12px; overflow: elide; min-width: 0px; }
+            Text { text: root.card.title; color: Theme.current.text_primary; font-size: 15px; font-weight: 600; overflow: elide; min-width: 0px; }
+            if root.card.list-detail != "": Text { text: root.card.list-detail; color: Theme.current.text_muted; font-size: Cinema.fs-meta; overflow: elide; min-width: 0px; }
             if root.partly-read: Rectangle {
                 height: 7px;
                 row_progress_track := Rectangle {
@@ -173,8 +178,8 @@ export component LibraryCard inherits Rectangle {
                 }
             }
             if !root.partly-read && root.card.detail != "": Text {
-                text: root.card.detail; font-size: 12px; overflow: elide; min-width: 0px;
-                color: root.card.detail-success ? Theme.current.scope_synced_text : Theme.current.text_muted;
+                text: root.card.detail; font-size: Cinema.fs-meta; overflow: elide; min-width: 0px;
+                color: root.card.detail-success ? Cinema.ok : Theme.current.text_muted;
             }
         }
         list-badge := CountBadge { x: parent.width - self.width - 12px; y: (parent.height - self.height) / 2; card: root.card; visible: !root.in-library-badge; }
@@ -263,19 +268,28 @@ export component SeriesGrid inherits Rectangle {
     callback picked(int);
     callback context-requested(string,string,bool,length,length);
     callback request-artwork(int,int);
-    // Library grids use three columns on phone widths.
+    // Library-style grids (Library, Browse) spread across the width: as many
+    // columns as fit a ~100px (phone) or ~140px (desktop) cover, gaps of
+    // 12/20px (8/12px with compact card spacing) and 20px between rows.
+    private property <bool> cinema-grid: root.library-style && !root.list-view;
+    private property <bool> phone: root.width < 640px;
+    private property <bool> compact: Theme.card_spacing < 8px;
+    private property <length> column-gap: !root.cinema-grid ? Theme.card_spacing
+        : root.phone ? (root.compact ? 8px : 12px) : (root.compact ? 12px : 20px);
+    private property <length> row-gap: !root.cinema-grid ? Theme.card_spacing : (root.compact ? 14px : 20px);
+    private property <length> target-width: root.cinema-grid ? (root.phone ? 100px : 140px) : 160px;
     out property <int> columns: root.list-view ? 1
-        : max(root.library-style && root.width < 600px ? 3 : root.min-cols, Math.floor((root.width + Theme.card_spacing) / (160px + Theme.card_spacing)));
-    private property <length> item-width: max(1px, min(root.list-view ? root.width : 230px, (root.width - (root.columns - 1) * Theme.card_spacing) / root.columns));
-    // Library cards are the cover alone; the caption sits on it.
+        : max(root.min-cols, Math.floor((root.width + root.column-gap) / (root.target-width + root.column-gap)));
+    private property <length> item-width: max(1px, min(root.list-view || root.cinema-grid ? root.width : 230px, (root.width - (root.columns - 1) * root.column-gap) / root.columns));
+    // Library cards: the cover, then a title (14px) and detail (13px) line.
     private property <length> card-height: root.library-style
-        ? (root.list-view ? 94px : root.item-width * 3 / 2)
+        ? (root.list-view ? 94px : root.item-width * 3 / 2 + 44px)
         : root.list-view ? 138px : root.item-width * 3 / 2 + (root.overlay-caption ? 0px : 76px);
-    private property <length> stride: root.card-height + Theme.card_spacing;
+    private property <length> stride: root.card-height + root.row-gap;
     out property <length> row-stride: root.stride;
     private property <int> first-row: max(0, Math.floor((root.viewport-top - root.absolute-position.y) / root.stride) - 2);
     private property <int> last-row: max(0, Math.ceil((root.viewport-top + root.viewport-height - root.absolute-position.y) / root.stride) + 2);
-    height: root.items.length > 0 ? Math.ceil(root.items.length / root.columns) * root.stride - Theme.card_spacing + 4px : 0px;
+    height: root.items.length > 0 ? Math.ceil(root.items.length / root.columns) * root.stride - root.row-gap + 4px : 0px;
     function request-visible() {
         if root.visible && root.items.length > 0 { root.request-artwork(root.first-row * root.columns, min(root.items.length, (root.last-row + 1) * root.columns)); }
     }
@@ -295,7 +309,7 @@ export component SeriesGrid inherits Rectangle {
     private property <int> retry-ticks: 0;
     Timer { interval: 150ms; running: root.visible && root.items.length > 0 && root.retry-ticks < 40; triggered => { root.retry-ticks += 1; root.request-artwork(root.first-row * root.columns, min(root.items.length, (root.last-row + 1) * root.columns)); } }
     for item[i] in root.items: Rectangle {
-        x: Math.mod(i, root.columns) * (root.item-width + Theme.card_spacing);
+        x: Math.mod(i, root.columns) * (root.item-width + root.column-gap);
         y: Math.floor(i / root.columns) * root.stride + 4px;
         width: root.item-width; height: root.card-height;
         if Math.floor(i / root.columns) >= root.first-row && Math.floor(i / root.columns) <= root.last-row: LibraryCard {

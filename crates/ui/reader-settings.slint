@@ -1,5 +1,5 @@
 // Reader preferences use Nova's shared rows, dropdowns, switches and sliders.
-import { Theme, SettingsStyle, Anim, SliderGesture, SettingsHighlight } from "@NovaUiShared";
+import { Theme, Cinema, SettingsStyle, Anim, SliderGesture, SettingsHighlight } from "@NovaUiShared";
 import { SettingsCard, ToggleSwitch, PillButton, AddonIconButton, SectionHeader } from "@NovaUiBase/settings-controls.slint";
 import { NumericSetting } from "@NovaUiBase/cache-settings-controls.slint";
 import { ReaderSelect } from "controls.slint";
@@ -8,6 +8,7 @@ import { SettingsSearchHighlight } from "@NovaUiBase/settings-row.slint";
 import { SettingSyncBadge } from "@NovaUiBase/settings-sync.slint";
 import { MiniSlider } from "@NovaUiBase/settings-controls.slint";
 import { Segmented } from "@NovaUiBase/settings-controls.slint";
+import { CinemaSegmented } from "cinema-controls.slint";
 
 export global ReaderSettings {
     in-out property <string> series-settings-key;
@@ -26,6 +27,8 @@ export global ReaderSettings {
     in-out property <bool> paged-rotate-wide: false;
     in-out property <bool> paged-flip-wide: false;
     in-out property <bool> paged-double-tap-zoom: true;
+    // Paged Fit: 0 Screen, 1 Width, 2 Height, 3 Original (Webtoon ignores it).
+    in-out property <int> paged-fit: 0;
     in-out property <int> webtoon-side-padding: 0;
     in-out property <bool> webtoon-crop-borders: false;
     in-out property <bool> webtoon-split-wide: false;
@@ -80,25 +83,44 @@ component PreferenceChoice inherits SettingsRow {
     }
 }
 
-// A small uppercase section title with whom it applies to at its end.
+// A section title with whom it applies to as plain meta text at its end.
 component ScopeHeader inherits HorizontalLayout {
     in property <string> label;
-    // True: this series only (tinted); false: all series (neutral).
+    // True: this series only; false: all series.
     in property <bool> local;
     spacing: 8px; padding-left: 4px; padding-right: 4px; height: 24px;
     Text {
         horizontal-stretch: 1; min-width: 0px; overflow: elide;
-        text: root.label; color: Theme.current.text_muted;
-        font-size: 13px; font-weight: 600; letter-spacing: 0.4px; vertical-alignment: center;
+        text: root.label; color: Theme.current.text_primary;
+        font-size: 15px; font-weight: 700; vertical-alignment: center;
     }
-    Rectangle {
-        width: scope-text.preferred-width + 16px; height: 20px; y: 2px; border-radius: 8px;
-        background: root.local ? Theme.current.scope_local_fill : Theme.current.control_hover;
-        scope-text := Text {
-            text: root.local ? @tr("This series") : @tr("All series");
-            color: root.local ? Theme.current.scope_local_text : Theme.current.text_secondary;
-            font-size: 11px; font-weight: 600; vertical-alignment: center; horizontal-alignment: center;
+    Text {
+        text: root.local ? @tr("This series") : @tr("All series");
+        color: Cinema.text-meta; font-size: Cinema.fs-meta; vertical-alignment: center;
+    }
+}
+
+// A titled block outside a card (page ground tiles, Fit): the title, its sync
+// badge and scope meta on one line, then the control. It carries the setting
+// key like a row, so search highlights it.
+component PageSection inherits Rectangle {
+    in property <string> setting-key;
+    in property <string> label;
+    in property <string> scope;
+    min-width: 0px;
+    accessible-role: groupbox; accessible-label: root.label;
+    accessible-id: root.setting-key == "" ? "" : "setting:" + root.setting-key;
+    if SettingsHighlight.enabled && root.setting-key != "": SettingsSearchHighlight { setting-key: root.setting-key; }
+    VerticalLayout {
+        padding-left: 4px; padding-right: 4px; spacing: 12px;
+        HorizontalLayout {
+            spacing: 8px; height: 24px;
+            Text { min-width: 0px; text: root.label; color: Theme.current.text_primary; font-size: 15px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+            if root.setting-key != "": SettingSyncBadge { setting_key: root.setting-key; setting_title: root.label; }
+            Rectangle { horizontal-stretch: 1; }
+            if root.scope != "": Text { text: root.scope; color: Cinema.text-meta; font-size: Cinema.fs-meta; vertical-alignment: center; }
         }
+        @children
     }
 }
 
@@ -217,12 +239,48 @@ component ZoneDiagram inherits ChoiceTile {
     }
 }
 
+// One page ground as a preview: the ground with "Aa" in its ink, the label
+// under it. Automatic shows a diagonal black/paper split.
+component GroundTile inherits ChoiceTile {
+    in property <color> ground;
+    in property <color> ink;
+    in property <bool> automatic;
+    outlined: false;
+    min-width: 40px; height: 90px; horizontal-stretch: 1;
+    Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: 64px;
+        border-radius: Theme.card_corner_radius; clip: true;
+        background: root.ground;
+        if root.automatic: Rectangle {
+            width: parent.width; height: parent.height;
+            background: @linear-gradient(135deg, #f6f3ee00 0%, #f6f3ee00 50%, #f6f3ee 50%, #f6f3ee 100%);
+        }
+        if !root.automatic: Text {
+            width: parent.width; height: parent.height;
+            text: "Aa"; color: root.ink; font-size: 18px; font-weight: 600;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+    }
+    Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: 64px;
+        border-radius: Theme.card_corner_radius; background: transparent;
+        border-width: root.selected ? 2px : 1px;
+        border-color: root.selected ? Theme.current.accent : Cinema.line-strong;
+    }
+    Text {
+        x: 0px; y: 70px; width: parent.width; height: 18px; text: root.label; font-size: 13px;
+        font-weight: root.selected ? 600 : 400; horizontal-alignment: center; overflow: elide;
+        color: root.selected ? Theme.current.text_primary : Theme.current.text_secondary;
+    }
+}
+
 struct ModeTile { label: string, value: int, icon: string }
+struct GroundChoice { label: string, value: int, ground: color, ink: color, automatic: bool }
 struct PresetSwatch { label: string, color: int, intensity: int }
 
 // The same form is embedded in More → Settings and in the chapter overlay.
-// Layout applies to this series in the reader (to all series in Settings);
-// Display and Color always apply to all series.
+// Layout and Page → Fit apply to this series in the reader (to all series in
+// Settings); the rest of Page and Color always apply to all series.
 export component ReaderSettingsForm inherits Rectangle {
     in property <bool> global-settings: false;
     in property <bool> interactive: true;
@@ -280,6 +338,20 @@ export component ReaderSettingsForm inherits Rectangle {
         { label: @tr("Night"), color: 16732220, intensity: 45 },
         { label: @tr("Cool"), color: 9223935, intensity: 25 },
     ];
+    // Page grounds in display order; values are the stored Background codes
+    // (Grey's 1 became Dark, Sepia and Paper were appended).
+    private property <[GroundChoice]> grounds: [
+        { label: @tr("Black"), value: 0, ground: #000000, ink: #e8e2d9, automatic: false },
+        { label: @tr("Dark"), value: 1, ground: #1b1815, ink: #e8e2d9, automatic: false },
+        { label: @tr("Sepia"), value: 4, ground: #efe4cc, ink: #3d3124, automatic: false },
+        { label: @tr("Paper"), value: 5, ground: #f6f3ee, ink: #23201c, automatic: false },
+        { label: @tr("White"), value: 2, ground: #ffffff, ink: #23201c, automatic: false },
+        { label: @tr("Auto"), value: 3, ground: #000000, ink: #e8e2d9, automatic: true },
+    ];
+    // Six tiles in a row need about 52px each; narrower forms use two rows.
+    private property <bool> grounds-wide: root.width >= 380px;
+    // Webtoon is always width-fit, so Fit only applies to paged reading.
+    private property <bool> fit-applies: root.global-settings || root.resolved-mode-index != 0;
     private property <bool> custom-open;
     private property <int> matched-preset: ReaderSettings.filter-color == root.presets[0].color ? 0
         : ReaderSettings.filter-color == root.presets[1].color ? 1
@@ -313,57 +385,16 @@ export component ReaderSettingsForm inherits Rectangle {
     changed interactive => { if !root.interactive { SliderGesture.active = false; SliderGesture.hovered = false; } }
     VerticalLayout {
         spacing: 0px;
-        tabs := Rectangle {
-            height: 48px;
-            private property <length> tab-width: self.width / 3;
-            tab-keys := FocusScope {
-                enabled: root.interactive;
-                key-pressed(e) => {
-                    if e.text == Key.LeftArrow && root.current-tab > 0 { SettingsStyle.keyboard-mode = true; root.current-tab -= 1; return accept; }
-                    if e.text == Key.RightArrow && root.current-tab < 2 { SettingsStyle.keyboard-mode = true; root.current-tab += 1; return accept; }
-                    return reject;
-                }
-                HorizontalLayout {
-                    spacing: 0px;
-                    for tab-item[i] in [
-                        { label: @tr("Layout"), icon: "M4 4h7v16H4zM13 4h7v16h-7z" },
-                        { label: @tr("Display"), icon: "M3 5h18v12H3zM8 21h8M12 17v4" },
-                        { label: @tr("Color"), icon: "M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.5 0-1.4-1-1.6-1-2.7 0-.8.7-1.3 1.5-1.3H16a5 5 0 0 0 5-5C21 6 17 3 12 3z" },
-                    ]: Rectangle {
-                        horizontal-stretch: 1; min-width: 0px; height: 44px;
-                        accessible-role: tab; accessible-label: tab-item.label;
-                        accessible-item-selectable: true; accessible-item-selected: root.current-tab == i;
-                        accessible-enabled: root.interactive;
-                        accessible-action-default => { if root.interactive { root.current-tab = i; } }
-                        HorizontalLayout {
-                            alignment: center; spacing: 8px;
-                            Path {
-                                width: 18px; height: 18px; y: 13px; viewbox-width: 24; viewbox-height: 24;
-                                fill: transparent; stroke-width: 1.8px;
-                                stroke: root.current-tab == i ? Theme.current.text_bright : Theme.current.text_settings;
-                                commands: tab-item.icon;
-                            }
-                            Text {
-                                text: tab-item.label; font-size: 14px; vertical-alignment: center;
-                                color: root.current-tab == i ? Theme.current.text_bright : Theme.current.text_settings;
-                            }
-                        }
-                        TouchArea {
-                            enabled: root.interactive; mouse-cursor: pointer;
-                            clicked => { root.current-tab = i; tab-keys.focus(); }
-                        }
-                    }
-                }
-            }
-            // One underline slides to the selected tab.
-            Rectangle {
-                y: parent.height - 3px; height: 3px; width: tabs.tab-width; border-radius: 2px;
-                x: root.current-tab * tabs.tab-width;
-                animate x { duration: root.motion ? Anim.transition_slide : 0ms; easing: ease-in-out; }
-                background: Theme.current.accent_soft;
+        // Tabs as a segmented control; arrow keys move between them.
+        HorizontalLayout {
+            padding-left: 4px; padding-right: 4px; padding-top: 4px; padding-bottom: 4px;
+            CinemaSegmented {
+                horizontal-stretch: 1;
+                label: @tr("Reader settings sections"); enabled: root.interactive;
+                options: [@tr("Layout"), @tr("Page"), @tr("Color")];
+                selected <=> root.current-tab;
             }
         }
-        Rectangle { height: 1px; background: Theme.current.border_soft; }
         settings-scroll := Flickable {
             min-height: 0px; horizontal-stretch: 1; vertical-stretch: 1;
             // Copied from Nova's settings set_scroll: ScrollView hides
@@ -540,41 +571,44 @@ export component ReaderSettingsForm inherits Rectangle {
                         }
                     }
                 }
-                // --------------------------------------------------- Display
+                // ------------------------------------------------------ Page
                 if root.current-tab == 1: VerticalLayout {
-                    spacing: 14px;
-                    ScopeHeader { label: @tr("Background"); local: false; }
-                    SettingsCard {
-                        KeyedBlock {
-                            setting-key: "reader:reader-settings/background"; label: @tr("Background");
-                            HorizontalLayout {
-                                spacing: 10px; alignment: start;
-                                for swatch[i] in [@tr("Black"), @tr("Grey"), @tr("White"), @tr("Automatic")]: ChoiceTile {
-                                    min-width: 44px; preferred-width: 56px; height: 68px; outlined: false;
-                                    label: swatch; selected: ReaderSettings.background == i; enabled: root.interactive;
-                                    picked => { ReaderSettings.settings-changed("background", i); }
-                                    Rectangle {
-                                        x: (parent.width - 44px) / 2; y: 0px; width: 44px; height: 44px; border-radius: 22px;
-                                        border-width: 2px; border-color: ReaderSettings.background == i ? Theme.current.accent_soft : Theme.current.border_overlay;
-                                        clip: true;
-                                        background: i == 0 ? #000000 : i == 1 ? #3a3a40 : #ffffff;
-                                        // Automatic: half white, half black, split diagonally.
-                                        if i == 3: Path {
-                                            width: 100%; height: 100%; viewbox-width: 44; viewbox-height: 44;
-                                            fill: #000000; commands: "M44 0L44 44L0 44Z";
-                                        }
-                                    }
-                                    Text {
-                                        y: 50px; width: 100%; height: 16px; text: swatch; font-size: 12px; horizontal-alignment: center; overflow: elide;
-                                        color: ReaderSettings.background == i ? Theme.current.text_selected : Theme.current.text_muted;
-                                    }
+                    spacing: 20px;
+                    PageSection {
+                        setting-key: "reader:reader-settings/background"; label: @tr("Background"); scope: @tr("All series");
+                        VerticalLayout {
+                            spacing: 10px;
+                            for row in root.grounds-wide ? [0] : [0, 1]: HorizontalLayout {
+                                spacing: 8px;
+                                for choice in root.grounds-wide ? root.grounds
+                                    : row == 0 ? [root.grounds[0], root.grounds[1], root.grounds[2]]
+                                    : [root.grounds[3], root.grounds[4], root.grounds[5]]: GroundTile {
+                                    label: choice.label; ground: choice.ground; ink: choice.ink; automatic: choice.automatic;
+                                    selected: ReaderSettings.background == choice.value; enabled: root.interactive;
+                                    picked => { ReaderSettings.settings-changed("background", choice.value); }
                                 }
                             }
                         }
-                        PreferenceToggle { setting-key: "reader:reader-settings/show_page_number"; row-title: @tr("Page counter"); checked: ReaderSettings.show-page-number; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("show_page_number", v ? 1 : 0); } }
                     }
-                    ScopeHeader { label: @tr("Screen"); local: false; }
+                    PageSection {
+                        // A paged layout field: in the reader it belongs to this series.
+                        setting-key: root.global-settings ? "reader:reader-settings/paged/fit" : ReaderSettings.series-settings-key + "/paged/fit";
+                        label: @tr("Fit"); scope: root.global-settings ? @tr("All series") : @tr("This series");
+                        CinemaSegmented {
+                            label: @tr("Fit"); enabled: root.interactive && root.fit-applies;
+                            options: [@tr("Screen"), @tr("Width"), @tr("Height"), @tr("Original")];
+                            // A failed save republishes the stored value through this
+                            // same global, so the selection follows what was saved.
+                            selected <=> ReaderSettings.paged-fit;
+                            picked(i) => { ReaderSettings.settings-changed("paged_fit", i); }
+                        }
+                        if !root.fit-applies: Text {
+                            text: @tr("Webtoon always fits the page width."); wrap: word-wrap;
+                            color: Cinema.text-meta; font-size: Cinema.fs-meta;
+                        }
+                    }
                     SettingsCard {
+                        PreferenceToggle { setting-key: "reader:reader-settings/show_page_number"; row-title: @tr("Page number while reading"); row-desc: @tr("A quiet counter and progress line when the controls are hidden"); checked: ReaderSettings.show-page-number; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("show_page_number", v ? 1 : 0); } }
                         PreferenceToggle { setting-key: "reader:reader-settings/fullscreen"; row-title: @tr("Fullscreen"); row-desc: @tr("Hide system bars"); checked: ReaderSettings.fullscreen; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("fullscreen", v ? 1 : 0); } }
                         // Cutout applies on its own today, so it stays enabled.
                         PreferenceToggle { setting-key: "reader:reader-settings/cutout"; row-title: @tr("Extend into cutout"); checked: ReaderSettings.cutout; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("cutout", v ? 1 : 0); } }
@@ -721,9 +755,11 @@ export component ReaderSettingsForm inherits Rectangle {
 }
 
 // Overlay geometry never contributes to the chapter viewport's layout.
-// On phones the sheet opens at half height so the page stays visible while
-// settings change it; its handle expands it to full height, collapses it, or
-// closes it from half height.
+// Desktop: a full-height side panel at the right edge; the page stays live
+// beside it (the OSD's floating bar re-centres clear of it). Phones: a bottom
+// sheet over a dimmed page. The sheet opens at half height so the page stays
+// visible while settings change it; its handle expands it to full height,
+// collapses it, or closes it from half height.
 export component ReaderSettingsPanel inherits Rectangle {
     in property <bool> open: true;
     in property <bool> compact: root.width < 700px;
@@ -753,7 +789,7 @@ export component ReaderSettingsPanel inherits Rectangle {
     animate slide-progress { duration: root.motion ? Anim.player_slide : 0ms; easing: ease-out; }
     out property <bool> expanded: false;
     private property <length> safe-height: max(0px, root.height - root.safe-top - root.safe-bottom);
-    private property <length> full-height: min(root.compact ? 680px : 700px, max(0px, root.safe-height - (root.compact ? 12px : 160px)));
+    private property <length> full-height: min(680px, max(0px, root.safe-height - 12px));
     // Half height: about 56% of the safe height, at least 420px.
     private property <length> resting-height: min(root.full-height, max(420px, root.safe-height * 0.56));
     private property <bool> half-height: root.compact && !root.global-settings;
@@ -772,21 +808,25 @@ export component ReaderSettingsPanel inherits Rectangle {
     opacity: root.fade-progress;
     public function reveal-control(y: length, h: length) { form.reveal-control(y, h); }
     function toggle-height() { root.expanded = !root.expanded; }
-    TouchArea { clicked => { if root.open && root.interactive { root.dismissed(); } } }
+    // Phones dim the page behind the sheet and close it on a tap there. The
+    // desktop side panel leaves the page and its controls usable.
+    if root.compact: Rectangle { width: 100%; height: 100%; background: #00000066; }
+    if root.compact: TouchArea { clicked => { if root.open && root.interactive { root.dismissed(); } } }
     panel := Rectangle {
-        x: root.compact ? root.safe-left : max(root.safe-left + 12px, root.width - root.safe-right - self.width - 18px);
-        width: root.compact ? max(0px, root.width - root.safe-left - root.safe-right) : min(440px, max(0px, root.width - root.safe-left - root.safe-right - 36px));
-        height: root.half-height && !root.expanded ? root.resting-height : root.full-height;
-        animate height { duration: Anim.transition_slide; easing: ease-in-out; }
-        y: (root.compact ? root.height - root.safe-bottom - self.height : max(root.safe-top + 12px, root.height - root.safe-bottom - self.height - 142px))
-            + (1 - root.slide-progress) * (root.compact ? self.height + root.safe-bottom : 12px);
-        background: Theme.current.player_menu;
-        border-radius: root.compact ? 24px : 16px;
-        border-width: 1px; border-color: Theme.current.player_menu_border;
+        x: root.compact ? root.safe-left : root.width - self.width + (1 - root.slide-progress) * 24px;
+        width: root.compact ? max(0px, root.width - root.safe-left - root.safe-right) : min(440px, max(0px, root.width - 36px)) + root.safe-right;
+        height: root.compact ? (root.half-height && !root.expanded ? root.resting-height : root.full-height) : root.height;
+        animate height { duration: root.compact ? Anim.transition_slide : 0ms; easing: ease-in-out; }
+        y: root.compact ? root.height - root.safe-bottom - self.height + (1 - root.slide-progress) * (self.height + root.safe-bottom) : 0px;
+        background: Theme.current.popup;
+        border-top-left-radius: root.compact ? Theme.card_corner_radius : 0px;
+        border-top-right-radius: root.compact ? Theme.card_corner_radius : 0px;
         drop-shadow-blur: 24px; drop-shadow-color: Theme.current.scrim_shadow;
         clip: true;
         accessible-role: groupbox; accessible-label: @tr("Reader settings");
         TouchArea { }
+        // Desktop: a hairline along the panel's left edge.
+        if !root.compact: Rectangle { x: 0px; y: 0px; width: 1px; height: parent.height; background: Cinema.line; }
         // The handle: tap to change height; drag up to expand, down to
         // collapse (or close from half height).
         if root.half-height: handle := Rectangle {
@@ -795,7 +835,7 @@ export component ReaderSettingsPanel inherits Rectangle {
             accessible-label: root.expanded ? @tr("Collapse reader settings") : @tr("Expand reader settings");
             accessible-enabled: root.interactive && root.open;
             accessible-action-default => { if root.interactive && root.open { root.toggle-height(); } }
-            Rectangle { x: (parent.width - self.width) / 2; y: 9px; width: 40px; height: 4px; border-radius: 2px; background: Theme.current.text_muted; }
+            Rectangle { x: (parent.width - self.width) / 2; y: 10px; width: 36px; height: 4px; border-radius: 2px; background: Cinema.line-strong; }
             handle-touch := TouchArea {
                 enabled: root.interactive && root.open; mouse-cursor: pointer;
                 private property <bool> dragged;
@@ -811,21 +851,23 @@ export component ReaderSettingsPanel inherits Rectangle {
                 clicked => { if !self.dragged { root.toggle-height(); } }
             }
         }
-        if root.compact && !root.half-height: Rectangle { x: (parent.width - self.width) / 2; y: 9px; width: 40px; height: 4px; border-radius: 2px; background: Theme.current.text_muted; }
+        if root.compact && !root.half-height: Rectangle { x: (parent.width - self.width) / 2; y: 10px; width: 36px; height: 4px; border-radius: 2px; background: Cinema.line-strong; }
         VerticalLayout {
-            padding-left: 12px; padding-right: 12px; padding-top: root.compact ? 22px : 8px; spacing: 0px;
+            padding-left: 16px; padding-right: 16px + (root.compact ? 0px : root.safe-right);
+            padding-top: root.compact ? 22px : root.safe-top + 12px; spacing: 0px;
             HorizontalLayout {
-                height: 52px; spacing: 8px; padding-left: 8px;
+                height: 56px; spacing: 8px; padding-left: 4px;
                 VerticalLayout {
                     horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 1px;
-                    Text { text: @tr("Reader settings"); color: Theme.current.text_bright; font-size: 18px; font-weight: 600; overflow: elide; }
-                    if root.subtitle != "": Text { text: root.subtitle; color: Theme.current.text_muted; font-size: 12px; overflow: elide; }
+                    Text { text: @tr("Reading"); color: Theme.current.text_primary; font-size: 17px; font-weight: 700; overflow: elide; }
+                    if root.subtitle != "": Text { text: root.subtitle; color: Cinema.text-meta; font-size: Cinema.fs-meta; overflow: elide; }
                 }
                 AddonIconButton {
+                    y: 6px;
                     name: @tr("Close reader settings"); background: transparent; enabled: root.interactive && root.open;
                     accessible-action-default => { if root.interactive && root.open { root.dismissed(); } }
                     clicked => { if root.interactive && root.open { root.dismissed(); } }
-                    Path { x: 12px; y: 12px; width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; commands: "M6 6l12 12M6 18L18 6"; stroke: Theme.current.text_bright; stroke-width: 2px; fill: transparent; }
+                    Path { x: 12px; y: 12px; width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; commands: "M6 6l12 12M6 18L18 6"; stroke: Theme.current.text_primary; stroke-width: 2px; fill: transparent; }
                 }
             }
             form := ReaderSettingsForm {

@@ -256,7 +256,7 @@ fn settings_page_variant_and_layout() {
         assert!(count(&ui, "All series") >= 2);
         assert!(find(&ui, "Use default", AccessibleRole::RadioButton).is_none());
         assert!(find(&ui, "Expand reader settings", AccessibleRole::Button).is_none());
-        for tab in ["Layout", "Display", "Color"] {
+        for tab in ["Layout", "Page", "Color"] {
             get(&ui, tab, AccessibleRole::Tab).invoke_accessible_default_action();
             settle();
             for kind in [

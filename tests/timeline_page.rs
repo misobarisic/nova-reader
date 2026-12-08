@@ -207,6 +207,76 @@ fn group_lines_act() {
     assert_eq!(log.borrow().last().unwrap(), &(0, "mark-day-read".into()));
 }
 
+/// Updates' per-chapter rows: tap reads, the image opens the series, the
+/// ring downloads and the day heading marks its rows read.
+fn chapter_rows_act() {
+    let ui = window(390., 1);
+    let row = |index: i32, y: f32, title: &str, first: bool, last: bool| TimelineEntry {
+        kind: 7,
+        index,
+        y,
+        height: 86.,
+        title: title.into(),
+        subtitle: "Chapter 10".into(),
+        time: "14:14".into(),
+        first,
+        last,
+        progress: -1.,
+        ..Default::default()
+    };
+    let lines = vec![
+        TimelineEntry {
+            kind: 0,
+            index: 0,
+            height: 64.,
+            span: 64. + 2. * 86. + 8.,
+            title: "Today".into(),
+            subtitle: "2 chapters".into(),
+            has_unread: true,
+            progress: -1.,
+            ..Default::default()
+        },
+        row(1, 64., "Moonlit", true, false),
+        row(2, 150., "Glasswing", false, true),
+    ];
+    let bridge = ui.global::<TimelineBridge>();
+    bridge.set_entries(ModelRc::new(VecModel::from(lines.clone())));
+    bridge.set_days(ModelRc::new(VecModel::from(vec![lines[0].clone()])));
+    bridge.set_shown(ModelRc::new(VecModel::from(lines)));
+    bridge.set_content_height(64. + 2. * 86. + 8.);
+    settle();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    bridge.on_entry_action({
+        let log = log.clone();
+        move |i, a| log.borrow_mut().push((i, a.to_string()))
+    });
+    bridge.on_entry_picked({
+        let log = log.clone();
+        move |i| log.borrow_mut().push((i, "open".into()))
+    });
+    bridge.on_series_picked({
+        let log = log.clone();
+        move |i| log.borrow_mut().push((i, "series".into()))
+    });
+    button(&ui, "Moonlit, Chapter 10, 14:14, unread").invoke_accessible_default_action();
+    assert_eq!(log.borrow().last().unwrap(), &(1, "open".into()));
+    button(&ui, "Open series details: Glasswing").invoke_accessible_default_action();
+    assert_eq!(log.borrow().last().unwrap(), &(2, "series".into()));
+    let rings: Vec<_> = ElementHandle::find_by_accessible_label(&ui, "Download")
+        .filter(|e| e.accessible_role() == Some(AccessibleRole::Button))
+        .collect();
+    assert_eq!(rings.len(), 2);
+    rings[0].invoke_accessible_default_action();
+    assert!(log.borrow().last().unwrap().1 == "download");
+    button(&ui, "Mark Today read").invoke_accessible_default_action();
+    assert_eq!(log.borrow().last().unwrap(), &(0, "mark-day-read".into()));
+    // One readable column: rows stay inside the window on a phone.
+    for e in ElementHandle::find_by_element_type_name(&ui, "TimelineLine") {
+        let at = e.absolute_position();
+        assert!(at.x >= 11. && at.x + e.size().width <= 390. - 11.);
+    }
+}
+
 fn history_toggle_and_shelf() {
     let ui = window(390., 2);
     let appearance = ui.global::<Appearance>();
@@ -296,9 +366,9 @@ fn layouts_fit() {
     for width in [320., 390., 1280., 1920.] {
         for section in [1, 2] {
             let ui = window(width, section);
-            for e in ElementHandle::find_by_element_type_name(&ui, "TimelineLine")
-                .chain(ElementHandle::find_by_element_type_name(&ui, "HeaderIcon"))
-            {
+            for e in ElementHandle::find_by_element_type_name(&ui, "TimelineLine").chain(
+                ElementHandle::find_by_element_type_name(&ui, "CinemaIconButton"),
+            ) {
                 let at = e.absolute_position();
                 let size = e.size();
                 assert!(
@@ -306,7 +376,7 @@ fn layouts_fit() {
                     "overflow at {width}: {at:?} {size:?}"
                 );
             }
-            for e in ElementHandle::find_by_element_type_name(&ui, "HeaderIcon") {
+            for e in ElementHandle::find_by_element_type_name(&ui, "CinemaIconButton") {
                 assert!(e.size().height >= 44. && e.size().width >= 44.);
             }
             for e in ElementHandle::find_by_element_type_name(&ui, "DownloadRing") {
@@ -332,6 +402,7 @@ fn timeline_page() {
     i_slint_backend_testing::init_no_event_loop();
     sticky_header_and_shrinking_title();
     group_lines_act();
+    chapter_rows_act();
     history_toggle_and_shelf();
     virtualised();
     layouts_fit();

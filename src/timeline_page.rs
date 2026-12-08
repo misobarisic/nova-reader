@@ -14,14 +14,16 @@ const SHELF_TOP: f32 = 268. + 44.;
 pub(super) const RECENT_READ_SECONDS: i64 = 30 * 24 * 60 * 60;
 
 /// What a shelf card or a session's primary action opens.
+/// Library's "Continue reading" shelf (`library_view::continue_reading`)
+/// uses it too.
 #[derive(Clone)]
-struct Resume {
-    chapter: ChapterId,
+pub(super) struct Resume {
+    pub(super) chapter: ChapterId,
     /// "Ch. 87" or "Next: Ch. 88".
-    headline: String,
+    pub(super) headline: String,
     /// "Page 18 of 30" or "Ready".
-    detail: String,
-    progress: f32,
+    pub(super) detail: String,
+    pub(super) progress: f32,
 }
 
 #[derive(Default)]
@@ -116,7 +118,7 @@ fn short_label(chapter: &Chapter) -> String {
 
 /// The session's newest chapter, at its place, or the next one once it is
 /// finished. `None` when it is finished and nothing follows (caught up).
-fn resume(snapshot: &ReaderState, newest: &ChapterId) -> Option<Resume> {
+pub(super) fn resume(snapshot: &ReaderState, newest: &ChapterId) -> Option<Resume> {
     let chapter = snapshot.chapters.iter().find(|c| &c.id == newest)?;
     let progress = snapshot.progress.iter().find(|p| &p.chapter == newest);
     if progress.is_none_or(|p| !p.completed) {
@@ -196,31 +198,34 @@ pub(super) fn publish(view: &mut View, snapshot: &ReaderState, ui: &AppWindow, i
         .collect();
     let top = if shelf.is_empty() { 0. } else { SHELF_TOP };
     let (lines, end) = if !history {
-        groups::updates(
-            &facts,
-            appearance.get_updates_grouping() == 0,
-            &view.timeline.expansion,
-            top,
-        )
+        groups::updates(&facts, top)
     } else if timeline {
         groups::history_timeline(&facts, top)
     } else {
         groups::history_cards(&facts, &view.timeline.expansion, top)
     };
-    // Wide screens: Updates' cards fill two columns; History puts whole days
-    // side by side so each day stays one unbroken history.
-    let (lines, end) = match (bridge.get_columns() > 1, history) {
-        (true, false) => groups::two_columns(lines, end),
-        (true, true) => groups::two_column_days(lines, end),
-        (false, _) => (lines, end),
+    // Wide History puts whole days side by side so each day stays one
+    // unbroken history. Updates stays one readable column (the page caps
+    // its width) at every size.
+    let (lines, end) = if history && bridge.get_columns() > 1 {
+        groups::two_column_days(lines, end)
+    } else {
+        (lines, end)
     };
     let mut entries: Vec<TimelineEntry> = lines
         .iter()
         .enumerate()
         .map(|(index, line)| {
             let mut out = entry(view, snapshot, &facts, line, index, history);
+            // An Updates row opening its day's group rounds the top corners.
+            out.first = line.kind == Kind::Row
+                && index
+                    .checked_sub(1)
+                    .is_none_or(|i| lines[i].kind != Kind::Row);
             // Covers already decoded for the library rows; only cold ones
-            // arrive later through `request-artwork`.
+            // arrive later through `request-artwork`. Appearance's Row image
+            // "Chapter page" also shows the cover here: a chapter's first
+            // page is only a decoded thumbnail while the reader has it open.
             if line.kind != Kind::Day {
                 out.poster = poster(items, &facts[line.facts[0]]);
             }
@@ -552,6 +557,9 @@ fn entry(
             out.title = first.day.clone().into();
             out.subtitle = if history && view.section == 2 && line.height < 40. {
                 first.date.clone()
+            } else if !history {
+                // "4 chapters": the title already names the day.
+                text::chapters_label(line.facts.len())
             } else {
                 groups::day_subtitle(facts, &line.facts)
             }
@@ -592,9 +600,6 @@ fn entry(
                 out.time = format!("{}{page}", first.time).into();
             }
         }
-        Kind::ShowMore => {
-            out.count = line.hidden as i32;
-        }
         Kind::GroupActions => {
             out.action = if history {
                 chapter_of(view, first.row)
@@ -633,6 +638,14 @@ fn entry(
                     out.progress = progress;
                 }
             }
+        }
+        Kind::Row => {
+            out.title = first.series_title.clone().into();
+            out.subtitle = first.chapter_title.clone().into();
+            out.time = first.time.clone().into();
+            out.read = first.read;
+            out.download_state = first.download_state;
+            out.download_progress = first.download_progress;
         }
         Kind::TimelineItem => {
             out.title = first.series_title.clone().into();
@@ -723,12 +736,17 @@ impl Controller {
     }
 
     fn timeline_entry_action(self: &Arc<Self>, ui: &AppWindow, index: usize, action: &str) {
-        let (key, size, history) = {
+        let (key, size, history, kind) = {
             let view = self.view();
             let Some(line) = view.timeline.lines.get(index) else {
                 return;
             };
-            (line.key.clone(), line.facts.len(), view.section == 2)
+            (
+                line.key.clone(),
+                line.facts.len(),
+                view.section == 2,
+                line.kind,
+            )
         };
         match action {
             "toggle" => {
@@ -761,7 +779,9 @@ impl Controller {
                     self.open_chapter(ui, chapter);
                 }
             }
-            "resume" => {
+            // A session's "Resume Ch. 87"; on a chapter row (its download
+            // ring or chapter menu) "resume" continues a paused download.
+            "resume" if kind == Kind::GroupActions => {
                 let target = self.timeline_row(index).and_then(|row| {
                     let chapter = chapter_of(&self.view(), row)?;
                     let snapshot = self.services.domain.snapshot().ok()?;
@@ -887,6 +907,26 @@ pub(super) fn wire(app: &Arc<Controller>, ui: &AppWindow) {
     });
     on!(on_entry_action, |app, ui, index, action| app
         .timeline_entry_action(&ui, index as usize, &action));
+    // A row's hold, right-click, Menu key or finished-download ring opens
+    // the chapter menu the detail screen uses, on the row's own `ItemRow`.
+    // The page opens it only when the line names a chapter.
+    {
+        let app = app.clone();
+        let weak = ui.as_weak();
+        bridge.on_chapter_menu_requested(move |index| {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            let Some(item) = app
+                .timeline_row(index.max(0) as usize)
+                .and_then(|row| ui.get_items().row_data(row))
+            else {
+                return false;
+            };
+            ui.global::<TimelineBridge>().set_menu_chapter(item);
+            true
+        });
+    }
     on!(on_filter_picked, |app, ui, filter| {
         app.view().timeline.filter = filter.clamp(0, 2);
         app.render(&ui);
@@ -967,8 +1007,8 @@ mod tests {
         );
     }
 
-    /// Updates and History through the real controller: grouping on the
-    /// page, group and day Mark read, expansion and Remove session.
+    /// Updates and History through the real controller: per-chapter rows,
+    /// row and day Mark read, History expansion and Remove session.
     #[test]
     fn updates_and_history_group_and_act_on_the_domain() {
         const CHILD: &str = "NOVA_READER_TIMELINE_CHILD";
@@ -1085,32 +1125,22 @@ mod tests {
         };
         app.view().section = 1;
         app.render(&ui);
-        // Day, the "a" card peeking at 3 with "Show 11 more", then "b".
-        assert_eq!(kinds(&ui), [0, 1, 2, 2, 2, 3, 4, 5]);
+        // One row per new chapter under today's heading, in one group.
+        let mut expected = vec![0];
+        expected.extend([7; 15]);
+        assert_eq!(kinds(&ui), expected);
         let bridge = ui.global::<TimelineBridge>();
-        let header = bridge.get_entries().row_data(1).unwrap();
-        assert_eq!(header.emphasis, "14 new");
-        assert_eq!(header.subtitle, "Chapters 41–54");
-        assert_eq!(bridge.get_entries().row_data(5).unwrap().count, 11);
-        assert_eq!(bridge.get_entries().row_data(6).unwrap().action, "Read 41");
+        let entries: Vec<_> = bridge.get_entries().iter().collect();
+        assert_eq!(entries[0].subtitle, "15 chapters");
+        assert!(entries[0].has_unread);
+        assert!(entries[1].first && !entries[2].first);
+        assert!(entries[15].last && !entries[14].last);
+        assert!(entries[1..].iter().all(|e| !e.title.is_empty() && !e.read));
         assert_eq!(bridge.get_count_label(), "15 new");
         assert_eq!(
             bridge.get_filter_counts().iter().collect::<Vec<_>>(),
             [15, 15, 0]
         );
-        // Show more, then a re-render keeps the group open.
-        bridge.invoke_entry_action(5, "more".into());
-        app.render(&ui);
-        assert_eq!(kinds(&ui).iter().filter(|k| **k == 2).count(), 14);
-        // Header taps: back to 3, then the header alone.
-        bridge.invoke_entry_action(1, "toggle".into());
-        assert_eq!(kinds(&ui).iter().filter(|k| **k == 2).count(), 3);
-        bridge.invoke_entry_action(1, "toggle".into());
-        assert_eq!(kinds(&ui), [0, 1, 5]);
-        bridge.invoke_entry_action(1, "toggle".into());
-        // Mark the group read: exactly its 14 chapters.
-        let actions = kinds(&ui).iter().position(|k| *k == 4).unwrap();
-        bridge.invoke_entry_action(actions as i32, "mark-read".into());
         let read = |app: &Controller| {
             app.services
                 .domain
@@ -1121,20 +1151,27 @@ mod tests {
                 .filter(|p| p.completed)
                 .count()
         };
-        assert_eq!(read(&app), 14);
-        // Recent read chapters stay listed, muted; Unread hides the group.
-        assert_eq!(bridge.get_count_label(), "1 new");
+        // A row's Mark read covers exactly its chapter.
+        bridge.invoke_entry_action(1, "mark-read".into());
+        assert_eq!(read(&app), 1);
+        // Recent read chapters stay listed (muted); Unread hides them.
+        assert_eq!(bridge.get_count_label(), "14 new");
+        assert_eq!(kinds(&ui).len(), 16);
         bridge.invoke_filter_picked(1);
-        assert_eq!(kinds(&ui), [0, 5]);
+        assert_eq!(kinds(&ui).len(), 15);
+        // The chapter menu opens on the row's own item.
+        assert!(bridge.invoke_chapter_menu_requested(1));
+        assert!(!bridge.get_menu_chapter().title.is_empty());
         // Mark the day read from its heading.
         bridge.invoke_entry_action(0, "mark-day-read".into());
         assert_eq!(read(&app), 15);
+        assert_eq!(kinds(&ui), Vec::<i32>::new());
         bridge.invoke_filter_picked(0);
-        // "By day only" is a flat list.
+        // The retired "By day only" choice no longer changes the rows.
         ui.global::<Appearance>()
             .invoke_setting_changed("updates_grouping".into(), 1);
         bridge.invoke_menu_action("layout".into());
-        assert_eq!(kinds(&ui).iter().filter(|k| **k == 5).count(), 15);
+        assert_eq!(kinds(&ui), expected);
         // History: one session of three and a single, collapsed by default.
         app.view().section = 2;
         app.render(&ui);

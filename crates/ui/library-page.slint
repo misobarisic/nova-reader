@@ -1,16 +1,16 @@
-// Header overlay, horizontal category rail and native scroll adapted directly
+// Pinned category lane, horizontal rails and native scroll adapted directly
 // from Nova crates/ui/library.slint; Reader owns its models and native controls.
-import { Theme, SettingsStyle, Anim, InterfaceStyle } from "@NovaUiShared";
+// Cinema layout: page title with icon actions, a "Continue reading" shelf,
+// category chips (pinned once the title and shelf scroll away), then the grid.
+import { Theme, Cinema, SettingsStyle, Anim, ControlInput } from "@NovaUiShared";
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 import { LibraryScroll } from "@NovaUiBase/library-scroll.slint";
-import { LibraryFilterChip } from "@NovaUiBase/filter-chip.slint";
 import { Spinner } from "std-widgets.slint";
-import { ItemRow } from "@NovaUiShared";
-import { PageHeader } from "page-header.slint";
-import { IconAction } from "controls.slint";
+import { ItemRow, ShelfEntry } from "@NovaUiShared";
 import { Appearance } from "@NovaUiShared";
 import { SeriesGrid, LibraryViewSwitch } from "library-cards.slint";
 import { LibrarySearchReveal } from "library-search.slint";
+import { CinemaIconButton, CinemaChip, CinemaSectionHeader, CinemaFocusRing } from "cinema-controls.slint";
 
 struct SortChoice { label: string, code: int }
 
@@ -110,11 +110,12 @@ component LibrarySortMenu inherits Rectangle {
         panel := Rectangle {
             width: min(240px, max(1px, root.width - 16px));
             height: content.preferred-height;
-            x: Math.clamp(root.anchor-x, 8px, max(8px, root.width - self.width - 8px));
+            // Hangs left from the anchor (the header button's right edge).
+            x: Math.clamp(root.anchor-x - self.width, 8px, max(8px, root.width - self.width - 8px));
             y: Math.clamp(root.anchor-y, 8px, max(8px, root.height - self.height - 8px));
             background: Theme.current.popup;
             border-radius: Theme.card_corner_radius;
-            border-width: 1px; border-color: Theme.current.border_medium;
+            border-width: 1px; border-color: Cinema.line-strong;
             drop-shadow-offset-y: 8px; drop-shadow-blur: 24px; drop-shadow-color: Theme.current.scrim_shadow;
             clip: true;
             opacity: root.fade-progress;
@@ -150,6 +151,108 @@ component LibrarySortMenu inherits Rectangle {
     }
 }
 
+// One "Continue reading" card: the cover (or, with Row image → Page, the
+// chapter's page once Rust publishes one) with a 4px progress line, then the
+// title and "Ch. 87 · Page 18 of 30" below it.
+component ContinueCard inherits Rectangle {
+    in property <ShelfEntry> item;
+    in property <length> cover-width: 112px;
+    callback activated;
+    width: root.cover-width; height: root.cover-width * 3 / 2 + 44px;
+    private property <string> meta: root.item.detail != "" ? root.item.headline + " · " + root.item.detail : root.item.headline;
+    private property <bool> lifted: touch.has-hover && !touch.pressed && !ControlInput.touch-feedback && Anim.enabled && Anim.hover;
+    accessible-role: button;
+    accessible-label: root.item.title + ", " + root.meta;
+    accessible-enabled: !root.item.caught-up;
+    accessible-action-default => { if !root.item.caught-up { root.activated(); } }
+    lift := Rectangle {
+        width: 100%; height: 100%;
+        y: root.lifted ? -4px : 0px;
+        animate y { duration: Anim.hover_fast; easing: ease-out; }
+        cover-frame := Rectangle {
+            x: 0px; y: 0px; width: 100%; height: root.cover-width * 3 / 2;
+            Rectangle {
+                width: 100%; height: 100%;
+                border-radius: Theme.card_corner_radius; clip: true;
+                background: Theme.current.home_artwork_placeholder;
+                // `Appearance.row-image` 1 asks for the chapter's page; the
+                // shelf carries only the series cover so far, so both show it.
+                if root.item.poster.width > 0: Image { source: root.item.poster; image-fit: cover; width: 100%; height: 100%; }
+                if root.item.poster.width == 0: Image {
+                    source: @image-url("../../assets/icons/navigation/library.svg"); image-fit: contain;
+                    width: 36px; height: 36px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    colorize: Theme.current.text_muted;
+                }
+                if root.item.progress > 0: Rectangle {
+                    x: 0px; y: parent.height - 4px; width: 100%; height: 4px;
+                    background: Theme.current.progress_track_overlay;
+                    accessible-role: progress-indicator; accessible-label: @tr("Reading progress");
+                    accessible-value: Math.round(root.item.progress * 100) + "%";
+                    Rectangle {
+                        x: 0px; y: 0px; height: 100%; background: Theme.current.progress_fill;
+                        width: parent.width * Math.clamp(root.item.progress, 0, 1);
+                    }
+                }
+            }
+            CinemaFocusRing {
+                visible-focus: scope.has-focus && SettingsStyle.keyboard-mode; radius: Theme.card_corner_radius;
+                target-width: parent.width; target-height: parent.height;
+            }
+        }
+        VerticalLayout {
+            x: 0px; y: cover-frame.height + 8px; width: parent.width;
+            height: max(0px, parent.height - self.y);
+            spacing: 2px; alignment: start;
+            Text {
+                text: root.item.title; color: Theme.current.text_primary;
+                font-size: Cinema.fs-body; font-weight: 600; overflow: elide; min-width: 0px;
+            }
+            Text {
+                text: root.meta; color: Theme.current.text_muted;
+                font-size: Cinema.fs-meta; overflow: elide; min-width: 0px;
+            }
+        }
+    }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") && !root.item.caught-up {
+                if !e.repeat { SettingsStyle.keyboard-mode = true; root.activated(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := ControlTouchArea {
+        enabled: !root.item.caught-up; mouse-cursor: pointer;
+        clicked => { SettingsStyle.keyboard-mode = false; root.activated(); }
+    }
+}
+
+// A category chip in the pinned lane. Cinema's chip, plus the count in its
+// accessible name and a `reveal` that keeps a newly selected chip on screen.
+component CategoryChip inherits Rectangle {
+    in property <string> label;
+    in property <string> count;
+    in property <bool> selected;
+    callback picked;
+    callback reveal(length, length);
+    // Measured at the selected weight, so selecting never widens a chip or
+    // shifts its neighbours along the lane.
+    width: label-measure.preferred-width + (root.count != "" ? 6px + count-measure.preferred-width : 0px) + 32px;
+    height: chip.height;
+    label-measure := Text { visible: false; accessible-role: none; text: root.label; font-size: Cinema.fs-body; font-weight: 600; }
+    count-measure := Text { visible: false; accessible-role: none; text: root.count; font-size: Cinema.fs-caption; font-weight: 600; }
+    changed selected => { if root.selected { root.reveal(root.x, root.width); } }
+    changed x => { if root.selected { root.reveal(root.x, root.width); } }
+    changed width => { if root.selected { root.reveal(root.x, root.width); } }
+    chip := CinemaChip {
+        width: 100%;
+        text: root.label; count: root.count; selected: root.selected;
+        accessible-label: root.count != "" ? @tr("{0}, {1} titles", root.label, root.count) : root.label;
+        clicked => { root.picked(); }
+    }
+}
+
 export component LibraryPage inherits Rectangle {
     in property <[ItemRow]> items;
     in property <[string]> categories;
@@ -174,6 +277,8 @@ export component LibraryPage inherits Rectangle {
     in property <int> restore-index: -1;
     in property <float> restore-fraction;
     in property <int> restore-serial;
+    // "Continue reading" cards (`LibraryBridge.shelf`).
+    in property <[ShelfEntry]> shelf;
     callback category-selected(int);
     callback sort-changed();
     callback search(string);
@@ -185,6 +290,9 @@ export component LibraryPage inherits Rectangle {
     callback request-artwork(int,int);
     callback viewport-changed(string,float,float);
     callback checkpoint();
+    callback shelf-picked(int);
+    callback open-history();
+    callback refresh();
 
     background: Theme.current.artwork_canvas;
     clip: true;
@@ -209,16 +317,25 @@ export component LibraryPage inherits Rectangle {
         root.sort-changed();
     }
     function open-sort-menu() {
-        // The menu grows from the button's lower-left corner.
-        root.sort-menu-x = sort-button.absolute-position.x - root.absolute-position.x;
+        // The menu grows from the button's lower-right corner (the button
+        // sits at the end of the title row).
+        root.sort-menu-x = sort-button.absolute-position.x - root.absolute-position.x + sort-button.width;
         root.sort-menu-y = sort-button.absolute-position.y - root.absolute-position.y + sort-button.height + 4px;
         root.sort-menu-open = true;
     }
-    // Nova scrolls only the hero away. The live controls are a sibling overlay,
-    // so dragging or overscrolling the grid never pans the category strip.
-    private property <length> header-shift: max(-library-hero.height - 14px, min(0px, root.scroll-y));
+    // Cinema gutters: 16px on phones, 48px on wider windows.
+    private property <length> gutter: root.narrow ? Cinema.gutter-phone : Cinema.gutter-desktop;
+    // The shelf shows outside a search, when there is something to resume.
+    private property <bool> shelf-shown: root.shelf.length > 0 && !root.search-open;
+    private property <length> shelf-cover-width: root.narrow ? 112px : 148px;
+    // The title row and shelf scroll with the content; the category lane is a
+    // sibling overlay that follows them up, then stays pinned at the top, so
+    // dragging or overscrolling the grid never pans it (as in Nova).
+    private property <length> hero-gap: root.shelf-shown ? Cinema.row-gap : 8px;
+    private property <length> hero-span: library-hero.preferred-height + root.hero-gap;
+    private property <length> header-shift: max(0px, root.hero-span + root.scroll-y);
     private property <length> header-cover: library-header.height + root.header-shift;
-    private property <length> grid-top: library-header.height + 8px;
+    private property <length> grid-top: root.hero-span + library-header.height + 8px;
     private property <bool> filtered: root.query != "" || root.category-index != 0;
     private property <bool> restoring: true;
     private property <int> restore-pass: 0;
@@ -272,7 +389,8 @@ export component LibraryPage inherits Rectangle {
         triggered => {
             self.stop();
             if root.pending-index >= 0 && root.pending-index < root.items.length {
-                let pinned-cover = library-header.height - library-hero.height - 14px;
+                // With the lane pinned at the top it covers its own height.
+                let pinned-cover = library-header.height;
                 lib-scroll.content-y = root.bounded(pinned-cover - root.grid-top - 4px
                     - (Math.floor(root.pending-index / library-grid.columns) + Math.clamp(root.pending-fraction, 0, 1)) * library-grid.row-stride);
             } else { lib-scroll.content-y = root.bounded(root.pending-y); }
@@ -301,8 +419,8 @@ export component LibraryPage inherits Rectangle {
         }
     }
     library-body := Rectangle {
-        x: 18px; y: 18px;
-        width: max(1px, parent.width - 36px); height: max(1px, parent.height - 18px);
+        x: root.gutter; y: root.narrow ? 8px : 28px;
+        width: max(1px, parent.width - 2 * root.gutter); height: max(1px, parent.height - self.y);
         clip: true;
         lib-scroll := LibraryScroll {
             width: 100%; height: 100%;
@@ -310,6 +428,92 @@ export component LibraryPage inherits Rectangle {
             content-y <=> root.scroll-y;
             changed content-y => {
                 if !root.restoring { root.remember-position(); checkpoint-timer.stop(); checkpoint-timer.start(); }
+            }
+            // Title row and "Continue reading", at the top of the content so
+            // they scroll away with it; `grid-top` leaves their room. First in the
+            // tree, so keyboard focus reaches them before the grid.
+            library-hero := VerticalLayout {
+                x: 0px; y: 0px; width: library-content.width; height: self.preferred-height;
+                spacing: 0px; alignment: start;
+                // "Library  N titles", then the page's icon actions.
+                HorizontalLayout {
+                    spacing: 4px; height: 56px;
+                    library-heading := Text {
+                        text: root.heading; color: Theme.current.text_primary;
+                        font-size: root.narrow ? Cinema.fs-page : Cinema.fs-display; font-weight: Cinema.title-weight;
+                        vertical-alignment: center; accessible-role: text;
+                    }
+                    if root.count-label != "": Text {
+                        horizontal-stretch: 1; min-width: 0px; overflow: elide;
+                        text: root.count-label; color: Theme.current.text_muted; font-size: Cinema.fs-meta;
+                        vertical-alignment: center; y: root.narrow ? 3px : 6px;
+                    }
+                    if root.count-label == "": Rectangle { horizontal-stretch: 1; }
+                    CinemaIconButton {
+                        y: 4px;
+                        label: root.search-open ? @tr("Close library search") : @tr("Search library");
+                        icon: root.search-open ? @image-url("../../assets/icons/navigation/close.svg") : @image-url("../../assets/icons/navigation/search.svg");
+                        clicked => { root.toggle-search(); }
+                    }
+                    // Sort opens its menu; the glyph shows the direction.
+                    sort-button := Rectangle {
+                        width: Cinema.touch; height: Cinema.touch; y: 4px;
+                        border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+                        background: root.sort-menu-open ? Theme.current.selection_wash
+                            : sort-touch.pressed ? Cinema.press-wash : sort-touch.has-hover ? Cinema.hover-wash : transparent;
+                        animate background { duration: Anim.hover_fast; }
+                        accessible-role: button;
+                        accessible-label: @tr("Sort: {0}, {1}", root.sort-name, root.descending ? @tr("descending") : @tr("ascending"));
+                        accessible-action-default => { root.open-sort-menu(); }
+                        sort-icon := SortGlyph {
+                            x: 13px; y: 13px; width: 22px; height: 22px;
+                            descending: root.descending; stroke: Theme.current.text_secondary;
+                        }
+                        sort-key := FocusScope {
+                            key-pressed(e) => { if (e.text == Key.Return || e.text == " ") && !e.repeat { SettingsStyle.keyboard-mode = true; root.open-sort-menu(); return accept; } return reject; }
+                        }
+                        sort-touch := TouchArea { mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.open-sort-menu(); } }
+                        CinemaFocusRing {
+                            visible-focus: sort-key.has-focus && SettingsStyle.keyboard-mode; radius: parent.border-radius;
+                            target-width: parent.width; target-height: parent.height;
+                        }
+                    }
+                    // Grid and list stay a separate, always visible switch
+                    // beside Sort (34px tall, centred in the 56px row).
+                    Rectangle {
+                        width: 80px; height: 56px;
+                        LibraryViewSwitch { y: 11px; list-view: root.list-view; picked(list) => { root.remember-position(); Appearance.setting-changed("library_list_view", list ? 1 : 0); } }
+                    }
+                    if !root.narrow: CinemaIconButton {
+                        y: 4px;
+                        label: @tr("Refresh library");
+                        icon: @image-url("../../assets/icons/navigation/refresh.svg");
+                        clicked => { root.refresh(); }
+                    }
+                }
+                if root.shelf-shown: VerticalLayout {
+                    padding-top: root.narrow ? 8px : 16px;
+                    spacing: 12px;
+                    CinemaSectionHeader {
+                        text: @tr("Continue reading");
+                        action: @tr("History");
+                        action-clicked => { root.open-history(); }
+                    }
+                    shelf-rail := Flickable {
+                        height: root.shelf-cover-width * 3 / 2 + 44px + 8px;
+                        content-width: shelf-row.preferred-width; content-height: self.height;
+                        // One horizontal axis, like the category lane.
+                        content-y: 0px;
+                        changed content-y => { if self.content-y != 0px { self.content-y = 0px; } }
+                        shelf-row := HorizontalLayout {
+                            spacing: root.narrow ? 12px : 20px; alignment: start;
+                            for item[i] in root.shelf: ContinueCard {
+                                y: 4px; item: item; cover-width: root.shelf-cover-width;
+                                activated => { root.remember-position(); root.checkpoint(); root.shelf-picked(i); }
+                            }
+                        }
+                    }
+                }
             }
             library-content := VerticalLayout {
                 width: 100%; spacing: 16px; alignment: start;
@@ -344,115 +548,63 @@ export component LibraryPage inherits Rectangle {
                             Image { source: @image-url("../../assets/icons/navigation/library.svg"); width: 48px; height: 48px; x: (parent.width - self.width) / 2; y: 4px; image-fit: contain; colorize: Theme.current.text_muted; }
                         }
                         // A search or category with no matches is not an empty library.
-                        Text { min-width: 0px; text: root.filtered ? @tr("No titles match") : @tr("Your next story starts here"); color: Theme.current.text_bright; font-size: 19px; wrap: word-wrap; horizontal-alignment: center; }
+                        Text { min-width: 0px; text: root.filtered ? @tr("No titles match") : @tr("Your next story starts here"); color: Theme.current.text_primary; font-size: Cinema.fs-section; font-weight: 700; wrap: word-wrap; horizontal-alignment: center; }
                         Text { min-width: 0px; text: root.filtered ? @tr("Try a different search or category.") : @tr("Install a source in Browse, or import a local chapter in More."); color: Theme.current.text_secondary; wrap: word-wrap; horizontal-alignment: center; }
                     }
                 }
             }
         }
-        // Nova's fixed viewport paints the live header over its placeholder.
+        // The category lane (and search), painted over its room in the
+        // content; see `header-shift`.
         library-header := Rectangle {
-            y: root.header-shift; width: 100%; height: library-toolbar.preferred-height;
+            y: root.header-shift; width: 100%; height: library-controls.height;
             background: Theme.current.artwork_canvas;
             TouchArea {}
-            library-toolbar := VerticalLayout {
-                width: 100%; spacing: 14px;
-                library-hero := VerticalLayout {
-                    vertical-stretch: 0; spacing: 14px;
-                    // "Library  N titles" on one baseline, search at the end.
-                    HorizontalLayout {
-                        spacing: 10px; height: 52px;
-                        library-heading := Text {
-                            text: root.heading; color: Theme.current.text_bright;
-                            font-size: InterfaceStyle.tv ? 42px : (root.narrow ? 28px : 32px); font-weight: 700;
-                            vertical-alignment: center; accessible-role: text;
-                        }
-                        if root.count-label != "": Text {
-                            horizontal-stretch: 1; min-width: 0px; overflow: elide;
-                            text: root.count-label; color: Theme.current.text_muted; font-size: 14px;
-                            vertical-alignment: center; y: 5px;
-                        }
-                        if root.count-label == "": Rectangle { horizontal-stretch: 1; }
-                        IconAction {
-                            width: 44px; height: 44px; y: 4px;
-                            text: root.search-open ? @tr("Close library search") : @tr("Search library");
-                            icon: root.search-open ? @image-url("../../assets/icons/navigation/close.svg") : @image-url("../../assets/icons/navigation/search.svg");
-                            clicked => { root.toggle-search(); }
-                        }
+            library-controls := Rectangle {
+                width: 100%;
+                height: library-search.height + library-filter.height;
+                library-search := LibrarySearchReveal {
+                    x: 0px; y: root.narrow ? library-filter.height : 0px;
+                    width: 100%; open: root.search-open; query <=> root.query;
+                    viewport-height: lib-scroll.visible-height; focus-request: root.search-focus-request;
+                    reveal-requested => {
+                        let top = library-search.absolute-position.y - lib-scroll.absolute-position.y;
+                        if top < 0px { lib-scroll.content-y -= top; }
+                        else if top + 44px > lib-scroll.visible-height { lib-scroll.content-y -= top + 44px - lib-scroll.visible-height; }
                     }
+                    close-requested => { root.close-search(); }
+                    search(query) => { root.search(query); }
+                    submitted => { root.submitted(); }
                 }
-                library-controls := Rectangle {
-                    height: library-search.height + library-filter-and-sort.height;
-                    library-search := LibrarySearchReveal {
-                        x: 0px; y: root.narrow ? library-filter-and-sort.height : 0px;
-                        width: 100%; open: root.search-open; query <=> root.query;
-                        viewport-height: lib-scroll.visible-height; focus-request: root.search-focus-request;
-                        reveal-requested => {
-                            let top = library-search.absolute-position.y - lib-scroll.absolute-position.y;
-                            if top < 0px { lib-scroll.content-y -= top; }
-                            else if top + 44px > lib-scroll.visible-height { lib-scroll.content-y -= top + 44px - lib-scroll.visible-height; }
+                library-filter := Rectangle {
+                    y: root.narrow ? 0px : library-search.height;
+                    width: 100%; height: root.categories.length > 0 ? 48px : 0px;
+                    filter-rail := Flickable {
+                        visible: root.categories.length > 0;
+                        width: 100%; height: parent.height;
+                        content-width: filter-chips.preferred-width; content-height: self.height;
+                        // The rail has one horizontal axis. Native overshoot
+                        // must never pull a category above/below its lane.
+                        content-y: 0px;
+                        changed content-y => { if self.content-y != 0px { self.content-y = 0px; } }
+                        changed width => { root.reveal-filter(root.selected-filter-left, root.selected-filter-width); }
+                        changed content-width => { root.reveal-filter(root.selected-filter-left, root.selected-filter-width); }
+                        filter-chips := HorizontalLayout {
+                            spacing: 8px; alignment: start;
+                            for category[i] in root.categories: CategoryChip {
+                                y: 4px;
+                                label: category; selected: i == root.category-index;
+                                count: i < root.category-counts.length ? root.category-counts[i] : "";
+                                picked => { root.pick-category(i); }
+                                reveal(left,w) => { root.reveal-filter(left,w); }
+                            }
                         }
-                        close-requested => { root.close-search(); }
-                        search(query) => { root.search(query); }
-                        submitted => { root.submitted(); }
                     }
-                    library-filter-and-sort := VerticalLayout {
-                        y: root.narrow ? 0px : library-search.height;
-                        width: 100%; height: self.preferred-height; spacing: 14px;
-                        filter-rail := Flickable {
-                            visible: root.categories.length > 0;
-                            height: root.categories.length > 0 ? 44px : 0px; vertical-stretch: 0;
-                            content-width: filter-chips.preferred-width; content-height: self.height;
-                            // The rail has one horizontal axis. Native overshoot
-                            // must never pull a category above/below its lane.
-                            content-y: 0px;
-                            changed content-y => { if self.content-y != 0px { self.content-y = 0px; } }
-                            changed width => { root.reveal-filter(root.selected-filter-left, root.selected-filter-width); }
-                            changed content-width => { root.reveal-filter(root.selected-filter-left, root.selected-filter-width); }
-                            filter-chips := HorizontalLayout {
-                                spacing: 8px; alignment: start;
-                                for category[i] in root.categories: LibraryFilterChip {
-                                    y: 4px;
-                                    touch_feedback: root.touch-menus; keyboard-focusable: true;
-                                    tonal: true; chip-height: 36px;
-                                    count: i < root.category-counts.length ? root.category-counts[i] : "";
-                                    label: category; selected: i == root.category-index;
-                                    picked => { root.pick-category(i); }
-                                    accessible-action-default => { root.pick-category(i); }
-                                    reveal(left,w) => { root.reveal-filter(left,w); }
-                                }
-                            }
-                        }
-                        // Sort on the left, view switch on the right.
-                        HorizontalLayout {
-                            height: 44px; vertical-stretch: 0; spacing: 10px;
-                            sort-button := Rectangle {
-                                width: min(sort-label.preferred-width + 48px, 220px); height: 34px; y: 5px;
-                                border-radius: min(Theme.button_corner_radius, self.height / 2);
-                                border-width: sort-key.has-focus ? 2px : 1px;
-                                border-color: sort-key.has-focus ? Theme.current.focus_ring : Theme.current.border_subtle;
-                                background: sort-touch.has-hover ? Theme.current.control_hover : Theme.current.hover_subtle;
-                                accessible-role: button;
-                                accessible-label: @tr("Sort: {0}, {1}", root.sort-name, root.descending ? @tr("descending") : @tr("ascending"));
-                                accessible-action-default => { root.open-sort-menu(); }
-                                sort-icon := SortGlyph {
-                                    x: 12px; y: 8px; width: 18px; height: 18px;
-                                    descending: root.descending; stroke: Theme.current.text_secondary;
-                                }
-                                sort-label := Text {
-                                    x: 36px; width: parent.width - 48px; height: 100%;
-                                    text: root.sort-name; color: Theme.current.text_secondary; font-size: 13px;
-                                    vertical-alignment: center; overflow: elide;
-                                }
-                                sort-key := FocusScope {
-                                    y: -5px; height: 44px;
-                                    key-pressed(e) => { if (e.text == Key.Return || e.text == " ") && !e.repeat { root.open-sort-menu(); return accept; } return reject; }
-                                }
-                                sort-touch := TouchArea { y: -5px; height: 44px; mouse-cursor: pointer; clicked => { root.open-sort-menu(); } }
-                            }
-                            Rectangle { min-width: 0px; horizontal-stretch: 1; }
-                            LibraryViewSwitch { y: 5px; list-view: root.list-view; picked(list) => { root.remember-position(); Appearance.setting-changed("library_list_view", list ? 1 : 0); } }
-                        }
+                    // A hairline under the lane once it is pinned over the grid.
+                    Rectangle {
+                        y: parent.height - 1px; width: 100%; height: 1px;
+                        background: Cinema.line;
+                        visible: root.header-shift == 0px && root.scroll-y < -root.hero-span;
                     }
                 }
             }

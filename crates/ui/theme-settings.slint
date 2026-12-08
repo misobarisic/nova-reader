@@ -1,152 +1,295 @@
-// Adapted from Nova b69a1e5 theme-module.slint and look-feel-module.slint.
-import { Theme } from "@NovaUiShared";
-import { SettingsCard, ToggleSwitch, AddonIconButton, SectionHeader, PillButton } from "@NovaUiBase/settings-controls.slint";
-import { Segmented } from "@NovaUiBase/settings-controls.slint";
-import { IcCheck } from "@NovaUiBase/icons.slint";
-import { Appearance } from "@NovaUiShared";
+// Settings → Look and feel, Nova's Cinema structure: accent swatches and true
+// black, the card and button style presets with Compact, the animation master
+// switch, then a collapsed Advanced group (separate motion switches, the
+// transparent bottom bar and accent-tinted surfaces). Setting keys stay
+// `reader:appearance/<field>` for search and sync scope badges.
+import { Theme, Cinema, Anim, SettingsStyle, Appearance } from "@NovaUiShared";
+import { SettingsCard, ToggleSwitch, PillButton } from "@NovaUiBase/settings-controls.slint";
+import { IcChevronDown, IcSettingsGear } from "@NovaUiBase/icons.slint";
+import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 import { SettingsRow } from "settings-row.slint";
+import { CinemaSegmented } from "cinema-controls.slint";
 
-component AccentChoices inherits HorizontalLayout {
+// One round accent swatch: a 36px disc in a 44px target; the selected one
+// wears a ring outside a surface-coloured gap. Colours are the kit's accent
+// marks (`nova_ui_base::cinema::ACCENTS`), in its persisted order.
+component AccentSwatch inherits Rectangle {
+    in property <int> index;
+    in property <string> label;
     in property <bool> interactive;
-    in property <int> first-index: 0;
-    in property <[string]> labels;
-    spacing: 8px; alignment: start;
-    for label[i] in root.labels: swatch := AddonIconButton {
-        private property <int> index: root.first-index + i;
-        private property <bool> selected: Appearance.accent-color == self.index;
-        private property <color> ink: self.index == 0 ? #ffffff : #000000;
-        enabled: root.interactive; name: label; width: 56px; height: 44px;
-        background: [#8b5cf6, #ff8b35, #67a9ff, #36d0b4, #fb7185, #22d3ee, #fbbf24, #a3e635][self.index];
-        accessible-checkable: true; accessible-checked: self.selected;
-        border-color: self.ink;
-        if swatch.selected: IcCheck {
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-            width: 24px; height: 24px; fill: swatch.ink;
+    property <bool> selected: Appearance.accent-color == root.index;
+    property <bool> keyboard-focused: key-focus.has-focus && SettingsStyle.keyboard-mode;
+    width: 44px; height: 44px;
+    accessible-role: radio-button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-enabled: root.interactive;
+    accessible-action-default => { root.pick(); }
+    forward-focus: key-focus;
+    function pick() {
+        if root.interactive { Appearance.setting-changed("accent_color", root.index); }
+    }
+    Rectangle {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: 44px; height: 44px; border-radius: 22px;
+        border-width: root.keyboard-focused ? Cinema.focus-width : 0px;
+        border-color: Theme.current.focus_ring;
+    }
+    Rectangle {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: 40px; height: 40px; border-radius: 20px;
+        border-width: root.selected ? 2px : 0px;
+        border-color: Theme.current.text_primary;
+    }
+    Rectangle {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: 32px; height: 32px; border-radius: 16px;
+        background: [#8b5cf6, #ff8b35, #67a9ff, #36d0b4, #fb7185, #22d3ee, #f5b544, #a3e635][Math.max(0, Math.min(7, root.index))];
+        opacity: root.interactive ? 1 : 0.45;
+        Rectangle {
+            border-radius: parent.border-radius;
+            background: touch.feedback-active && !root.selected ? Cinema.hover-wash : transparent;
         }
-        clicked => { if root.interactive { Appearance.setting-changed("accent_color", self.index); } }
-        accessible-action-default => { if root.interactive { Appearance.setting-changed("accent_color", self.index); } }
+    }
+    touch := ControlTouchArea {
+        enabled: root.interactive;
+        mouse-cursor: pointer;
+        clicked => { SettingsStyle.keyboard-mode = false; root.pick(); }
+    }
+    key-focus := FocusScope {
+        enabled: root.interactive;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                SettingsStyle.keyboard-mode = true;
+                root.pick();
+                return accept;
+            }
+            reject
+        }
     }
 }
 
-export component ThemeSettings inherits VerticalLayout {
+component AccentSwatches inherits HorizontalLayout {
+    in property <bool> interactive;
+    in property <int> first-index: 0;
+    in property <[string]> labels;
+    spacing: 0px; alignment: start;
+    for swatch-label[i] in root.labels: AccentSwatch { index: root.first-index + i; label: swatch-label; interactive: root.interactive; }
+}
+
+// Hairline between rows of one group, inset like the row text.
+component RowDivider inherits HorizontalLayout {
+    padding-left: 16px;
+    height: 1px;
+    Rectangle { background: Cinema.line; }
+}
+
+// A switch that mirrors a derived value (for example `background_style == 2`)
+// rather than a stored bool: the kit switch flips itself on click, so the
+// value is reasserted after every edit and whenever the source changes.
+component DerivedSwitch inherits ToggleSwitch {
+    in property <bool> value;
+    callback edited(bool);
+    checked: false;
+    init => { self.checked = root.value; }
+    changed value => { self.checked = root.value; }
+    toggled => {
+        root.edited(self.checked);
+        self.checked = root.value;
+    }
+    accessible-action-default => {
+        if self.enabled {
+            root.edited(!root.value);
+            self.checked = root.value;
+        }
+    }
+}
+
+export component LookSettings inherits VerticalLayout {
     in property <bool> narrow;
     in property <bool> phone-layout;
     in property <bool> interactive;
+    in-out property <bool> advanced-open: false;
     spacing: 16px; alignment: start;
-    SettingsCard { SettingsRow {
-        setting-key: "reader:appearance/accent_color";
-        row-title: @tr("Accent color"); row-desc: @tr("Choose the highlight color used throughout the app.");
-        if !root.narrow: VerticalLayout {
-            spacing: 8px;
-            AccentChoices { interactive: root.interactive; labels: [@tr("Purple"), @tr("Orange"), @tr("Blue"), @tr("Teal")]; }
-            AccentChoices { interactive: root.interactive; first-index: 4; labels: [@tr("Rose"), @tr("Cyan"), @tr("Amber"), @tr("Lime")]; }
-        }
-        if root.narrow: VerticalLayout {
-            spacing: 8px;
-            AccentChoices { interactive: root.interactive; labels: [@tr("Purple"), @tr("Orange")]; }
-            AccentChoices { interactive: root.interactive; first-index: 2; labels: [@tr("Blue"), @tr("Teal")]; }
-            AccentChoices { interactive: root.interactive; first-index: 4; labels: [@tr("Rose"), @tr("Cyan")]; }
-            AccentChoices { interactive: root.interactive; first-index: 6; labels: [@tr("Amber"), @tr("Lime")]; }
-        }
-    } }
-    SettingsCard { SettingsRow { setting-key: "reader:appearance/background_style";
-        row-title: @tr("Background style"); row-desc: @tr("Use the default palette, a subtle accent tint, or pure black backgrounds.");
-        private property <int> selected: Appearance.background-style == 0 ? 0 : Appearance.background-style == 1 ? 1 : 2;
-        if !root.narrow: Segmented { enabled: root.interactive;
-            labels: [@tr("Default"), @tr("Accent-tinted"), @tr("True black")];
-            current_index: selected >= 0 && selected < 3 ? selected : -1;
-            picked(i) => { Appearance.setting-changed("background_style", [0, 1, 2][i]); }
-        }
-        if root.narrow: VerticalLayout {
-            spacing: 8px;
-            Segmented { enabled: root.interactive;
-                labels: [@tr("Default"), @tr("Accent-tinted")];
-                current_index: selected >= 0 && selected < 2 ? selected : -1;
-                picked(i) => { Appearance.setting-changed("background_style", [0, 1, 2][i]); }
+
+    SettingsCard {
+        SettingsRow {
+            setting-key: "reader:appearance/accent_color";
+            row-title: @tr("Accent"); row-desc: @tr("Selection, progress and the main button.");
+            if !root.narrow: AccentSwatches {
+                interactive: root.interactive;
+                labels: [@tr("Purple"), @tr("Orange"), @tr("Blue"), @tr("Teal"), @tr("Rose"), @tr("Cyan"), @tr("Amber"), @tr("Lime")];
             }
-            Segmented { enabled: root.interactive;
-                labels: [@tr("True black")];
-                current_index: selected >= 2 && selected < 3 ? selected - 2 : -1;
-                picked(i) => { Appearance.setting-changed("background_style", [0, 1, 2][i + 2]); }
+            if root.narrow: VerticalLayout {
+                spacing: 0px;
+                AccentSwatches { interactive: root.interactive; labels: [@tr("Purple"), @tr("Orange"), @tr("Blue"), @tr("Teal")]; }
+                AccentSwatches { interactive: root.interactive; first-index: 4; labels: [@tr("Rose"), @tr("Cyan"), @tr("Amber"), @tr("Lime")]; }
             }
         }
-    } }
-    SettingsCard { SettingsRow { setting-key: "reader:appearance/card_radius";
-        row-title: @tr("Card corner radius"); row-desc: @tr("Choose how rounded cards look. Soft is the default.");
-        private property <int> selected: Appearance.card-radius == 0 ? 0 : Appearance.card-radius == 4 ? 1 : Appearance.card-radius == 10 ? 2 : Appearance.card-radius == 16 ? 3 : 4;
-        if !root.narrow: Segmented { enabled: root.interactive;
-            labels: [@tr("Square"), @tr("Subtle"), @tr("Soft"), @tr("Rounded"), @tr("Extra rounded")];
-            current_index: selected >= 0 && selected < 5 ? selected : -1;
-            picked(i) => { Appearance.setting-changed("card_radius", [0, 4, 10, 16, 24][i]); }
-        }
-        if root.narrow: VerticalLayout {
-            spacing: 8px;
-            Segmented { enabled: root.interactive;
-                labels: [@tr("Square"), @tr("Subtle"), @tr("Soft")];
-                current_index: selected >= 0 && selected < 3 ? selected : -1;
-                picked(i) => { Appearance.setting-changed("card_radius", [0, 4, 10, 16, 24][i]); }
-            }
-            Segmented { enabled: root.interactive;
-                labels: [@tr("Rounded"), @tr("Extra rounded")];
-                current_index: selected >= 3 && selected < 5 ? selected - 3 : -1;
-                picked(i) => { Appearance.setting-changed("card_radius", [0, 4, 10, 16, 24][i + 3]); }
+        RowDivider { }
+        SettingsRow {
+            setting-key: "reader:appearance/background_style";
+            row-title: @tr("True black"); row-desc: @tr("Black surfaces for OLED screens.");
+            DerivedSwitch {
+                name: @tr("True black"); enabled: root.interactive;
+                value: Appearance.background-style == 2;
+                edited(on) => { Appearance.setting-changed("background_style", on ? 2 : 0); }
             }
         }
-    } }
-    SettingsCard { SettingsRow { setting-key: "reader:appearance/button_radius";
-        row-title: @tr("Button corner radius"); row-desc: @tr("Choose how rounded buttons and controls look.");
-        private property <int> selected: Appearance.button-radius == 0 ? 0 : Appearance.button-radius == 4 ? 1 : Appearance.button-radius == 8 ? 2 : Appearance.button-radius == 12 ? 3 : 4;
-        if !root.narrow: Segmented { enabled: root.interactive;
-            labels: [@tr("Square"), @tr("Subtle"), @tr("Soft"), @tr("Rounded"), @tr("Extra rounded")];
-            current_index: selected >= 0 && selected < 5 ? selected : -1;
-            picked(i) => { Appearance.setting-changed("button_radius", [0, 4, 8, 12, 24][i]); }
-        }
-        if root.narrow: VerticalLayout {
-            spacing: 8px;
-            Segmented { enabled: root.interactive;
-                labels: [@tr("Square"), @tr("Subtle"), @tr("Soft")];
-                current_index: selected >= 0 && selected < 3 ? selected : -1;
-                picked(i) => { Appearance.setting-changed("button_radius", [0, 4, 8, 12, 24][i]); }
-            }
-            Segmented { enabled: root.interactive;
-                labels: [@tr("Rounded"), @tr("Extra rounded")];
-                current_index: selected >= 3 && selected < 5 ? selected - 3 : -1;
-                picked(i) => { Appearance.setting-changed("button_radius", [0, 4, 8, 12, 24][i + 3]); }
+    }
+
+    SettingsCard {
+        SettingsRow {
+            setting-key: "reader:appearance/card_style";
+            row-title: @tr("Card style"); row-desc: @tr("Covers, lists and panels.");
+            CinemaSegmented {
+                preferred-width: 300px; min-width: 0px; max-width: 360px;
+                enabled: root.interactive;
+                label: @tr("Card style");
+                options: [@tr("Rounded"), @tr("Soft"), @tr("Square")];
+                selected <=> Appearance.card-style;
+                picked(i) => { Appearance.setting-changed("card_style", i); }
             }
         }
-    } }
-    SettingsCard { SettingsRow { setting-key: "reader:appearance/card_spacing";
-        row-title: @tr("Card spacing"); row-desc: @tr("Choose the gap between list cards.");
-        private property <int> selected: Appearance.card-spacing == 0 ? 0 : Appearance.card-spacing == 4 ? 1 : Appearance.card-spacing == 8 ? 2 : Appearance.card-spacing == 12 ? 3 : 4;
-        if !root.narrow: Segmented { enabled: root.interactive;
-            labels: [@tr("None"), @tr("Compact"), @tr("Default"), @tr("Roomy"), @tr("Wide")];
-            current_index: selected >= 0 && selected < 5 ? selected : -1;
-            picked(i) => { Appearance.setting-changed("card_spacing", [0, 4, 8, 12, 16][i]); }
-        }
-        if root.narrow: VerticalLayout {
-            spacing: 8px;
-            Segmented { enabled: root.interactive;
-                labels: [@tr("None"), @tr("Compact"), @tr("Default")];
-                current_index: selected >= 0 && selected < 3 ? selected : -1;
-                picked(i) => { Appearance.setting-changed("card_spacing", [0, 4, 8, 12, 16][i]); }
-            }
-            Segmented { enabled: root.interactive;
-                labels: [@tr("Roomy"), @tr("Wide")];
-                current_index: selected >= 3 && selected < 5 ? selected - 3 : -1;
-                picked(i) => { Appearance.setting-changed("card_spacing", [0, 4, 8, 12, 16][i + 3]); }
+        RowDivider { }
+        SettingsRow {
+            setting-key: "reader:appearance/compact_cards";
+            row-title: @tr("Compact"); row-desc: @tr("Tighter gaps between covers and rows.");
+            ToggleSwitch {
+                name: @tr("Compact"); enabled: root.interactive;
+                checked <=> Appearance.compact-cards;
+                toggled => { Appearance.setting-changed("compact_cards", self.checked ? 1 : 0); }
+                accessible-action-default => { if self.enabled { Appearance.setting-changed("compact_cards", Appearance.compact-cards ? 0 : 1); } }
             }
         }
-    } }
-    SettingsCard { SettingsRow { setting-key: "reader:appearance/transparent_navbar";
-        row-title: @tr("Transparent bottom navigation bar");
-        row-desc: root.phone-layout ? @tr("Show content behind the bottom bar with a dark gradient.") : @tr("Available when using bottom navigation.");
-        ToggleSwitch {
-            name: @tr("Transparent bottom navigation bar"); enabled: root.phone-layout && root.interactive;
-            checked <=> Appearance.transparent-navbar;
-            toggled => { Appearance.setting-changed("transparent_navbar", self.checked ? 1 : 0); }
-            accessible-action-default => { if self.enabled { Appearance.setting-changed("transparent_navbar", Appearance.transparent-navbar ? 0 : 1); } }
+        RowDivider { }
+        SettingsRow {
+            setting-key: "reader:appearance/button_style";
+            row-title: @tr("Button style"); row-desc: @tr("Buttons, chips and icon buttons.");
+            CinemaSegmented {
+                preferred-width: 300px; min-width: 0px; max-width: 360px;
+                enabled: root.interactive;
+                label: @tr("Button style");
+                options: [@tr("Pill"), @tr("Rounded"), @tr("Square")];
+                selected <=> Appearance.button-style;
+                picked(i) => { Appearance.setting-changed("button_style", i); }
+            }
         }
-    } }
+    }
+
+    SettingsCard {
+        SettingsRow {
+            setting-key: "reader:appearance/animations";
+            row-title: @tr("Enable animations"); row-desc: @tr("Page turns, panels and transitions. Turn off to make every transition and hover effect instant.");
+            ToggleSwitch {
+                name: @tr("Enable animations"); checked <=> Appearance.animations; enabled: root.interactive;
+                toggled => { Appearance.setting-changed("animations", self.checked ? 1 : 0); }
+                accessible-action-default => { if self.enabled { Appearance.setting-changed("animations", Appearance.animations ? 0 : 1); } }
+            }
+        }
+    }
+
+    SettingsCard {
+        advanced-head := Rectangle {
+            min-height: 56px;
+            accessible-role: button;
+            accessible-label: @tr("Advanced");
+            accessible-description: @tr("Separate motion switches, transparent bar, accent-tinted surfaces");
+            accessible-expandable: true;
+            accessible-expanded: root.advanced-open;
+            accessible-action-default => { root.advanced-open = !root.advanced-open; }
+            accessible-action-expand => { root.advanced-open = true; }
+            forward-focus: advanced-focus;
+            background: advanced-touch.feedback-active ? Cinema.hover-wash : transparent;
+            animate background { duration: Anim.hover_fast; }
+            HorizontalLayout {
+                padding-left: 16px; padding-right: 16px; padding-top: 8px; padding-bottom: 8px;
+                spacing: 12px;
+                IcSettingsGear { width: 20px; height: 20px; fill: Theme.current.text_muted; }
+                VerticalLayout {
+                    alignment: center; spacing: 2px;
+                    Text { text: @tr("Advanced"); font-size: 15px; font-weight: 500; color: Theme.current.text_primary; overflow: elide; }
+                    Text { text: @tr("Separate motion switches, transparent bar, accent-tinted surfaces"); font-size: Cinema.fs-meta; color: Theme.current.text_muted; wrap: word-wrap; min-width: 0px; }
+                }
+                IcChevronDown {
+                    width: 20px; height: 20px; fill: Theme.current.text_muted;
+                    transform-rotation: root.advanced-open ? 180deg : 0deg;
+                    animate transform-rotation { duration: Anim.control_state; }
+                }
+            }
+            advanced-touch := ControlTouchArea {
+                enabled: root.interactive;
+                mouse-cursor: pointer;
+                clicked => { SettingsStyle.keyboard-mode = false; root.advanced-open = !root.advanced-open; }
+            }
+            advanced-focus := FocusScope {
+                key-pressed(event) => {
+                    if (event.text == " " || event.text == Key.Return) {
+                        SettingsStyle.keyboard-mode = true;
+                        root.advanced-open = !root.advanced-open;
+                        return accept;
+                    }
+                    reject
+                }
+            }
+            Rectangle {
+                border-radius: 4px;
+                border-width: advanced-focus.has-focus && SettingsStyle.keyboard-mode ? Cinema.focus-width : 0px;
+                border-color: Theme.current.focus_ring;
+            }
+        }
+        if root.advanced-open: VerticalLayout {
+            RowDivider { }
+            SettingsRow { setting-key: "reader:appearance/transitions";
+                row-title: @tr("Page transitions"); row-desc: @tr("Slide and fade between pages.");
+                ToggleSwitch {
+                    name: @tr("Page transitions"); checked <=> Appearance.transitions; enabled: root.interactive && Appearance.animations;
+                    toggled => { Appearance.setting-changed("transitions", self.checked ? 1 : 0); }
+                    accessible-action-default => { if self.enabled { Appearance.setting-changed("transitions", Appearance.transitions ? 0 : 1); } }
+                }
+            }
+            RowDivider { }
+            SettingsRow { setting-key: "reader:appearance/hover";
+                row-title: @tr("Hover effects"); row-desc: @tr("Highlight fades on buttons, toggles, rows and filter pills.");
+                ToggleSwitch {
+                    name: @tr("Hover effects"); checked <=> Appearance.hover; enabled: root.interactive && Appearance.animations;
+                    toggled => { Appearance.setting-changed("hover", self.checked ? 1 : 0); }
+                    accessible-action-default => { if self.enabled { Appearance.setting-changed("hover", Appearance.hover ? 0 : 1); } }
+                }
+            }
+            RowDivider { }
+            SettingsRow { setting-key: "reader:appearance/navigation_feedback";
+                row-title: @tr("Navigation feedback"); row-desc: @tr("Gently pop the selected navigation icon when switching pages.");
+                ToggleSwitch {
+                    name: @tr("Navigation feedback"); checked <=> Appearance.navigation-feedback; enabled: root.interactive && Appearance.animations;
+                    toggled => { Appearance.setting-changed("navigation_feedback", self.checked ? 1 : 0); }
+                    accessible-action-default => { if self.enabled { Appearance.setting-changed("navigation_feedback", Appearance.navigation-feedback ? 0 : 1); } }
+                }
+            }
+            RowDivider { }
+            SettingsRow { setting-key: "reader:appearance/transparent_navbar";
+                row-title: @tr("Transparent bottom navigation bar");
+                row-desc: root.phone-layout ? @tr("Show content behind the bottom bar with a dark gradient.") : @tr("Available when using bottom navigation.");
+                ToggleSwitch {
+                    name: @tr("Transparent bottom navigation bar"); enabled: root.phone-layout && root.interactive;
+                    checked <=> Appearance.transparent-navbar;
+                    toggled => { Appearance.setting-changed("transparent_navbar", self.checked ? 1 : 0); }
+                    accessible-action-default => { if self.enabled { Appearance.setting-changed("transparent_navbar", Appearance.transparent-navbar ? 0 : 1); } }
+                }
+            }
+            RowDivider { }
+            SettingsRow { setting-key: "reader:appearance/background_style";
+                row-title: @tr("Accent-tinted surfaces"); row-desc: @tr("Tint the backgrounds with a little of the accent colour.");
+                DerivedSwitch {
+                    name: @tr("Accent-tinted surfaces"); enabled: root.interactive;
+                    value: Appearance.background-style == 1;
+                    edited(on) => { Appearance.setting-changed("background_style", on ? 1 : 0); }
+                }
+            }
+        }
+    }
+
     HorizontalLayout { alignment: start;
         PillButton {
             enabled: root.interactive; label: @tr("Restore theme defaults");
@@ -156,40 +299,7 @@ export component ThemeSettings inherits VerticalLayout {
     }
 }
 
-export component MotionSettings inherits VerticalLayout {
-    in property <bool> interactive;
-    spacing: 16px; alignment: start;
-    SectionHeader { label: @tr("Animations"); }
-    SettingsCard { SettingsRow { setting-key: "reader:appearance/animations";
-        row-title: @tr("Enable animations"); row-desc: @tr("Master switch. Turn off to make every transition and hover effect instant.");
-        ToggleSwitch {
-            name: @tr("Enable animations"); checked <=> Appearance.animations; enabled: root.interactive;
-            toggled => { Appearance.setting-changed("animations", self.checked ? 1 : 0); }
-            accessible-action-default => { if self.enabled { Appearance.setting-changed("animations", Appearance.animations ? 0 : 1); } }
-        }
-    } }
-    SettingsCard { SettingsRow { setting-key: "reader:appearance/transitions";
-        row-title: @tr("Page transitions"); row-desc: @tr("Slide and fade between pages.");
-        ToggleSwitch {
-            name: @tr("Page transitions"); checked <=> Appearance.transitions; enabled: root.interactive && Appearance.animations;
-            toggled => { Appearance.setting-changed("transitions", self.checked ? 1 : 0); }
-            accessible-action-default => { if self.enabled { Appearance.setting-changed("transitions", Appearance.transitions ? 0 : 1); } }
-        }
-    } }
-    SettingsCard { SettingsRow { setting-key: "reader:appearance/hover";
-        row-title: @tr("Hover effects"); row-desc: @tr("Highlight fades on buttons, toggles, rows and filter pills.");
-        ToggleSwitch {
-            name: @tr("Hover effects"); checked <=> Appearance.hover; enabled: root.interactive && Appearance.animations;
-            toggled => { Appearance.setting-changed("hover", self.checked ? 1 : 0); }
-            accessible-action-default => { if self.enabled { Appearance.setting-changed("hover", Appearance.hover ? 0 : 1); } }
-        }
-    } }
-    SettingsCard { SettingsRow { setting-key: "reader:appearance/navigation_feedback";
-        row-title: @tr("Navigation feedback"); row-desc: @tr("Gently pop the selected navigation icon when switching pages.");
-        ToggleSwitch {
-            name: @tr("Navigation feedback"); checked <=> Appearance.navigation-feedback; enabled: root.interactive && Appearance.animations;
-            toggled => { Appearance.setting-changed("navigation_feedback", self.checked ? 1 : 0); }
-            accessible-action-default => { if self.enabled { Appearance.setting-changed("navigation_feedback", Appearance.navigation-feedback ? 0 : 1); } }
-        }
-    } }
-}
+// Settings → Theme and Settings → Look and feel both open this page, so either
+// index entry lands on the same controls.
+export component ThemeSettings inherits LookSettings { }
+export component MotionSettings inherits LookSettings { }

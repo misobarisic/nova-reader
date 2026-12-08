@@ -1554,6 +1554,8 @@ struct View {
     artwork_pruned: Option<std::time::Instant>,
     /// Updates and History: grouping state and the published lines.
     timeline: timeline_page::State,
+    /// Library's "Continue reading" cards: the chapter each opens.
+    library_shelf: Vec<ChapterId>,
     /// Browse: search across sources.
     global_search: browse_page::GlobalSearch,
 }
@@ -2105,14 +2107,36 @@ impl Controller {
                                 == 1,
                     );
                     ui.set_series_description(series.description.clone().into());
+                    // The meta line names the source as Browse does, not by its id.
+                    let source = view
+                        .choices
+                        .iter()
+                        .find(|choice| choice.id == series.id.source_id)
+                        .map(|choice| choice.name.clone())
+                        .unwrap_or_else(|| series.id.source_id.clone());
                     ui.set_series_metadata(
                         std::iter::once(series.authors.join(", "))
                             .filter(|s| !s.is_empty())
-                            .chain(std::iter::once(series.id.source_id.clone()))
+                            .chain(std::iter::once(source))
                             .collect::<Vec<_>>()
                             .join(" · ")
                             .into(),
                     );
+                    // Library titles show their effective reading status as a pill.
+                    let status = buckets.get(&series.id).copied();
+                    ui.set_series_reading_status(
+                        status
+                            .map(|status| text::tr(status.label()))
+                            .unwrap_or_default()
+                            .into(),
+                    );
+                    ui.set_series_reading_status_kind(match status {
+                        Some(reader_domain::ReadingStatus::Completed) => 1,
+                        Some(reader_domain::ReadingStatus::PlanToRead) => 2,
+                        Some(reader_domain::ReadingStatus::OnHold) => 3,
+                        Some(reader_domain::ReadingStatus::Dropped) => 4,
+                        _ => 0,
+                    });
                     ui.set_series_genres(ModelRc::new(VecModel::from(
                         series
                             .genres
@@ -2454,6 +2478,7 @@ impl Controller {
         if matches!(view.section, 1 | 2) {
             timeline_page::publish(&mut view, &snapshot, ui, &items);
         }
+        library_view::publish_shelf(self, &mut view, &snapshot, ui);
         if view.section != 7 {
             ui.set_items(ModelRc::new(VecModel::from(items)));
             publish_chapter_filter_counts(ui);
@@ -6611,6 +6636,7 @@ pub fn run(services: Services) -> Result<()> {
     }));
     wire_reader_context(&app, &ui);
     timeline_page::wire(&app, &ui);
+    library_view::wire(&app, &ui);
     browse_page::wire(&app, &ui);
     profile_actions::wire(&app, &ui);
     backup_actions::wire(&app, &ui);

@@ -32,7 +32,11 @@ macro_rules! numeric_enum {
 numeric_enum!(Rotation { System = 0, Free = 1, Portrait = 2, Landscape = 3, LockedPortrait = 4, LockedLandscape = 5, ReversePortrait = 6 });
 numeric_enum!(TapZones { Default = 0, L = 1, Kindle = 2, Edge = 3, RightLeft = 4, Disabled = 5 });
 numeric_enum!(TapInversion { None = 0, Horizontal = 1, Vertical = 2, Both = 3 });
-numeric_enum!(Background { Black = 0, Grey = 1, White = 2, Auto = 3 });
+// Stored values are stable and synchronized: Dark keeps Grey's old value 1, and
+// Sepia/Paper were appended. The UI shows Black, Dark, Sepia, Paper, White, Auto.
+numeric_enum!(Background { Black = 0, Dark = 1, White = 2, Auto = 3, Sepia = 4, Paper = 5 });
+// Paged page scale before zoom. Webtoon is always width-fit and ignores it.
+numeric_enum!(PageFit { Screen = 0, Width = 1, Height = 2, Original = 3 });
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -45,6 +49,9 @@ pub struct LayoutPreferences {
     pub rotate_wide: bool,
     pub flip_wide: bool,
     pub double_tap_zoom: bool,
+    /// Absent from records written before Fit existed; struct-level
+    /// `serde(default)` loads those as Screen.
+    pub fit: PageFit,
 }
 impl Default for LayoutPreferences {
     fn default() -> Self {
@@ -57,6 +64,7 @@ impl Default for LayoutPreferences {
             rotate_wide: false,
             flip_wide: false,
             double_tap_zoom: true,
+            fit: PageFit::Screen,
         }
     }
 }
@@ -77,6 +85,7 @@ impl LayoutPreferences {
             "rotate_wide" => self.rotate_wide = boolean(value)?,
             "flip_wide" => self.flip_wide = boolean(value)?,
             "double_tap_zoom" => self.double_tap_zoom = boolean(value)?,
+            "fit" => self.fit = value.try_into()?,
             _ => return Err(format!("unknown reader layout setting: {key}")),
         }
         Ok(())
@@ -246,6 +255,7 @@ pub struct LayoutOverrides {
     pub rotate_wide: Option<bool>,
     pub flip_wide: Option<bool>,
     pub double_tap_zoom: Option<bool>,
+    pub fit: Option<PageFit>,
 }
 impl LayoutOverrides {
     pub fn apply(self, mut base: LayoutPreferences) -> LayoutPreferences {
@@ -258,7 +268,8 @@ impl LayoutOverrides {
             split_wide,
             rotate_wide,
             flip_wide,
-            double_tap_zoom
+            double_tap_zoom,
+            fit
         );
         base
     }
@@ -276,6 +287,7 @@ impl LayoutOverrides {
                 "rotate_wide" => self.rotate_wide = None,
                 "flip_wide" => self.flip_wide = None,
                 "double_tap_zoom" => self.double_tap_zoom = None,
+                "fit" => self.fit = None,
                 _ => return Err(format!("unknown reader layout override: {key}")),
             }
         } else {
@@ -290,6 +302,7 @@ impl LayoutOverrides {
                 "rotate_wide" => self.rotate_wide = Some(checked.rotate_wide),
                 "flip_wide" => self.flip_wide = Some(checked.flip_wide),
                 "double_tap_zoom" => self.double_tap_zoom = Some(checked.double_tap_zoom),
+                "fit" => self.fit = Some(checked.fit),
                 _ => unreachable!("change validated the layout key"),
             }
         }
@@ -546,6 +559,8 @@ mod tests {
             ("filter_intensity", 101),
             ("fullscreen", 2),
             ("paged_tap_zones", 6),
+            ("paged_fit", 4),
+            ("background", 6),
             ("webtoon_invert_taps", -1),
             ("unknown", 0),
         ] {
@@ -607,13 +622,38 @@ mod tests {
         assert_eq!(effective.rotation, Rotation::Free);
         assert_eq!(effective.paged.side_padding, 0);
         assert!(!effective.paged.crop_borders);
+        series.change("paged_fit", 2).unwrap();
+        assert_eq!(series.apply(settings.clone()).paged.fit, PageFit::Height);
         series.change("rotation", -1).unwrap();
         series.change("paged_side_padding", -1).unwrap();
+        series.change("paged_fit", -1).unwrap();
         series.change("paged_crop_borders", -1).unwrap();
         assert_eq!(series.apply(settings.clone()), settings);
         assert_ne!(
             series_sync_key(&SeriesId::new("a:b", "c")),
             series_sync_key(&SeriesId::new("a", "b:c"))
         );
+    }
+    #[test]
+    fn records_written_before_fit_and_new_grounds_still_load() {
+        // Old layouts have no `fit`; `deny_unknown_fields` must not reject them.
+        let layout: LayoutPreferences =
+            serde_json::from_str(r#"{"tap_zones":0,"side_padding":4}"#).unwrap();
+        assert_eq!(layout.fit, PageFit::Screen);
+        assert_eq!(layout.side_padding, 4);
+        let series: SeriesOverrides =
+            serde_json::from_str(r#"{"paged":{"side_padding":3}}"#).unwrap();
+        assert_eq!(series.paged.fit, None);
+        let mut settings = ReaderSettings::default();
+        // Grey's stored value now means Dark; Sepia and Paper are appended.
+        settings.change("background", 1).unwrap();
+        assert_eq!(settings.background, Background::Dark);
+        settings.change("background", 4).unwrap();
+        assert_eq!(settings.background, Background::Sepia);
+        settings.change("background", 5).unwrap();
+        assert_eq!(settings.background, Background::Paper);
+        settings.change("paged_fit", 3).unwrap();
+        assert_eq!(settings.paged.fit, PageFit::Original);
+        assert_eq!(settings.webtoon.fit, PageFit::Screen);
     }
 }

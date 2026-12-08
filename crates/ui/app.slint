@@ -3,7 +3,7 @@ import { SettingSyncBadge } from "settings-sync.slint";
 import { ProfilesBridge } from "profiles.slint";
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 import { Spinner } from "std-widgets.slint";
-import { Theme, Anim, SettingsStyle, ControlInput, SliderGesture } from "@NovaUiShared";
+import { Theme, Cinema, Anim, SettingsStyle, ControlInput, SliderGesture } from "@NovaUiShared";
 import { ScrollView } from "@NovaUiBase/scrollview.slint";
 import { PageHeader } from "page-header.slint";
 import { SourceRow, ExtensionRow } from "@NovaUiShared";
@@ -15,6 +15,7 @@ import { DetailHero } from "detail-hero.slint";
 import { DownloadsPanel, DownloadEntry } from "downloads.slint";
 export { DownloadEntry } from "downloads.slint";
 import { ChapterRow } from "chapter-row.slint";
+import { CinemaIconButton, CinemaChip } from "cinema-controls.slint";
 import { SettingsCard } from "@NovaUiBase/settings-controls.slint";
 import { TimelineHost } from "timeline-host.slint";
 import { BrowseHost } from "browse-host.slint";
@@ -295,6 +296,10 @@ export component AppWindow inherits Window {
     in property <string> resume-action-label: root.resume-chapter == "" ? @tr("Continue") : @tr("Continue chapter {}",root.resume-chapter);
     in property <string> series-metadata;
     in property <[string]> series-genres;
+    // Library reading status of the open title ("" when not in the library)
+    // and its pill colour: 0 reading, 1 completed, 2 plan, 3 on hold, 4 dropped.
+    in property <string> series-reading-status;
+    in property <int> series-reading-status-kind;
     in property <string> series-artwork-key;
     in-out property <image> series-poster;
     // A few-pixel copy of the poster for the desktop detail backdrop.
@@ -336,6 +341,22 @@ export component AppWindow inherits Window {
     in-out property <string> reader-continuation-error;
     callback retry-continuation;
     in-out property <color> reader-background: #000000;
+    // The ground actually painted behind the pages: photographs are always
+    // viewed on black, whatever tone the page background preference gives manga.
+    private property <color> reader-ground: root.reader-initial-content && !root.reader-collection ? root.reader-background : #000000;
+    // Text drawn straight on the ground (captions, counters, loading/errors)
+    // takes the ground's ink: dark on light grounds (Sepia keeps its brown),
+    // warm white otherwise. Automatic grounds come from the page, so this
+    // follows their luminance rather than a fixed list.
+    out property <color> reader-ink: (root.reader-ground.red * 299 + root.reader-ground.green * 587 + root.reader-ground.blue * 114) / 1000 > 140
+        ? (root.reader-ground.red == 239 && root.reader-ground.green == 228 && root.reader-ground.blue == 204 ? #3d3124 : #23201c)
+        : #e8e2d9;
+    // Paged Fit (0 Screen, 1 Width, 2 Height, 3 Original), published by the
+    // controller from the series' layout; Webtoon always publishes 0.
+    in-out property <int> reader-paged-fit: 0;
+    // Displayed pixel width of the current page (after crop/split/rotation)
+    // for Fit Original; 0 until its presentation is known.
+    in-out property <int> reader-paged-source-width: 0;
     in-out property <bool> reader-window-fullscreen: false;
     in-out property <int> reader-side-padding: 0;
     in-out property <float> reader-gap: 0;
@@ -496,8 +517,8 @@ export component AppWindow inherits Window {
     // The image gallery's photographs start at the top of the screen, under the
     // status bar; its floating header clears the inset itself.
     private property <bool> gallery-top-bleed: root.section == 23 && root.overview-collection;
-    out property <length> navigation-width: root.mobile-ui || root.section == 5 || root.section == 6 ? 0px : 64px;
-    out property <length> bottom-navigation-height: root.mobile-ui && !(root.section == 3 && root.source-catalog-open) && (root.section == 0 || root.section == 1 || root.section == 2 || root.section == 3 || root.section == 4) ? 68px : 0px;
+    out property <length> navigation-width: root.mobile-ui || root.section == 5 || root.section == 6 ? 0px : 76px;
+    out property <length> bottom-navigation-height: root.mobile-ui && !(root.section == 3 && root.source-catalog-open) && (root.section == 0 || root.section == 1 || root.section == 2 || root.section == 3 || root.section == 4) ? 64px : 0px;
     in-out property <bool> reader-osd: false;
     private property <bool> show-reader-options: false;
     in-out property <bool> reader-context-visible: false;
@@ -640,8 +661,23 @@ export component AppWindow inherits Window {
     out property <length> reader-fit-width: max(1px, min(root.reader-column-limit, root.reader-frame-width) * (1 - root.reader-side-padding / 50.0));
     out property <length> reader-width: root.reader-fit-width * root.zoom;
     private property <float> reader-paged-ratio: max(0.001, root.pages[root.current-page].ratio / (root.reader-split-page ? 2 : 1));
-    out property <length> reader-paged-width: min(root.reader-fit-width, root.reader-frame-height / root.reader-paged-ratio) * root.zoom;
+    // A paged frame's width at zoom 1 for the series' Fit. Zoom multiplies
+    // this, so 1x always means "as fitted" and taps keep their page zones.
+    // Original maps one displayed image pixel to one physical pixel; frames
+    // whose pixels are not known yet (and neighbours) stay fitted to screen.
+    pure function reader-fit-base(ratio: float, current: bool) -> length {
+        if root.reader-paged-fit == 1 { return root.reader-fit-width; }
+        if root.reader-paged-fit == 2 { return root.reader-frame-height / max(0.001, ratio); }
+        if root.reader-paged-fit == 3 && current && root.reader-paged-source-width > 0 { return root.reader-paged-source-width * 1phx; }
+        return min(root.reader-fit-width, root.reader-frame-height / max(0.001, ratio));
+    }
+    out property <length> reader-paged-width: root.reader-fit-base(root.reader-paged-ratio, true) * root.zoom;
     out property <length> reader-paged-height: root.reader-paged-width * root.reader-paged-ratio;
+    // A non-Screen Fit can make the current page larger than the viewport at
+    // 1x. It then pans like a zoomed page (no swipe paging), but taps and keys
+    // still turn pages.
+    private property <bool> reader-paged-overflow: root.reading-mode != 0 && root.zoom <= 1
+        && (root.reader-paged-width > root.reader-frame-width + 1px || root.reader-paged-height > root.reader-frame-height + 1px);
     private property <length> reader-height: root.total-ratio * root.reader-width;
 
     callback request-artwork(int,int);
@@ -918,6 +954,7 @@ export component AppWindow inherits Window {
                                     title: root.series-title; description: root.series-description; resume-chapter: root.resume-chapter;
                                     action-label: root.resume-action-label;
                                     metadata: root.series-metadata; genres: root.series-genres;
+                                    reading-status: root.series-reading-status; reading-status-kind: root.series-reading-status-kind;
                                     poster: root.series-poster; backdrop: root.series-backdrop; in-library: root.in-library; can-resume: root.items.length > 0;
                                     narrow: root.mobile-ui; scroll-y: page-scroll.content-y;
                                     expanded <=> root.detail-synopsis-expanded;
@@ -931,43 +968,45 @@ export component AppWindow inherits Window {
                                     if root.status != "": Text { text: root.status; color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px; }
                                     // The header scrolls with the list: the page is one Flickable
                                     // whose content includes the hero, so it is not pinned.
+                                    // Cinema section header: "N chapters", the unread/new
+                                    // meta, then plain icon buttons for order and selection.
                                     HorizontalLayout {
-                                        spacing: 10px;
-                                        chapter-count := Text { text: @tr("{n} chapter" | "{n} chapters" % root.items.length); font-size: 20px; font-weight: 600; color: Theme.current.text_bright; vertical-alignment: center; }
+                                        spacing: 12px;
+                                        chapter-count := Text { text: @tr("{n} chapter" | "{n} chapters" % root.items.length); font-size: Cinema.fs-section; font-weight: 700; color: Theme.current.text_primary; vertical-alignment: center; }
                                         if root.detail-unread-count > 0: chapter-unread := Text {
                                             min-width: 0px; overflow: elide;
                                             text: @tr("{} unread", root.detail-unread-count);
-                                            color: Theme.current.text_secondary; font-size: 13px; vertical-alignment: center;
+                                            color: Theme.current.text_muted; font-size: Cinema.fs-meta; vertical-alignment: center;
                                         }
                                         if root.detail-new-count > 0: chapter-new := Text {
                                             min-width: 0px; overflow: elide;
                                             text: (root.detail-unread-count > 0 ? "· " : "") + @tr("{} new", root.detail-new-count);
-                                            color: Theme.current.accent_vivid; font-size: 13px; vertical-alignment: center;
+                                            color: Theme.current.accent_soft; font-size: Cinema.fs-meta; vertical-alignment: center;
                                         }
                                         Rectangle { horizontal-stretch: 1; min-width: 0px; }
-                                        IconAction {
-                                            width: 44px;
-                                            text: root.chapters-descending ? @tr("Chapter order: descending") : @tr("Chapter order: ascending");
+                                        CinemaIconButton {
+                                            label: root.chapters-descending ? @tr("Chapter order: descending") : @tr("Chapter order: ascending");
                                             icon: root.chapters-descending ? @image-url("../../assets/icons/navigation/sort-descending.svg") : @image-url("../../assets/icons/navigation/sort-ascending.svg");
                                             clicked => { root.chapter-order-changed(!root.chapters-descending); }
                                         }
-                                        DownloadIconButton {
-                                            width: 44px; label: @tr("Select chapters"); glyph: "select";
+                                        CinemaIconButton {
+                                            label: @tr("Select chapters");
+                                            icon: @image-url("../../assets/icons/navigation/check.svg");
                                             enabled: root.items.length > 0;
                                             clicked => { root.chapter-selection("enter", -1); }
                                         }
                                     }
                                     // Each chip carries its count; the row scrolls sideways when narrow.
                                     chapter-chips := Flickable {
-                                        height: 40px; min-width: 0px;
+                                        height: Cinema.chip-height; min-width: 0px;
                                         content-width: chip-row.preferred-width; content-height: self.height;
                                         interactive: self.content-width > self.width;
                                         chip-row := HorizontalLayout {
                                             spacing: 8px; height: parent.height;
-                                            LibraryFilterChip { label: @tr("All") + " " + root.items.length; selected: root.chapter-filter == 0; keyboard-focusable: true; picked => {root.chapter-filter=0;} accessible-action-default => {root.chapter-filter=0;} }
-                                            LibraryFilterChip { label: @tr("Unread") + " " + root.detail-unread-count; selected: root.chapter-filter == 1; keyboard-focusable: true; picked => {root.chapter-filter=1;} accessible-action-default => {root.chapter-filter=1;} }
-                                            LibraryFilterChip { label: @tr("Downloaded") + " " + root.detail-downloaded-count; selected: root.chapter-filter == 2; keyboard-focusable: true; picked => {root.chapter-filter=2;} accessible-action-default => {root.chapter-filter=2;} }
-                                            LibraryFilterChip { label: @tr("Bookmarked") + " " + root.detail-bookmarked-count; selected: root.chapter-filter == 3; keyboard-focusable: true; picked => {root.chapter-filter=3;} accessible-action-default => {root.chapter-filter=3;} }
+                                            CinemaChip { text: @tr("All"); count: root.items.length; selected: root.chapter-filter == 0; clicked => { root.chapter-filter = 0; } }
+                                            CinemaChip { text: @tr("Unread"); count: root.detail-unread-count; selected: root.chapter-filter == 1; clicked => { root.chapter-filter = 1; } }
+                                            CinemaChip { text: @tr("Downloaded"); count: root.detail-downloaded-count; selected: root.chapter-filter == 2; clicked => { root.chapter-filter = 2; } }
+                                            CinemaChip { text: @tr("Bookmarked"); count: root.detail-bookmarked-count; selected: root.chapter-filter == 3; clicked => { root.chapter-filter = 3; } }
                                         }
                                     }
                                     if root.items.length > 0 && ((root.chapter-filter == 1 && root.detail-unread-count == 0) || (root.chapter-filter == 2 && root.detail-downloaded-count == 0) || (root.chapter-filter == 3 && root.detail-bookmarked-count == 0)): Text {
@@ -1020,6 +1059,10 @@ export component AppWindow inherits Window {
                                             : root.chapter-filter == 2 ? root.detail-downloaded-count : root.detail-bookmarked-count;
                                         private property <length> column-width: (self.width - (self.columns - 1) * 24px) / self.columns;
                                         height: Math.ceil(self.shown-count / self.columns) * 70px;
+                                        // Cinema: the chapters sit in one raised group.
+                                        background: Theme.current.card;
+                                        border-radius: Theme.card_corner_radius;
+                                        clip: true;
                                         for chapter[i] in root.items: Rectangle {
                                             private property <bool> shown: root.chapter-filter == 0 || (root.chapter-filter == 1 && !chapter.read) || (root.chapter-filter == 2 && chapter.downloaded) || (root.chapter-filter == 3 && chapter.bookmarked);
                                             private property <int> rank: root.chapter-filter == 0 ? i
@@ -1135,11 +1178,9 @@ export component AppWindow inherits Window {
                             }
                         }
                         if root.section == 6: Rectangle {
-                            // Photographs are always viewed on black, whatever tone the
-                            // reader's page background preference gives manga.
-                            background: root.reader-initial-content && !root.reader-collection ? root.reader-background : #000000;
+                            background: root.reader-ground;
                             pager := ReaderPagerMotion {
-                                enabled: root.reading-mode != 0 && root.zoom <= 1 && !zoom-gesture.blocking && !root.capture-editor-visible && !root.reader-context-visible;
+                                enabled: root.reading-mode != 0 && root.zoom <= 1 && !root.reader-paged-overflow && !zoom-gesture.blocking && !root.capture-editor-visible && !root.reader-context-visible;
                                 mode: root.reading-mode; page: root.current-page;
                                 animate: Anim.enabled && ReaderSettings.page-animations;
                                 viewport-width: reader.width; viewport-height: reader.height;
@@ -1164,7 +1205,7 @@ export component AppWindow inherits Window {
                                 content-x <=> root.scroll-x;
                                 changed content-y => {if root.reading-mode==0 && !root.reader-zoom-animating{root.reader-position(-self.content-y / 1px,root.reader-width / 1px,self.height / 1px);}}
                                 changed height => {root.reader-reflow(root.reader-width / 1px,self.height / 1px);}
-                                interactive: !root.capture-editor-visible && !zoom-gesture.blocking && (root.reading-mode == 0 || root.zoom > 1);
+                                interactive: !root.capture-editor-visible && !zoom-gesture.blocking && (root.reading-mode == 0 || root.zoom > 1 || root.reader-paged-overflow);
                                 content-width: max(self.width, root.reading-mode == 0 ? root.reader-width : root.reader-paged-width);
                                 content-height: root.reading-mode == 0 ? max(self.height, root.reader-height) : max(self.height, root.reader-paged-height);
                                 ReaderImageInteraction {
@@ -1194,7 +1235,7 @@ export component AppWindow inherits Window {
                                     width: root.reader-width; height: 96px;
                                     HorizontalLayout {
                                         padding-left: 12px; padding-right: 12px; spacing: 12px;
-                                        Text { min-width: 0px; text: boundary.previous; color: Theme.current.text_muted; font-size: 12px; overflow: elide; vertical-alignment: center; horizontal-alignment: right; }
+                                        Text { min-width: 0px; text: boundary.previous; color: root.reader-ink.with-alpha(0.62); font-size: 12px; overflow: elide; vertical-alignment: center; horizontal-alignment: right; }
                                         Rectangle {
                                             width: 20px; height: 100%;
                                             Path {
@@ -1203,7 +1244,7 @@ export component AppWindow inherits Window {
                                                 commands: "M4 12h16M14 6l6 6-6 6"; stroke: Theme.current.accent_soft; stroke-width: 1.5px; fill: transparent;
                                             }
                                         }
-                                        Text { min-width: 0px; text: boundary.next; color: Theme.current.text_secondary; font-size: 12px; overflow: elide; vertical-alignment: center; }
+                                        Text { min-width: 0px; text: boundary.next; color: root.reader-ink.with-alpha(0.85); font-size: 12px; overflow: elide; vertical-alignment: center; }
                                     }
                                 }
                                 for page[index] in root.pages: page-frame := Rectangle {
@@ -1218,7 +1259,7 @@ export component AppWindow inherits Window {
                                     // unsnapped background could paint over its neighbour's
                                     // snapped image edge while the chapter is scrolling.
                                     if page.loaded || page.preview: image-frame := Rectangle {
-                                        width: root.reading-mode == 0 ? parent.width : min(root.reader-fit-width,reader.height / (page.ratio / (root.reader-split-page ? 2 : 1))) * root.zoom;
+                                        width: root.reading-mode == 0 ? parent.width : root.reader-fit-base(page.ratio / (root.reader-split-page ? 2 : 1), index == root.current-page) * root.zoom;
                                         height: root.reading-mode == 0 ? parent.height : self.width * page.ratio;
                                         x: (parent.width - self.width) / 2;
                                         y: root.reading-mode != 0 && root.reader-split-page ? -root.reader-split-half * self.height / 2 : (parent.height - self.height) / 2;
@@ -1273,9 +1314,9 @@ export component AppWindow inherits Window {
                                     }
                                     if root.reading-mode == 0 && (root.reader-entry-revealed || page.error != "") && !page.loaded: Rectangle {
                                         x: 0px; y: 0px; width: parent.width; height: min(48px, parent.height);
-                                        Text { width: parent.width; height: parent.height; text: page.error != "" ? page.error : @tr("Loading page…"); accessible-role: text; accessible-label: self.text; color: Theme.current.text_secondary; wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center; }
+                                        Text { width: parent.width; height: parent.height; text: page.error != "" ? page.error : @tr("Loading page…"); accessible-role: text; accessible-label: self.text; color: root.reader-ink.with-alpha(0.75); wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center; }
                                     }
-                                    if root.reading-mode != 0 && !page.loaded && !page.preview && page.error != "": Text { text: page.error; color: Theme.current.text_secondary; wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center; }
+                                    if root.reading-mode != 0 && !page.loaded && !page.preview && page.error != "": Text { text: page.error; color: root.reader-ink.with-alpha(0.75); wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center; }
                                 }
                               }
                             }
@@ -1297,7 +1338,8 @@ export component AppWindow inherits Window {
                                 }
                             }
                             if root.reader-continuation-error != "": Rectangle {
-                                x: 12px; y: parent.height - root.safe-area-insets.bottom - self.height - (root.reader-osd ? 190px : 16px);
+                                // Clear of the OSD bottom bar (phone) or floating bar (desktop).
+                                x: 12px; y: parent.height - root.safe-area-insets.bottom - self.height - (root.reader-osd ? (root.mobile-ui ? 144px : 112px) : 16px);
                                 width: max(1px,parent.width - 24px); height: 72px; border-radius: 12px; background: Theme.current.player_menu;
                                 HorizontalLayout { padding: 12px; spacing: 12px;
                                     Text { min-width: 0px; text: root.reader-continuation-error; color: Theme.current.text_bright; wrap: word-wrap; vertical-alignment: center; }
@@ -1309,9 +1351,18 @@ export component AppWindow inherits Window {
                             // chrome is hidden; manga keeps it behind the setting.
                             if (ReaderSettings.show-page-number || root.reader-collection) && root.pages.length > 0 && root.reader-entry-revealed && !root.reader-osd && !root.reader-context-capturing: reader-counter := Rectangle {
                                 x: root.reader-collection ? (parent.width - self.width) / 2 : parent.width - self.width - 12px; y: parent.height - root.safe-area-insets.bottom - 40px;
-                                width: 76px; height: 28px; border-radius: 10px; background: #000000a0;
+                                // A quiet counter in the ground's own colours, so it reads on
+                                // every page background and over artwork alike.
+                                width: 76px; height: 28px; border-radius: 10px; background: root.reader-ground.with-alpha(0.82);
                                 accessible-role: text; accessible-label: root.reader-collection ? @tr("Image {0} of {1}", root.reader-local-page, root.reader-page-count) : @tr("Page {0} of {1}", root.reader-local-page, root.reader-page-count);
-                                Text { width: 100%; height: 100%; text: root.reader-local-page + " / " + root.reader-page-count; color: #ffffff; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                                Text { width: 100%; height: 100%; text: root.reader-local-page + " / " + root.reader-page-count; color: root.reader-ink; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                            // With the counter, a hairline of chapter progress along the bottom edge.
+                            if ReaderSettings.show-page-number && !root.reader-collection && root.pages.length > 0 && root.reader-entry-revealed && !root.reader-osd && !root.reader-context-capturing: Rectangle {
+                                x: root.reading-mode == 2 ? parent.width * (1 - Math.clamp(root.reader-progress, 0, 1)) : 0px;
+                                y: parent.height - root.safe-area-insets.bottom - 2px;
+                                width: parent.width * Math.clamp(root.reader-progress, 0, 1); height: 2px;
+                                background: root.reader-ink.with-alpha(0.45);
                             }
                             // Always mounted with the reader so it can animate out.
                             ReaderOsd {
@@ -1321,11 +1372,11 @@ export component AppWindow inherits Window {
                                 page: root.reader-local-page; page-count: root.reader-page-count;
                                 collection: root.reader-collection; group-count: root.reader-gallery-group-count;
                                 progress: root.reader-progress; mode-label: root.reader-mode-label; reading-mode: root.reading-mode;
-                                zoom-percent: round(root.zoom * 100); fit-width: root.zoom == 1;
+                                // The settings side panel takes the right edge on desktop;
+                                // the floating bar re-centres in what is left.
+                                panel-inset: root.show-reader-options && !root.mobile-ui ? min(440px, root.width - 36px) : 0px;
                                 fullscreen: root.reader-window-fullscreen; bookmarked: root.reader-bookmarked;
                                 previous-chapter-enabled: root.can-previous; next-chapter-enabled: root.can-next;
-                                previous-page-enabled: root.current-page > 0 || root.scroll-y < 0px || (root.reader-split-page && root.reader-split-half > 0);
-                                next-page-enabled: root.current-page + 1 < root.pages.length || root.reading-mode == 0 || (root.reader-split-page && root.reader-split-half == 0);
                                 safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
                                 safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
                                 action(action) => {
@@ -1340,13 +1391,15 @@ export component AppWindow inherits Window {
                             }
                             if root.reader-transition-open && root.reading-mode != 0 && ReaderSettings.chapter-transition: Rectangle {
                                 x: (parent.width - self.width) / 2;
-                                y: root.safe-area-insets.top + 68px;
+                                y: root.safe-area-insets.top + 84px;
                                 width: min(480px, max(1px, parent.width - 32px)); height: 96px;
-                                border-radius: 12px; background: Theme.current.player_menu;
+                                // Drawn on the page ground: its colour, a hairline in its ink.
+                                border-radius: Theme.card_corner_radius; background: root.reader-ground.with-alpha(0.92);
+                                border-width: 1px; border-color: root.reader-ink.with-alpha(0.16);
                                 Text {
                                     x: 12px; width: parent.width - 24px; height: 100%;
                                     text: root.reader-transition-from + " → " + root.reader-transition-to;
-                                    color: Theme.current.text_secondary; font-size: 12px;
+                                    color: root.reader-ink.with-alpha(0.85); font-size: 13px;
                                     horizontal-alignment: center; vertical-alignment: center; overflow: elide;
                                 }
                             }
@@ -1512,7 +1565,7 @@ export component AppWindow inherits Window {
         width: min(440px, max(1px, root.width - root.safe-area-insets.left - root.safe-area-insets.right - 32px));
         height: max(48px, toast-message.preferred-height + 24px);
         x: root.safe-area-insets.left + (root.width - root.safe-area-insets.left - root.safe-area-insets.right - self.width) / 2;
-        y: root.height - root.safe-area-insets.bottom - self.height - (root.reader-osd ? 80px : 24px);
+        y: root.height - root.safe-area-insets.bottom - self.height - (root.reader-osd ? (root.mobile-ui ? 144px : 112px) : 24px);
         background: Theme.current.popup; border-radius: Theme.card_corner_radius;
         border-width: 1px; border-color: Theme.current.border_medium;
         accessible-role: groupbox;

@@ -128,8 +128,8 @@ fn compact_mode_label_uses_the_effective_mode_and_aligned_action_slots() {
             ElementHandle::find_by_accessible_label(&ui, "More")
                 .filter(|control| control.accessible_role() == Some(AccessibleRole::Button))
                 .count(),
-            1,
-            "compact controls keep only the bottom More action"
+            0,
+            "long press and right click keep the image actions; no More action"
         );
         for mode in [
             "Webtoon",
@@ -140,7 +140,7 @@ fn compact_mode_label_uses_the_effective_mode_and_aligned_action_slots() {
             ui.set_reader_mode_label(mode.into());
             settle();
             let mut top: Option<f32> = None;
-            for glyph in ["chapters", "mode", "settings", "more"] {
+            for glyph in ["pages", "chapters", "mode", "settings"] {
                 let control = ElementHandle::find_by_element_type_name(&ui, "AddonIconButton")
                     .find(|control| {
                         control.accessible_id().as_deref()
@@ -175,52 +175,38 @@ fn compact_mode_label_uses_the_effective_mode_and_aligned_action_slots() {
     }
     ui.window().set_size(LogicalSize::new(1280., 900.));
     settle();
-    for glyph in ["chapters", "settings", "fullscreen"] {
+    for glyph in ["chapters", "settings", "fullscreen", "screencap", "pages"] {
         let control = ElementHandle::find_by_element_type_name(&ui, "AddonIconButton")
             .find(|control| {
                 control.accessible_id().as_deref()
-                    == Some(format!("reader-osd-action:{glyph}:labeled").as_str())
+                    == Some(format!("reader-osd-action:{glyph}:icon").as_str())
             })
             .expect("desktop reader action");
         let (x, _, w, h) = bounds(&control);
         assert!(x >= 0. && x + w <= 1280. && w >= 44. && h >= 44.);
     }
-    // Wide windows give spare width to the spacer only: the labelled actions keep
-    // their 76px slots and stay grouped against the trailing gutter.
-    for width in [1280., 1920.] {
+    // One floating bar: at most 920px, centred, 72px tall, 24px above the
+    // bottom edge; narrower windows shrink it to keep 24px side margins.
+    for (width, expected) in [(800., 752.), (1280., 920.), (1920., 920.)] {
         ui.window().set_size(LogicalSize::new(width, 900.));
         settle();
-        let xs: Vec<f32> = [
-            "fit-width",
-            "zoom",
-            "screencap",
-            "pages",
-            "chapters",
-            "settings",
-            "fullscreen",
-        ]
-        .iter()
-        .map(|glyph| {
-            let control = ElementHandle::find_by_element_type_name(&ui, "AddonIconButton")
-                .find(|control| {
-                    control.accessible_id().as_deref()
-                        == Some(format!("reader-osd-action:{glyph}:labeled").as_str())
-                })
-                .expect("desktop reader action");
-            bounds(&control).0
-        })
-        .collect();
-        for pair in xs.windows(2) {
-            assert!(
-                (pair[1] - pair[0] - 76.).abs() <= 0.5,
-                "labelled actions are packed at {width}px: {xs:?}"
-            );
-        }
-        // The last 44px icon is centred in a 76px slot that ends at the 18px gutter.
-        let last = xs[xs.len() - 1];
-        assert!(
-            (last + 44. + 16. - (width - 18.)).abs() <= 0.5,
-            "actions end at the trailing gutter at {width}px: {xs:?}"
+        let (x, y, w, h) = bounds(
+            &ElementHandle::find_by_element_id(&ui, "ReaderOsd::rail")
+                .next()
+                .expect("floating bar"),
         );
+        assert!((w - expected).abs() <= 0.5, "bar width {w} at {width}px");
+        assert!(
+            (x - (width - w) / 2.).abs() <= 0.5,
+            "bar centred at {width}px"
+        );
+        assert!((h - 72.).abs() <= 0.5 && (y + h + 24. - 900.).abs() <= 0.5);
+        let mode = ElementHandle::find_by_element_type_name(&ui, "AddonIconButton")
+            .find(|control| {
+                control.accessible_id().as_deref() == Some("reader-osd-action:mode:labeled")
+            })
+            .expect("desktop mode button");
+        let (mx, _, mw, _) = bounds(&mode);
+        assert!(mx >= x && mx + mw <= x + w, "mode button inside the bar");
     }
 }

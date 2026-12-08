@@ -477,3 +477,151 @@ pub(super) fn project(
     let items = rows.iter().map(|s| series_fields(&context, s)).collect();
     Projection { rows, items }
 }
+
+/// A "Continue reading" card on Library: its series, the chapter it opens
+/// and what it says. Built from the same `timeline_page::resume` as History's
+/// shelf, so both shelves name the same next step.
+pub(super) struct ContinueCard<'a> {
+    pub series: &'a Series,
+    pub chapter: ChapterId,
+    pub headline: String,
+    pub detail: String,
+    pub progress: f32,
+}
+
+/// The series read most recently, newest first, one card each and at most
+/// as many as History's shelf. Caught-up series (nothing left to open) stay
+/// off: this shelf is for picking a story back up. `page_count` is a
+/// chapter's length when known (from its download's page list).
+pub(super) fn continue_reading<'a>(
+    snapshot: &'a ReaderState,
+    page_count: impl Fn(&ChapterId) -> Option<usize>,
+) -> Vec<ContinueCard<'a>> {
+    let series_by_id: HashMap<&SeriesId, &Series> =
+        snapshot.series.iter().map(|s| (&s.id, s)).collect();
+    // History is stored oldest first; the stable sort keeps the newest of
+    // equal times first.
+    let mut reads: Vec<&reader_domain::HistoryEntry> = snapshot.history.iter().rev().collect();
+    reads.sort_by_key(|read| std::cmp::Reverse(read.read_at));
+    let mut seen: HashSet<&SeriesId> = HashSet::new();
+    let mut cards = Vec::new();
+    for read in reads {
+        if cards.len() == super::timeline_groups::SHELF {
+            break;
+        }
+        // Only a series' newest read counts: an older chapter never stands
+        // in for one the reader has finished.
+        if !seen.insert(&read.chapter.series) {
+            continue;
+        }
+        let Some(series) = series_by_id.get(&read.chapter.series).copied() else {
+            continue;
+        };
+        let Some(resume) = super::timeline_page::resume(snapshot, &read.chapter) else {
+            continue;
+        };
+        // The page reached in the chapter being read, as History words it.
+        let page = if resume.chapter == read.chapter {
+            snapshot
+                .progress
+                .iter()
+                .find(|p| p.chapter == read.chapter)
+                .filter(|p| !p.completed && !p.anchor.is_cleared())
+                .map(|p| p.anchor.page_index)
+        } else {
+            None
+        };
+        let pages = page_count(&read.chapter).filter(|n| *n > 0);
+        let (detail, progress) = match (page, pages) {
+            (Some(page), Some(pages)) => (
+                format!(
+                    "{} {} {} {pages}",
+                    text::tr("Page"),
+                    page + 1,
+                    text::tr("of")
+                ),
+                ((page + 1) as f32 / pages as f32).clamp(0., 1.),
+            ),
+            _ => (resume.detail.clone(), resume.progress),
+        };
+        cards.push(ContinueCard {
+            series,
+            chapter: resume.chapter.clone(),
+            headline: resume.headline.clone(),
+            detail,
+            progress,
+        });
+    }
+    cards
+}
+
+/// Publish Library's "Continue reading" shelf and remember what each card
+/// opens. Runs on every render, so the shelf follows reading on any page.
+pub(super) fn publish_shelf(
+    app: &Controller,
+    view: &mut View,
+    snapshot: &ReaderState,
+    ui: &AppWindow,
+) {
+    let jobs = &view.downloads.jobs;
+    let cards = continue_reading(snapshot, |chapter| {
+        jobs.iter()
+            .find(|job| &job.chapter == chapter)
+            .map(|job| job.pages.len())
+    });
+    let entries: Vec<nova_reader_ui::ShelfEntry> = cards
+        .iter()
+        .map(|card| {
+            let poster = app.artwork.cached_image(card.series);
+            // A cold cover loads only while Library shows; it arrives through
+            // `artwork::set_timeline_posters`.
+            if poster.is_none() && view.section == 0 {
+                app.artwork.request(card.series);
+            }
+            nova_reader_ui::ShelfEntry {
+                title: card.series.title.clone().into(),
+                headline: card.headline.clone().into(),
+                detail: card.detail.clone().into(),
+                progress: card.progress,
+                caught_up: false,
+                poster: poster.unwrap_or_default(),
+                artwork_key: crate::artwork::key(card.series).into(),
+            }
+        })
+        .collect();
+    let chapters = cards.into_iter().map(|card| card.chapter).collect();
+    view.library_shelf = chapters;
+    ui.global::<nova_reader_ui::LibraryBridge>()
+        .set_shelf(ModelRc::new(VecModel::from(entries)));
+}
+
+/// Library's shelf, History link and refresh. The page's other callbacks
+/// reach the window through `page_factories.rs`.
+pub(super) fn wire(app: &Arc<Controller>, ui: &AppWindow) {
+    let bridge = ui.global::<nova_reader_ui::LibraryBridge>();
+    let weak = ui.as_weak();
+    let this = app.clone();
+    bridge.on_shelf_picked(move |index| {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let chapter = usize::try_from(index)
+            .ok()
+            .and_then(|index| this.view().library_shelf.get(index).cloned());
+        if let Some(chapter) = chapter {
+            this.open_chapter(&ui, chapter);
+        }
+    });
+    let weak = ui.as_weak();
+    bridge.on_open_history(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.invoke_navigate(2);
+        }
+    });
+    let weak = ui.as_weak();
+    bridge.on_refresh(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.invoke_browse("refresh".into());
+        }
+    });
+}

@@ -14,6 +14,10 @@ export component DisplaySettings inherits VerticalLayout {
         row-title: @tr("Library grid columns"); row-desc: @tr("Minimum columns in My Library. Applies automatically.");
         Segmented { enabled: root.interactive; labels: ["2","3","4","5","6"]; current-index: Appearance.library-min-cols - 2; picked(i) => { Appearance.setting-changed("library_min_cols",i + 2); } }
     } }
+    SettingsCard { SettingsRow { setting-key: "reader:appearance/row_image";
+        row-title: @tr("Row image"); row-desc: @tr("Show the series cover or the chapter's first page beside chapters in Updates and Continue reading.");
+        Segmented { enabled: root.interactive; labels: [@tr("Cover"),@tr("Chapter page")]; current-index: Appearance.row-image; picked(i) => { Appearance.setting-changed("row_image",i); } }
+    } }
     SettingsCard { SettingsRow { setting-key: "reader:appearance/browse_min_cols";
         row-title: @tr("Browse grid columns"); row-desc: @tr("Minimum columns when browsing a source.");
         Segmented { enabled: root.interactive; labels: ["2","3","4","5","6"]; current-index: Appearance.browse-min-cols - 2; picked(i) => { Appearance.setting-changed("browse_min_cols",i + 2); } }

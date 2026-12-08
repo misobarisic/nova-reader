@@ -152,14 +152,14 @@ fn nova_navigation_more_and_responsive_controls() {
             let bottom = narrow && [0, 1, 2, 3, 4].contains(&section);
             assert_eq!(
                 ui.get_bottom_navigation_height(),
-                if bottom { 68. } else { 0. }
+                if bottom { 64. } else { 0. }
             );
             assert_eq!(
                 ui.get_navigation_width(),
                 if narrow || [5, 6].contains(&section) {
                     0.
                 } else {
-                    64.
+                    76.
                 }
             );
             assert_controls_fit(&ui, width);
@@ -175,7 +175,7 @@ fn nova_navigation_more_and_responsive_controls() {
             }
             for tab in tabs {
                 let pos = tab.absolute_position();
-                assert!(pos.y >= height - 68. && pos.y + tab.size().height <= height);
+                assert!(pos.y >= height - 64. && pos.y + tab.size().height <= height);
             }
         }
         ui.set_section(0);
@@ -187,7 +187,7 @@ fn nova_navigation_more_and_responsive_controls() {
         assert_eq!(ui.get_section(), 2);
         assert_eq!(
             ui.get_bottom_navigation_height(),
-            if narrow { 68. } else { 0. }
+            if narrow { 64. } else { 0. }
         );
         // The page title reads "History" too; the tab is the selectable one.
         assert_eq!(
@@ -528,7 +528,7 @@ fn nova_navigation_more_and_responsive_controls() {
         ui.global::<Theme>().set_transparent_navbar(transparent);
         settle();
         for tab in ElementHandle::find_by_element_type_name(&ui, "BottomItem") {
-            assert!(tab.absolute_position().y >= 720. - 68.);
+            assert!(tab.absolute_position().y >= 720. - 64.);
             assert!(tab.absolute_position().y + tab.size().height <= 720.);
         }
     }
@@ -568,15 +568,15 @@ fn nova_navigation_more_and_responsive_controls() {
     ui.window().set_size(LogicalSize::new(1120., 780.));
     settle();
     assert!(!ui.get_mobile_ui());
-    assert_eq!(ui.get_navigation_width(), 64.);
+    assert_eq!(ui.get_navigation_width(), 76.);
     let marker = ElementHandle::find_by_element_id(&ui, "DesktopSidebar::marker-dot")
         .next()
         .unwrap();
-    assert_eq!(marker.size(), LogicalSize::new(48., 48.));
+    assert_eq!(marker.size(), LogicalSize::new(64., 56.));
     let first_y = marker.absolute_position().y;
     ui.set_section(1);
     settle();
-    assert_eq!(marker.absolute_position().y - first_y, 56.);
+    assert_eq!(marker.absolute_position().y - first_y, 64.);
     assert_controls_fit(&ui, 1120.);
     ui.window().set_size(LogicalSize::new(390., 720.));
     assert!(ui.get_mobile_ui());

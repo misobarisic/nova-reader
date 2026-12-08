@@ -171,6 +171,26 @@ struct ZoomAnimation {
     target: f32,
 }
 
+/// The next scroll position inside a paged frame that a non-Screen Fit made
+/// taller than the viewport, or None when the page edge is reached.
+fn fitted_page_scroll(ui: &AppWindow, forward: bool) -> Option<f32> {
+    if ui.get_reader_paged_fit() == 0 {
+        return None;
+    }
+    let viewport = ui.get_reader_viewport_height();
+    let overflow = (ui.get_reader_paged_height() - viewport).max(0.);
+    let position = -ui.get_scroll_y();
+    let room = if forward {
+        overflow - position
+    } else {
+        position
+    };
+    (overflow > 0.5 && room > 0.5).then(|| {
+        let step = viewport * 0.8 * if forward { 1. } else { -1. };
+        -(position + step).clamp(0., overflow)
+    })
+}
+
 pub(super) fn mode_label(mode: ReadingMode, gaps: bool) -> &'static str {
     match mode {
         ReadingMode::Webtoon if gaps => "Long strip with gaps",
@@ -521,8 +541,11 @@ impl Controller {
         let rotation =
             reader_settings::series_snapshot(&reader.chapter.series).rotation_selection();
         let background = match prefs.background {
+            // Page grounds; app.slint derives the on-page ink from the colour.
             Background::Black => slint::Color::from_rgb_u8(0, 0, 0),
-            Background::Grey => slint::Color::from_rgb_u8(64, 64, 64),
+            Background::Dark => slint::Color::from_rgb_u8(0x1b, 0x18, 0x15),
+            Background::Sepia => slint::Color::from_rgb_u8(0xef, 0xe4, 0xcc),
+            Background::Paper => slint::Color::from_rgb_u8(0xf6, 0xf3, 0xee),
             Background::White => slint::Color::from_rgb_u8(255, 255, 255),
             Background::Auto => reader
                 .presentations
@@ -563,6 +586,20 @@ impl Controller {
         ui.set_reader_gap(gaps);
         ui.set_reader_side_padding(i32::from(layout.side_padding));
         ui.set_reader_double_tap_enabled(layout.double_tap_zoom);
+        // Webtoon is always width-fit; Fit only scales paged frames.
+        let fit = if mode == ReadingMode::Webtoon {
+            0
+        } else {
+            i32::from(layout.fit)
+        };
+        if ui.get_reader_paged_fit() != fit {
+            ui.set_reader_paged_fit(fit);
+            if mode != ReadingMode::Webtoon {
+                // The new frame starts at its top-left edge like a page turn.
+                ui.set_scroll_x(0.);
+                ui.set_scroll_y(0.);
+            }
+        }
         ui.set_reader_background(background);
         if geometry_changed {
             self.update_reader_geometry(ui);
@@ -624,6 +661,14 @@ impl Controller {
             ui.set_reader_boundaries(ModelRc::new(VecModel::from(boundaries)));
         }
         ui.set_reader_split_page(split && reader.mode != ReadingMode::Webtoon);
+        // Fit Original sizes the current frame from its displayed pixels
+        // (after crop, split and rotation); 0 falls back to fit-to-screen.
+        ui.set_reader_paged_source_width(
+            reader
+                .presentations
+                .get(&index)
+                .map_or(0, |p| i32::try_from(p.effective.width).unwrap_or(i32::MAX)),
+        );
         ui.set_reader_split_half(i32::from(reader.anchor.offset() >= 0.5));
         if ui.global::<crate::ReaderSettings>().get_background() == 3
             && let Some(p) = reader.presentations.get(&index)
@@ -870,6 +915,10 @@ impl Controller {
                         - ui.get_reader_viewport_height())
                     .max(0.);
                     ui.set_scroll_y(-(-ui.get_scroll_y() + amount).clamp(0., limit));
+                } else if let Some(target) = fitted_page_scroll(ui, action == "forward") {
+                    // Width/Height/Original fits can leave a page taller than
+                    // the viewport: read down it before turning the page.
+                    ui.set_scroll_y(target);
                 } else {
                     self.step_page(ui, if action == "forward" { 1 } else { -1 });
                 }

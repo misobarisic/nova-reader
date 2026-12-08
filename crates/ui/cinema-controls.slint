@@ -1,0 +1,377 @@
+// Cinema building blocks for Nova Reader: buttons, icon buttons, filter chips,
+// section headers and segmented choices, styled like Nova's `nv-controls.slint`
+// so both apps keep one design language. Colours come from `Theme.current`
+// (the kit's Cinema palette); sizes, type and focus geometry from `Cinema`.
+// Corner radii follow the user's button style (`Theme.button_corner_radius`),
+// capped at half the control height so Pill stays fully round.
+import { Theme, Cinema, Anim, SettingsStyle } from "@NovaUiShared";
+import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
+
+// White ring outside a canvas-coloured gap, drawn around its parent. Place it
+// as the last child of the focusable element. Readable on covers, pages and
+// accent fills alike.
+export component CinemaFocusRing inherits Rectangle {
+    in property <bool> visible-focus;
+    in property <length> radius: Cinema.r-md;
+    in property <length> target-width;
+    in property <length> target-height;
+    x: -(Cinema.focus-gap + Cinema.focus-width);
+    y: -(Cinema.focus-gap + Cinema.focus-width);
+    width: root.target-width + 2 * (Cinema.focus-gap + Cinema.focus-width);
+    height: root.target-height + 2 * (Cinema.focus-gap + Cinema.focus-width);
+    border-radius: root.radius + Cinema.focus-gap + Cinema.focus-width;
+    border-width: root.visible-focus ? Cinema.focus-width : 0px;
+    border-color: Theme.current.focus_ring;
+    background: transparent;
+
+    Rectangle {
+        x: Cinema.focus-width;
+        y: Cinema.focus-width;
+        width: parent.width - 2 * Cinema.focus-width;
+        height: parent.height - 2 * Cinema.focus-width;
+        border-radius: root.radius + Cinema.focus-gap;
+        border-width: root.visible-focus ? Cinema.focus-gap : 0px;
+        border-color: Theme.current.canvas;
+    }
+}
+
+// Primary = solid accent fill with `on_accent` ink (one per view); secondary =
+// neutral control fill. 48px tall (40px `dense`). An optional leading icon.
+export component CinemaButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <image> icon;
+    in property <bool> enabled: true;
+    in property <bool> dense: false;
+    callback clicked();
+    public function focus_control() { key-focus.focus(); }
+    forward-focus: key-focus;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    out property <bool> keyboard-focused: root.enabled && key-focus.has-focus && SettingsStyle.keyboard-mode;
+    out property <color> ink: root.primary ? Theme.current.on_accent : Theme.current.text_primary;
+    property <bool> has-icon: root.icon.width > 0;
+    property <length> pad: root.dense ? 16px : 22px;
+
+    min-width: row.preferred-width + 2 * root.pad;
+    preferred-width: row.preferred-width + 2 * root.pad;
+    height: root.dense ? Cinema.chip-height : Cinema.button-height;
+    vertical-stretch: 0;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    opacity: root.enabled ? 1 : 0.45;
+    background: root.primary
+        ? (touch.pressed ? Theme.current.accent_pressed : touch.feedback-active ? Theme.current.accent_hover : Theme.current.primary_button)
+        : (touch.pressed ? Theme.current.control.darker(0.1) : touch.feedback-active ? Theme.current.control_hover : Theme.current.control);
+    animate background { duration: Anim.hover_fast; }
+
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        padding-left: root.pad;
+        padding-right: root.pad;
+        if root.has-icon: Image {
+            source: root.icon;
+            width: 20px;
+            height: 20px;
+            colorize: root.ink;
+            image-fit: contain;
+        }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            font-size: root.dense ? Cinema.fs-body : 15px;
+            font-weight: root.primary ? 700 : 600;
+            color: root.ink;
+            overflow: elide;
+        }
+    }
+
+    touch := ControlTouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { SettingsStyle.keyboard-mode = false; root.clicked(); }
+    }
+    key-focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                SettingsStyle.keyboard-mode = true;
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    CinemaFocusRing { visible-focus: root.keyboard-focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
+}
+
+// Plain 48px icon button: transparent, hover wash, round per the button
+// style. `active` marks a toggled state (accent ink on the accent wash);
+// `tint` colours the icon otherwise.
+export component CinemaIconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active: false;
+    in property <color> tint: Theme.current.text_secondary;
+    in property <bool> enabled: true;
+    in property <length> icon-size: 22px;
+    callback clicked();
+    public function focus_control() { key-focus.focus(); }
+    forward-focus: key-focus;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-checked: root.active;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    out property <bool> keyboard-focused: root.enabled && key-focus.has-focus && SettingsStyle.keyboard-mode;
+    width: Cinema.touch;
+    height: Cinema.touch;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    opacity: root.enabled ? 1 : 0.45;
+    background: root.active ? Theme.current.selection_wash
+        : touch.pressed ? Cinema.press-wash
+        : touch.feedback-active ? Cinema.hover-wash : transparent;
+    animate background { duration: Anim.hover_fast; }
+
+    Image {
+        source: root.icon;
+        width: root.icon-size;
+        height: root.icon-size;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: root.active ? Theme.current.accent_soft : root.tint;
+        image-fit: contain;
+    }
+    touch := ControlTouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { SettingsStyle.keyboard-mode = false; root.clicked(); }
+    }
+    key-focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                SettingsStyle.keyboard-mode = true;
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    CinemaFocusRing { visible-focus: root.keyboard-focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
+}
+
+// Filter chip: outlined; selected = accent wash + accent text. An optional
+// trailing count ("12") in a quiet badge.
+export component CinemaChip inherits Rectangle {
+    in property <string> text;
+    in property <string> count;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    public function focus_control() { key-focus.focus(); }
+    forward-focus: key-focus;
+    accessible-role: button;
+    accessible-label: root.count != "" ? root.text + " " + root.count : root.text;
+    accessible-checked: root.selected;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    out property <bool> keyboard-focused: root.enabled && key-focus.has-focus && SettingsStyle.keyboard-mode;
+    height: Cinema.chip-height;
+    vertical-stretch: 0;
+    min-width: row.preferred-width + 32px;
+    preferred-width: row.preferred-width + 32px;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    opacity: root.enabled ? 1 : 0.45;
+    background: root.selected
+        ? (touch.feedback-active ? Theme.current.selection_wash.with-alpha(0.32) : Theme.current.selection_wash)
+        : (touch.feedback-active ? Cinema.hover-wash : transparent);
+    border-width: root.selected ? 0px : 1px;
+    border-color: Cinema.line-strong;
+    animate background { duration: Anim.hover_fast; }
+
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        padding-left: 16px;
+        padding-right: 16px;
+        Text {
+            text: root.text;
+            font-size: Cinema.fs-body;
+            font-weight: root.selected ? 600 : 500;
+            color: root.selected ? Theme.current.accent_soft : Theme.current.text_secondary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.count != "": Text {
+            text: root.count;
+            font-size: Cinema.fs-caption;
+            font-weight: 600;
+            color: root.selected ? Theme.current.accent_soft : Theme.current.text_muted;
+            vertical-alignment: center;
+        }
+    }
+    touch := ControlTouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { SettingsStyle.keyboard-mode = false; root.clicked(); }
+    }
+    key-focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                SettingsStyle.keyboard-mode = true;
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    CinemaFocusRing { visible-focus: root.keyboard-focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
+}
+
+// Section title ("12 chapters", "Continue reading") with an optional text
+// action at the trailing edge ("See all").
+export component CinemaSectionHeader inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> action;
+    callback action-clicked();
+    spacing: 8px;
+    height: 40px;
+    Text {
+        text: root.text;
+        font-size: Cinema.fs-section;
+        font-weight: 700;
+        color: Theme.current.text_primary;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        overflow: elide;
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.text;
+    }
+    if root.action != "": action-button := Rectangle {
+        property <bool> keyboard-focused: action-focus.has-focus && SettingsStyle.keyboard-mode;
+        accessible-role: button;
+        accessible-label: root.action;
+        accessible-action-default => { root.action-clicked(); }
+        min-width: action-label.preferred-width + 24px;
+        preferred-width: action-label.preferred-width + 24px;
+        horizontal-stretch: 0;
+        border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+        background: action-touch.feedback-active ? Cinema.hover-wash : transparent;
+        animate background { duration: Anim.hover_fast; }
+        action-label := Text {
+            text: root.action;
+            font-size: Cinema.fs-body;
+            font-weight: 600;
+            color: Theme.current.accent_soft;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        action-touch := ControlTouchArea {
+            mouse-cursor: pointer;
+            clicked => { SettingsStyle.keyboard-mode = false; root.action-clicked(); }
+        }
+        action-focus := FocusScope {
+            key-pressed(event) => {
+                if (event.text == " " || event.text == Key.Return) {
+                    SettingsStyle.keyboard-mode = true;
+                    root.action-clicked();
+                    return accept;
+                }
+                reject
+            }
+        }
+        CinemaFocusRing { visible-focus: action-button.keyboard-focused; radius: action-button.border-radius; target-width: action-button.width; target-height: action-button.height; }
+    }
+}
+
+// Segmented choice: a control-filled track with equal segments; the selected
+// one is lifted onto the overlay surface with a hairline. Left/Right move the
+// choice from the keyboard. `picked(i)` fires on a user change only.
+export component CinemaSegmented inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> selected;
+    in property <bool> enabled: true;
+    // Accessible name of the whole group (the setting it edits).
+    in property <string> label;
+    callback picked(int);
+    public function focus_control() { key-focus.focus(); }
+    forward-focus: key-focus;
+    accessible-role: tab-list;
+    accessible-label: root.label;
+    accessible-value: root.selected >= 0 && root.selected < root.options.length ? root.options[root.selected] : "";
+
+    out property <bool> keyboard-focused: root.enabled && key-focus.has-focus && SettingsStyle.keyboard-mode;
+    height: 44px;
+    vertical-stretch: 0;
+    min-width: 0px;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    background: Theme.current.control;
+    opacity: root.enabled ? 1 : 0.45;
+
+    function choose(index: int) {
+        if (!root.enabled || index < 0 || index >= root.options.length || index == root.selected) { return; }
+        root.selected = index;
+        root.picked(index);
+    }
+
+    key-focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow) {
+                SettingsStyle.keyboard-mode = true;
+                root.choose(root.selected - 1);
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                SettingsStyle.keyboard-mode = true;
+                root.choose(root.selected + 1);
+                return accept;
+            }
+            reject
+        }
+        HorizontalLayout {
+            padding: 3px;
+            spacing: 2px;
+            for option[index] in root.options: segment := Rectangle {
+                property <bool> on: index == root.selected;
+                horizontal-stretch: 1;
+                min-width: segment-label.preferred-width + 24px;
+                accessible-role: tab;
+                accessible-label: option;
+                accessible-checked: segment.on;
+                accessible-action-default => { root.choose(index); }
+                border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+                background: segment.on ? Theme.current.popup : segment-touch.feedback-active ? Cinema.hover-wash : transparent;
+                border-width: segment.on ? 1px : 0px;
+                border-color: Cinema.line-strong;
+                animate background { duration: Anim.control_state; }
+                segment-label := Text {
+                    text: option;
+                    font-size: Cinema.fs-body;
+                    font-weight: segment.on ? 600 : 500;
+                    color: segment.on ? Theme.current.text_primary : Theme.current.text_secondary;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                segment-touch := ControlTouchArea {
+                    enabled: root.enabled;
+                    mouse-cursor: pointer;
+                    clicked => {
+                        SettingsStyle.keyboard-mode = false;
+                        root.choose(index);
+                        key-focus.focus();
+                    }
+                }
+            }
+        }
+    }
+    CinemaFocusRing { visible-focus: root.keyboard-focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
+}

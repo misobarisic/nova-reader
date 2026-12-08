@@ -331,7 +331,7 @@ export component MorePage inherits Rectangle {
     // restores the same cards and position, just like Nova's More page.
     landing := Rectangle {
         width: root.two-pane ? root.index-width : root.width;
-        height: max(0px, root.height - (root.narrow && !Theme.transparent_navbar ? 68px : 0px));
+        height: max(0px, root.height - (root.narrow && !Theme.transparent_navbar ? 64px : 0px));
         visible: root.two-pane || !root.local-open || root.slide < 1 || root.alpha < 1;
         // Narrow pages enter like a Browse catalogue: a short slide and fade,
         // the page behind nudging aside. The wide index never moves.
@@ -360,7 +360,7 @@ export component MorePage inherits Rectangle {
                 mouse-drag-pan-enabled: true;
                 content-width: self.visible-width;
                 VerticalLayout {
-                    padding: 18px; padding-bottom: 18px + (root.narrow && Theme.transparent_navbar ? 68px : 0px);
+                    padding: 18px; padding-bottom: 18px + (root.narrow && Theme.transparent_navbar ? 64px : 0px);
                     spacing: root.two-pane ? 8px : 12px; alignment: start;
                     PageHeader { title: @tr("More"); narrow: root.narrow; show-back: root.narrow; back => { root.navigate(0); } }
                     // The active profile, with a quick way to switch.

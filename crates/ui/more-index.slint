@@ -1,7 +1,8 @@
 // Rows for the unified More/Settings index, ported from Nova's
 // `more-index.slint`. A leading icon, a label and an optional trailing hint.
 // `selected` marks the destination shown beside the index on wide layouts:
-// the row is tinted with an accent edge and accent text. `focused` is
+// the row takes the accent wash, an accent icon and a bold label (Cinema: no
+// side stripe). `focused` is
 // keyboard selection owned by the page.
 import { Theme, Anim, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
 import { SettingsLink } from "@NovaUiBase/settings-controls.slint";
@@ -60,8 +61,8 @@ export component IndexRow inherits Rectangle {
             horizontal-stretch: 1; min-width: 0px;
             text: root.title; overflow: elide; vertical-alignment: center;
             font-size: InterfaceStyle.tv ? 20px : 14px;
-            font-weight: root.selected ? 600 : 500;
-            color: root.selected ? Theme.current.accent_soft : Theme.current.text_bright;
+            font-weight: root.selected ? 700 : 500;
+            color: root.selected ? Theme.current.text_primary : Theme.current.text_bright;
             accessible-role: none;
         }
         if root.trailing != "": Text {
@@ -75,10 +76,6 @@ export component IndexRow inherits Rectangle {
             width: 16px;
             IcChevronRight { width: 16px; height: 16px; y: (parent.height - self.height) / 2; fill: Theme.current.text_muted; }
         }
-    }
-    if root.selected: Rectangle {
-        x: 0px; y: 10px; width: 3px; height: parent.height - 20px; border-radius: 2px;
-        background: Theme.current.accent_soft;
     }
     touch := ControlTouchArea {
         width: 100%; height: 100%;

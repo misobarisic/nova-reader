@@ -1,11 +1,26 @@
-// Caption, progress rail and controls adapt Nova's PlayerOverlay geometry.
+// Reader chrome: a top bar (Back, title, chapter, page actions) and a bottom
+// bar (phone) or one floating bar (desktop) with progress and reading actions.
+// Bars are a solid dark surface with a hairline, never gradients, so they read
+// the same on black, sepia and paper grounds.
 import { Theme, Anim } from "@NovaUiShared";
 import { AddonIconButton, MiniSlider } from "@NovaUiBase/settings-controls.slint";
+
+// The reading layer's chrome palette: fixed, whatever the page ground or app
+// palette (tokens.css "Reading layer": --osd, --osd-line, --osd-text(-2)).
+global OsdStyle {
+    out property <color> surface: #12100ef0;
+    out property <color> line: #ffffff1a;
+    out property <color> text: #f4efe8;
+    out property <color> text-2: #c9c0b5;
+    // The 18% white track composited over the surface, kept opaque so the
+    // kit slider's own paint never shows through the Cinema paint above it.
+    out property <color> track: #3b3835;
+}
 
 component ReaderGlyph inherits Path {
     in property <string> name;
     viewbox-width: 24; viewbox-height: 24;
-    stroke: Theme.current.text_bright; stroke-width: 1.7px; fill: transparent;
+    stroke: OsdStyle.text; stroke-width: 1.7px; fill: transparent;
     commands: root.name == "back" ? "M15 18l-6-6 6-6"
         : root.name == "previous-page" ? "M15 18l-6-6 6-6"
         : root.name == "next-page" ? "M9 6l6 6-6 6"
@@ -16,8 +31,6 @@ component ReaderGlyph inherits Path {
         : root.name == "mode" ? "M12 6c-3-2-7-2-10-1v15c4-1 7-1 10 1 3-2 6-2 10-1V5c-3-1-7-1-10 1zM12 6v15"
         : root.name == "settings" ? "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM10 2h4l1 3 3 1 3-1 2 4-2 2v3l2 2-2 4-3-1-3 1-1 3h-4l-1-3-3-1-3 1-2-4 2-2v-3L1 9l2-4 3 1 3-1z"
         : root.name == "screencap" ? "M3 6h4l2-3h6l2 3h4v15H3zM12 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"
-        : root.name == "fit-width" ? "M3 3h18v18H3zM5 12h14M8 9l-3 3 3 3M16 9l3 3-3 3"
-        : root.name == "zoom" ? "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM15 15l6 6M10 7v6M7 10h6"
         : root.name == "fullscreen" ? "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"
         : root.name == "fullscreen-exit" ? "M9 3v6H3M21 9h-6V3M15 21v-6h6M3 15h6v6"
         : root.name == "bookmark" ? "M6 3h12v19l-6-4-6 4z"
@@ -31,42 +44,74 @@ global OsdInput {
     in-out property <bool> live: true;
 }
 
+// A 48px icon button, or (show-label) a labelled tile whose whole area is
+// the button. `active` is a toggled state (Bookmark): accent glyph, exposed as
+// checked. `accent` marks the current reading mode's labelled action.
 component OsdAction inherits Rectangle {
     in property <string> label;
     in property <string> glyph;
     in property <bool> enabled: true;
     in property <bool> active: false;
+    in property <bool> accent: false;
     in property <bool> show-label: true;
-    in property <bool> surface: false;
     callback clicked;
-    min-width: 44px; preferred-width: root.show-label ? 76px : 44px;
-    height: root.show-label ? 66px : 44px;
+    min-width: 48px; preferred-width: root.show-label ? 76px : 48px;
+    height: root.show-label ? 60px : 48px;
+    // Labelled tiles share a row's width; icon buttons keep their 48px.
+    horizontal-stretch: root.show-label ? 1 : 0;
     button := AddonIconButton {
-        x: (parent.width - self.width) / 2; y: 0px;
+        x: 0px; y: 0px; width: root.width; height: root.height;
         name: root.label; enabled: root.enabled && OsdInput.live;
         // Dim for a disabled action only, not while the OSD slides away.
         opacity: root.enabled ? 1 : 0.45;
-        background: root.active ? Theme.current.selection_fill : root.surface ? Theme.current.player_control : transparent;
-        border-radius: 10px;
+        background: transparent;
+        border-radius: root.show-label ? Theme.card_corner_radius : Math.min(Theme.button_corner_radius, 24px);
         accessible-checkable: root.active; accessible-checked: root.active;
         accessible-id: "reader-osd-action:" + root.glyph + (root.show-label ? ":labeled" : ":icon");
         accessible-action-default => { if self.enabled { root.clicked(); } }
         clicked => { if OsdInput.live { root.clicked(); } }
         ReaderGlyph {
-            x: 11px; y: 11px; width: 22px; height: 22px;
-            name: root.glyph; stroke: root.active ? Theme.current.accent_soft : Theme.current.text_bright;
+            x: (parent.width - 22px) / 2; y: root.show-label ? 8px : 13px; width: 22px; height: 22px;
+            name: root.glyph; stroke: root.active || root.accent ? Theme.current.accent_soft : OsdStyle.text;
         }
-    }
-    if root.show-label: Text {
-        x: 0px; y: 44px; width: 100%; height: 20px;
-        text: root.label; color: root.active ? Theme.current.accent_soft : Theme.current.text_player_caption;
-        horizontal-alignment: center; vertical-alignment: center; font-size: 12px;
-        overflow: elide;
+        if root.show-label: Text {
+            x: 2px; y: 34px; width: max(0px, parent.width - 4px); height: 18px;
+            text: root.label; color: root.accent ? Theme.current.accent_soft : OsdStyle.text-2;
+            font-weight: root.accent ? 600 : 400;
+            horizontal-alignment: center; vertical-alignment: center; font-size: 12px;
+            overflow: elide;
+        }
     }
     forward-focus: button;
 }
 
-// Kit supplies the slider's complete pointer/keyboard painting and gestures.
+// Desktop: the current reading mode as a small labelled button on the accent
+// wash. It opens the same settings panel as the phone's Mode action.
+component OsdModeButton inherits Rectangle {
+    in property <string> label;
+    callback clicked;
+    horizontal-stretch: 0;
+    min-width: 48px; preferred-width: mode-text.preferred-width + 54px; height: 48px;
+    button := AddonIconButton {
+        x: 0px; y: 4px; width: root.width; height: 40px;
+        name: root.label; enabled: OsdInput.live;
+        background: Theme.current.selection_wash;
+        accessible-id: "reader-osd-action:mode:labeled";
+        accessible-action-default => { if self.enabled { root.clicked(); } }
+        clicked => { if OsdInput.live { root.clicked(); } }
+        HorizontalLayout {
+            padding-left: 14px; padding-right: 14px; spacing: 8px;
+            ReaderGlyph { width: 18px; height: 18px; y: 11px; name: "mode"; stroke: Theme.current.accent_soft; }
+            mode-text := Text {
+                min-width: 0px; text: root.label; color: Theme.current.accent_soft;
+                font-size: 14px; font-weight: 600; vertical-alignment: center; overflow: elide;
+            }
+        }
+    }
+    forward-focus: button;
+}
+
+// Kit supplies the slider's complete pointer/keyboard handling and gestures.
 // RTL reverses its physical position, while assistive actions still expose
 // chapter progress in its original increasing 0..1 coordinates.
 component ReaderProgressSlider inherits MiniSlider {
@@ -74,6 +119,7 @@ component ReaderProgressSlider inherits MiniSlider {
     in property <float> progress;
     callback scrub(float);
     name: @tr("Chapter progress"); minimum: 0; maximum: 1; step: 0.001;
+    height: 48px;
     // A hiding OSD slides away at full strength; only its input stops.
     enabled: OsdInput.live; opacity: 1;
     value: root.reversed ? 1 - root.progress : root.progress;
@@ -82,21 +128,25 @@ component ReaderProgressSlider inherits MiniSlider {
     accessible-action-increment => { if root.enabled { root.scrub(min(1, root.progress + root.step)); } }
     accessible-action-decrement => { if root.enabled { root.scrub(max(0, root.progress - root.step)); } }
     changed(v) => { root.scrub(root.reversed ? 1 - v : v); }
-    // MiniSlider paints a left-origin fill. Cover that paint for RTL while
-    // leaving its actual slider target, focus scope and gesture owner intact.
-    if root.reversed: Rectangle {
+    private property <float> done: Math.clamp(root.progress, 0, 1);
+    private property <float> thumb-at: root.reversed ? 1 - root.done : root.done;
+    // Cinema paint over the kit's: an opaque track, an accent fill from the
+    // reading-order start, and a 20px thumb that fully covers the kit's 14px
+    // one. Painting only; the slider's target, focus and gestures stay intact.
+    Rectangle {
         x: 0px; y: (root.height - 4px) / 2; width: root.width; height: 4px;
-        border-radius: 2px; background: Theme.current.slider_track;
+        border-radius: 2px; background: OsdStyle.track;
         Rectangle {
-            x: (1 - Math.clamp(root.progress, 0, 1)) * parent.width;
-            width: Math.clamp(root.progress, 0, 1) * parent.width; height: 100%;
-            border-radius: 2px; background: Theme.current.accent_soft;
+            x: root.reversed ? (1 - root.done) * parent.width : 0px;
+            width: root.done * parent.width; height: 100%;
+            border-radius: 2px; background: Theme.current.accent;
         }
     }
-    if root.reversed: Rectangle {
-        x: (1 - Math.clamp(root.progress, 0, 1)) * max(0px, root.width - 14px);
-        y: (root.height - 14px) / 2; width: 14px; height: 14px;
-        border-radius: 7px; background: Theme.current.accent_soft;
+    Rectangle {
+        x: root.thumb-at * max(0px, root.width - 20px);
+        y: (root.height - 20px) / 2; width: 20px; height: 20px;
+        border-radius: 10px; background: OsdStyle.text;
+        drop-shadow-blur: 4px; drop-shadow-color: #00000066;
     }
 }
 
@@ -111,137 +161,160 @@ export component ReaderOsd inherits Rectangle {
     in property <float> progress: 0;
     in property <string> mode-label;
     in property <int> reading-mode;
-    in property <int> zoom-percent: 100;
-    in property <bool> fit-width: true;
     in property <bool> fullscreen: false;
     in property <bool> bookmarked: false;
     in property <bool> previous-chapter-enabled: true;
     in property <bool> next-chapter-enabled: true;
-    in property <bool> previous-page-enabled: true;
-    in property <bool> next-page-enabled: true;
     in property <length> safe-top: 0px;
     in property <length> safe-bottom: 0px;
     in property <length> safe-left: 0px;
     in property <length> safe-right: 0px;
+    // Width taken at the right edge by the desktop settings side panel; the
+    // floating bar re-centres beside it so the panel never covers it.
+    in property <length> panel-inset: 0px;
     callback action(string);
     callback scrub(float);
-    private property <length> gutter: root.compact ? 12px : 18px;
-    private property <length> rail-height: root.compact ? 190px : 170px;
     private property <bool> rtl: root.reading-mode == 2;
-    // Mounted for the whole reader; `shown` drives the reveal. Gradients fade
-    // while each control group slides to or from its nearest physical edge
-    // (RTL reading does not move them). Progress values rather than positions
-    // are animated, so a tap mid-animation reverses from where things are.
+    // Paged directions by their short names; Webtoon and Long strip with gaps
+    // keep the controller's label, which already tells them apart.
+    private property <string> mode-name: root.reading-mode == 1 ? @tr("Left to right")
+        : root.reading-mode == 2 ? @tr("Right to left")
+        : root.reading-mode == 3 ? @tr("Vertical") : root.mode-label;
+    private property <string> pages-label: root.collection ? @tr("Images") : @tr("Pages");
+    private property <string> chapters-label: root.collection ? @tr("Groups") : @tr("Chapters");
+    private property <bool> has-chapters: !root.collection || root.group-count > 1;
+    // Mounted for the whole reader; `shown` drives the reveal. Each bar slides
+    // to or from its nearest physical edge (RTL reading does not move them).
+    // Progress rather than positions is animated, so a tap mid-animation
+    // reverses from where the bars are.
     in property <bool> shown: true;
     private property <bool> motion: Anim.enabled && Anim.player;
-    private property <float> fade-progress: root.shown ? 1 : 0;
     private property <float> slide-progress: root.shown ? 1 : 0;
-    animate fade-progress { duration: root.motion ? Anim.player_fade : 0ms; easing: ease-out; }
     animate slide-progress { duration: root.motion ? Anim.player_slide : 0ms; easing: ease-out; }
     changed shown => {
         OsdInput.live = root.shown;
-        root.fade-progress = root.shown ? 1 : 0;
         root.slide-progress = root.shown ? 1 : 0;
     }
     changed motion => {
-        // Assign explicit endpoints so turning animations off mid-animation
+        // Assign an explicit endpoint so turning animations off mid-animation
         // snaps to the end state instead of finishing the old animation.
-        root.fade-progress = root.shown ? 1 : 0;
         root.slide-progress = root.shown ? 1 : 0;
     }
     init => { OsdInput.live = root.shown; }
-    visible: root.shown || root.fade-progress > 0 || root.slide-progress > 0;
-    private property <length> top-right-width: root.compact ? 44px : 96px;
-    Rectangle {
-        x: 0px; y: 0px;
-        width: 100%; height: min(parent.height, root.safe-top + 96px);
-        opacity: root.fade-progress;
-        background: @linear-gradient(0deg, transparent 0%, #00000088 100%);
-    }
-    Rectangle {
-        y: max(0px, root.height - self.height); width: 100%;
-        height: min(root.height, root.rail-height + root.safe-bottom + 64px);
-        opacity: root.fade-progress;
-        background: @linear-gradient(180deg, transparent 0%, #00000088 32%, #000000df 100%);
-    }
-    OsdAction {
-        x: root.safe-left + root.gutter - (1 - root.slide-progress) * (self.width + root.gutter + root.safe-left);
-        y: root.safe-top + 12px;
-        width: 44px;
-        label: @tr("Back"); glyph: "back"; show-label: false; surface: true;
-        clicked => { root.action("back"); }
-    }
-    HorizontalLayout {
-        x: max(root.safe-left + 64px, root.width - root.safe-right - root.gutter - self.width)
-            + (1 - root.slide-progress) * (self.width + root.gutter + root.safe-right);
-        y: root.safe-top + 12px; width: root.top-right-width; height: 44px; spacing: 8px;
-        OsdAction { label: @tr("Bookmark chapter"); glyph: "bookmark"; show-label: false; surface: true; active: root.bookmarked; clicked => { root.action("bookmark"); } }
-        // Wide controls have no bottom More action; the compact rail does.
-        if !root.compact: OsdAction { label: @tr("More"); glyph: "more"; show-label: false; surface: true; clicked => { root.action("more"); } }
-    }
-    rail := Rectangle {
-        x: root.safe-left + root.gutter;
-        y: max(root.safe-top + 68px, root.height - root.safe-bottom - root.rail-height)
-            + (1 - root.slide-progress) * (root.rail-height + root.safe-bottom);
-        width: max(0px, root.width - root.safe-left - root.safe-right - 2 * root.gutter);
-        height: root.rail-height;
-        // Consume gaps in the overlay's control lane without covering the page,
-        // and only while shown: a hiding OSD lets page taps through.
+    visible: root.shown || root.slide-progress > 0;
+
+    // ---------------------------------------------------------------- Top bar
+    private property <length> top-content-height: root.compact ? 64px : 68px;
+    top-bar := Rectangle {
+        x: 0px; width: root.width;
+        height: min(root.height, root.safe-top + root.top-content-height);
+        y: -(1 - root.slide-progress) * self.height;
+        background: OsdStyle.surface;
+        // Consume taps on the bar itself, and only while shown: a hiding OSD
+        // lets page taps through.
         TouchArea { enabled: root.shown; }
-        Text {
-            x: root.compact ? 4px : 8px; y: 0px; width: max(0px, parent.width - 16px); height: 26px;
-            text: root.title; color: Theme.current.text_bright; font-size: 20px; font-weight: 600; overflow: elide;
+        Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: OsdStyle.line; }
+        HorizontalLayout {
+            x: 0px; y: root.safe-top + (root.top-content-height - 48px) / 2;
+            width: parent.width; height: 48px;
+            padding-left: root.safe-left + (root.compact ? 4px : 16px);
+            padding-right: root.safe-right + root.panel-inset + (root.compact ? 4px : 16px);
+            spacing: 4px;
+            OsdAction { label: @tr("Back"); glyph: "back"; show-label: false; clicked => { root.action("back"); } }
+            VerticalLayout {
+                horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 1px;
+                padding-left: 4px; padding-right: 4px;
+                Text {
+                    min-width: 0px; text: root.title; color: OsdStyle.text; font-size: 17px; font-weight: 600; overflow: elide;
+                }
+                Text {
+                    min-width: 0px; text: root.collection && root.group-count <= 1 ? @tr("Image {0} of {1}", root.page, root.page-count) : root.chapter-title;
+                    color: OsdStyle.text-2; font-size: 13px; overflow: elide;
+                }
+            }
+            OsdAction { label: @tr("Bookmark chapter"); glyph: "bookmark"; show-label: false; active: root.bookmarked; clicked => { root.action("bookmark"); } }
+            if !root.compact: OsdAction { label: @tr("Screencap"); glyph: "screencap"; show-label: false; clicked => { root.action("screencap"); } }
+            if !root.compact: OsdAction { label: @tr("Fullscreen"); glyph: root.fullscreen ? "fullscreen-exit" : "fullscreen"; show-label: false; clicked => { root.action("fullscreen"); } }
         }
-        Text {
-            x: root.compact ? 4px : 8px; y: 28px; width: max(0px, parent.width - 16px); height: 22px;
-            text: root.collection && root.group-count <= 1 ? @tr("Image {0} of {1}", root.page, root.page-count)
-                : root.collection ? @tr("{0} · Image {1} of {2}", root.chapter-title, root.page, root.page-count)
-                : @tr("{0} · Page {1} of {2}", root.chapter-title, root.page, root.page-count);
-            color: Theme.current.text_player_caption; font-size: 14px; overflow: elide;
-        }
+    }
+
+    // ------------------------------------------------------------- Bottom bar
+    // Phone: a full-width bar over the bottom inset. Desktop: one floating bar,
+    // at most 920px, 24px above the bottom, centred beside the settings panel.
+    private property <length> free-width: max(0px, root.width - root.safe-left - root.safe-right - 48px);
+    // Too narrow to sit beside the panel: keep the full width (the panel then
+    // overlaps the bar's trailing end, as a narrow window must).
+    private property <length> bar-inset: root.free-width - root.panel-inset >= 560px ? root.panel-inset : 0px;
+    rail := Rectangle {
+        width: root.compact ? root.width : min(920px, root.free-width - root.bar-inset);
+        height: root.compact ? min(root.height, 132px + root.safe-bottom) : 72px;
+        x: root.compact ? 0px : root.safe-left + (root.width - root.safe-left - root.safe-right - root.bar-inset - self.width) / 2;
+        y: (root.compact ? root.height - self.height : root.height - root.safe-bottom - 24px - self.height)
+            + (1 - root.slide-progress) * (root.compact ? self.height : self.height + 24px + root.safe-bottom + 24px);
+        background: OsdStyle.surface;
+        border-radius: root.compact ? 0px : Theme.card_corner_radius;
+        border-width: root.compact ? 0px : 1px; border-color: OsdStyle.line;
+        drop-shadow-blur: root.compact ? 0px : 24px; drop-shadow-offset-y: 8px; drop-shadow-color: #00000059;
+        animate x, width { duration: root.motion ? Anim.player_slide : 0ms; easing: ease-out; }
+        TouchArea { enabled: root.shown; }
+        if root.compact: Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: OsdStyle.line; }
+        // Phone: chapter buttons around the page numbers and slider ...
         if root.compact: HorizontalLayout {
-            x: 0px; y: 52px; width: 100%; height: 44px; spacing: 8px;
-            OsdAction { width: 44px; horizontal-stretch: 0; label: root.rtl ? @tr("Next chapter") : @tr("Previous chapter"); glyph: "previous-chapter"; show-label: false; enabled: root.rtl ? root.next-chapter-enabled : root.previous-chapter-enabled; clicked => { root.action(root.rtl ? "next-chapter" : "previous-chapter"); } }
+            x: root.safe-left + 8px; y: 8px;
+            width: max(0px, parent.width - root.safe-left - root.safe-right - 16px); height: 48px;
+            spacing: 4px;
+            OsdAction { label: root.rtl ? @tr("Next chapter") : @tr("Previous chapter"); glyph: "previous-chapter"; show-label: false; enabled: root.rtl ? root.next-chapter-enabled : root.previous-chapter-enabled; clicked => { root.action(root.rtl ? "next-chapter" : "previous-chapter"); } }
+            Text {
+                width: 32px; horizontal-stretch: 0; text: (root.rtl ? root.page-count : root.page) + "";
+                color: OsdStyle.text-2; font-size: 14px; horizontal-alignment: right; vertical-alignment: center;
+            }
             ReaderProgressSlider {
                 min-width: 0px; horizontal-stretch: 1;
                 progress: root.progress; reversed: root.rtl;
                 scrub(v) => { root.scrub(v); }
             }
-            OsdAction { width: 44px; horizontal-stretch: 0; label: root.rtl ? @tr("Previous chapter") : @tr("Next chapter"); glyph: "next-chapter"; show-label: false; enabled: root.rtl ? root.previous-chapter-enabled : root.next-chapter-enabled; clicked => { root.action(root.rtl ? "previous-chapter" : "next-chapter"); } }
-        }
-        if !root.compact: ReaderProgressSlider {
-            x: 8px; y: 48px; width: max(0px, parent.width - 16px);
-            progress: root.progress; reversed: root.rtl;
-            scrub(v) => { root.scrub(v); }
-        }
-        if root.compact: HorizontalLayout {
-            x: 0px; y: 100px; width: 100%; height: 66px; spacing: 0px;
-            OsdAction { label: root.collection ? @tr("Images") : @tr("Pages"); glyph: "pages"; clicked => { root.action("pages"); } }
-            if !root.collection || root.group-count > 1: OsdAction { label: root.collection ? @tr("Groups") : @tr("Chapters"); glyph: "chapters"; clicked => { root.action("chapters"); } }
-            OsdAction { label: root.mode-label; glyph: "mode"; clicked => { root.action("mode"); } }
-            OsdAction { label: @tr("Settings"); glyph: "settings"; clicked => { root.action("settings"); } }
-            OsdAction { label: @tr("More"); glyph: "more"; clicked => { root.action("more"); } }
-        }
-        if !root.compact: HorizontalLayout {
-            x: 0px; y: 92px; width: 100%; height: 66px; spacing: 0px;
-            HorizontalLayout {
-                alignment: start; spacing: 0px; vertical-stretch: 0;
-                OsdAction { label: root.rtl ? @tr("Next chapter") : @tr("Previous chapter"); glyph: "previous-chapter"; show-label: false; enabled: root.rtl ? root.next-chapter-enabled : root.previous-chapter-enabled; clicked => { root.action(root.rtl ? "next-chapter" : "previous-chapter"); } }
-                OsdAction { label: root.rtl ? @tr("Next page") : @tr("Previous page"); glyph: "previous-page"; show-label: false; enabled: root.rtl ? root.next-page-enabled : root.previous-page-enabled; clicked => { root.action(root.rtl ? "next-page" : "previous-page"); } }
-                Text { min-width: 56px; preferred-width: 70px; height: 44px; text: root.page + " / " + root.page-count; horizontal-alignment: center; vertical-alignment: center; color: Theme.current.text_player_caption; font-size: 14px; }
-                OsdAction { label: root.rtl ? @tr("Previous page") : @tr("Next page"); glyph: "next-page"; show-label: false; enabled: root.rtl ? root.previous-page-enabled : root.next-page-enabled; clicked => { root.action(root.rtl ? "previous-page" : "next-page"); } }
-                OsdAction { label: root.rtl ? @tr("Previous chapter") : @tr("Next chapter"); glyph: "next-chapter"; show-label: false; enabled: root.rtl ? root.previous-chapter-enabled : root.next-chapter-enabled; clicked => { root.action(root.rtl ? "previous-chapter" : "next-chapter"); } }
+            Text {
+                width: 32px; horizontal-stretch: 0; text: (root.rtl ? root.page : root.page-count) + "";
+                color: OsdStyle.text-2; font-size: 14px; horizontal-alignment: left; vertical-alignment: center;
             }
-            // Only the spacer takes spare width: the labelled actions keep their
-            // 76px slots and stay grouped at the trailing edge on wide windows.
-            Rectangle { min-width: 0px; horizontal-stretch: 1; }
-            OsdAction { horizontal-stretch: 0; label: @tr("Fit width"); glyph: "fit-width"; active: root.fit-width; clicked => { root.action("fit-width"); } }
-            OsdAction { horizontal-stretch: 0; label: root.zoom-percent + "%"; glyph: "zoom"; clicked => { root.action("zoom"); } }
-            OsdAction { horizontal-stretch: 0; label: @tr("Screencap"); glyph: "screencap"; clicked => { root.action("screencap"); } }
-            OsdAction { horizontal-stretch: 0; label: root.collection ? @tr("Images") : @tr("Pages"); glyph: "pages"; clicked => { root.action("pages"); } }
-            if !root.collection || root.group-count > 1: OsdAction { horizontal-stretch: 0; label: root.collection ? @tr("Groups") : @tr("Chapters"); glyph: "chapters"; clicked => { root.action("chapters"); } }
-            OsdAction { horizontal-stretch: 0; label: @tr("Settings"); glyph: "settings"; clicked => { root.action("settings"); } }
-            OsdAction { horizontal-stretch: 0; label: @tr("Fullscreen"); glyph: root.fullscreen ? "fullscreen-exit" : "fullscreen"; clicked => { root.action("fullscreen"); } }
+            OsdAction { label: root.rtl ? @tr("Previous chapter") : @tr("Next chapter"); glyph: "next-chapter"; show-label: false; enabled: root.rtl ? root.previous-chapter-enabled : root.next-chapter-enabled; clicked => { root.action(root.rtl ? "previous-chapter" : "next-chapter"); } }
+        }
+        // ... then the labelled reading actions. Long press and right click
+        // keep the image actions, so there is no More here.
+        if root.compact: HorizontalLayout {
+            x: root.safe-left + 8px; y: 60px;
+            width: max(0px, parent.width - root.safe-left - root.safe-right - 16px); height: 60px;
+            spacing: 0px;
+            OsdAction { label: root.pages-label; glyph: "pages"; clicked => { root.action("pages"); } }
+            if root.has-chapters: OsdAction { label: root.chapters-label; glyph: "chapters"; clicked => { root.action("chapters"); } }
+            OsdAction { label: root.mode-name; glyph: "mode"; accent: true; clicked => { root.action("mode"); } }
+            OsdAction { label: @tr("Settings"); glyph: "settings"; clicked => { root.action("settings"); } }
+        }
+        // Desktop: chapters around "12 / 38" and the slider, a hairline, the
+        // mode, then Pages, Chapters and Settings.
+        if !root.compact: HorizontalLayout {
+            x: 12px; y: 12px; width: max(0px, parent.width - 24px); height: 48px;
+            spacing: 4px;
+            OsdAction { label: root.rtl ? @tr("Next chapter") : @tr("Previous chapter"); glyph: "previous-chapter"; show-label: false; enabled: root.rtl ? root.next-chapter-enabled : root.previous-chapter-enabled; clicked => { root.action(root.rtl ? "next-chapter" : "previous-chapter"); } }
+            Text {
+                min-width: 64px; horizontal-stretch: 0;
+                text: root.page + " / " + root.page-count;
+                color: OsdStyle.text; font-size: 14px; horizontal-alignment: center; vertical-alignment: center;
+            }
+            ReaderProgressSlider {
+                min-width: 64px; horizontal-stretch: 1;
+                progress: root.progress; reversed: root.rtl;
+                scrub(v) => { root.scrub(v); }
+            }
+            OsdAction { label: root.rtl ? @tr("Previous chapter") : @tr("Next chapter"); glyph: "next-chapter"; show-label: false; enabled: root.rtl ? root.previous-chapter-enabled : root.next-chapter-enabled; clicked => { root.action(root.rtl ? "previous-chapter" : "next-chapter"); } }
+            Rectangle {
+                width: 13px; horizontal-stretch: 0;
+                Rectangle { x: 6px; y: 8px; width: 1px; height: 32px; background: OsdStyle.line; }
+            }
+            OsdModeButton { label: root.mode-name; clicked => { root.action("mode"); } }
+            OsdAction { label: root.pages-label; glyph: "pages"; show-label: false; clicked => { root.action("pages"); } }
+            if root.has-chapters: OsdAction { label: root.chapters-label; glyph: "chapters"; show-label: false; clicked => { root.action("chapters"); } }
+            OsdAction { label: @tr("Settings"); glyph: "settings"; show-label: false; clicked => { root.action("settings"); } }
         }
     }
 }

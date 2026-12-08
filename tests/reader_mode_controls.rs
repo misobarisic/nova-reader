@@ -120,33 +120,13 @@ fn chapter_page_and_progress_controls_follow_the_effective_mode_while_open() {
                 }
             }
 
-            if width > 700. {
-                let previous = control(&ui, "Previous page", AccessibleRole::Button);
-                let next = control(&ui, "Next page", AccessibleRole::Button);
-                assert_eq!(
-                    next.absolute_position().x < previous.absolute_position().x,
-                    mode == 2
-                );
-                previous.invoke_accessible_default_action();
-                assert_eq!(actions.borrow().last(), Some(&("page", -1)));
-                next.invoke_accessible_default_action();
-                assert_eq!(actions.borrow().last(), Some(&("page", 1)));
-                ui.set_current_page(0);
-                ui.set_scroll_y(0.);
-                settle();
-                assert_eq!(
-                    control(&ui, "Previous page", AccessibleRole::Button).accessible_enabled(),
-                    Some(false)
-                );
-                if mode != 0 {
-                    ui.set_current_page(2);
-                    settle();
-                    assert_eq!(
-                        control(&ui, "Next page", AccessibleRole::Button).accessible_enabled(),
-                        Some(false)
-                    );
-                }
-            }
+            // The desktop floating bar has no page buttons: taps, swipes, the
+            // wheel and the arrow keys turn pages.
+            assert!(
+                ElementHandle::find_by_accessible_label(&ui, "Next page")
+                    .next()
+                    .is_none()
+            );
 
             let slider = control(&ui, "Chapter progress", AccessibleRole::Slider);
             let position = slider.absolute_position();

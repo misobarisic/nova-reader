@@ -1,12 +1,13 @@
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 // Adapted from Nova b69a1e5, sidenav.slint and bottomnav.slint.
 // Preserve Nova's geometry/selection/motion; only destinations are Reader-owned.
-import { Theme, Anim, SettingsStyle } from "@NovaUiShared";
+import { Theme, Cinema, Anim, SettingsStyle } from "@NovaUiShared";
 import { ScrollView } from "@NovaUiBase/scrollview.slint";
 import { IcHistory } from "@NovaUiBase/icons.slint";
 
 export global NavState { in-out property <int> from: 0; }
-export global NavMetrics { out property <length> rail-width: 64px; }
+// Nova's labelled desktop rail (Cinema): `AppWindow.navigation-width` matches.
+export global NavMetrics { out property <length> rail-width: 76px; }
 
 export component NavFeedback inherits Rectangle {
     in property <int> active: 0;
@@ -55,29 +56,39 @@ component NavigationItem inherits Rectangle {
     callback picked;
     callback move-focus(int);
     public function focus_control() { item-focus.focus(); }
-    min-width: 0px; height: 56px;
+    // Nova's labelled rail (Cinema): a 64px slot, a 24px icon over a 12px
+    // label. The rail owns the selected marker; this draws hover and focus.
+    min-width: 0px; height: 64px;
     accessible-role: button;
     accessible-label: root.label;
     accessible-item-selectable: true;
     accessible-item-selected: root.active;
     accessible-action-default => { root.picked(); }
     Rectangle {
-        width: 48px; height: 48px;
-        x: (parent.width - self.width) / 2; y: 4px;
+        width: parent.width - 12px; height: 56px;
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
         background: root.active || item-focus.has-focus ? transparent : item-touch.feedback-active ? Theme.current.control_hover : transparent;
-        border-radius: 24px;
-        border-width: item-focus.has-focus ? 2px : 0px;
-        border-color: Theme.current.text_bright;
+        border-radius: 12px;
+        border-width: item-focus.has-focus && SettingsStyle.keyboard-mode ? 2px : 0px;
+        border-color: Theme.current.focus_ring;
+        animate background { duration: Anim.hover_fast; }
         if root.icon.width > 0: Image {
             source: root.icon; image-fit: contain;
             width: 24px + root.pop * 2px; height: self.width;
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-            colorize: root.active ? Theme.current.on_accent : Theme.current.text_muted;
+            x: (parent.width - self.width) / 2; y: 17px - self.height / 2;
+            colorize: root.active ? Theme.current.accent_soft : Theme.current.text_muted;
         }
         if root.icon.width == 0: IcHistory {
             width: 24px + root.pop * 2px; height: self.width;
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-            fill: root.active ? Theme.current.on_accent : Theme.current.text_muted;
+            x: (parent.width - self.width) / 2; y: 17px - self.height / 2;
+            fill: root.active ? Theme.current.accent_soft : Theme.current.text_muted;
+        }
+        Text {
+            x: 0px; y: 32px; width: parent.width; height: 18px;
+            text: root.label;
+            font-size: 12px; font-weight: root.active ? 700 : 500;
+            color: root.active ? Theme.current.accent_soft : Theme.current.nav_label_inactive;
+            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
         }
     }
     item-focus := FocusScope {
@@ -98,6 +109,8 @@ export component DesktopSidebar inherits Rectangle {
     callback navigate(int);
     width: NavMetrics.rail-width; background: Theme.current.nav_rail;
     private property <int> selected: root.section == 0 ? 0 : root.section == 1 ? 1 : root.section == 2 ? 2 : root.section == 3 || root.section == 8 ? 3 : root.section == 7 ? 4 : 5;
+    // 8px panel padding plus six 64px items.
+    private property <length> content-height: 400px;
     motion := NavFeedback { active: root.section; }
     function focus_item(index: int) {
         let next = Math.mod(index + 6, 6);
@@ -109,16 +122,18 @@ export component DesktopSidebar inherits Rectangle {
     ScrollView {
         width: parent.width; height: parent.height;
         content-width: self.visible-width;
-        content-height: max(self.visible-height, 352px);
+        content-height: max(self.visible-height, root.content-height);
         mouse-drag-pan-enabled: true;
         Rectangle {
-            x: 0px; y: 0px; width: root.width - 8px;
-            height: max(root.height, 352px);
+            x: 0px; y: 0px; width: root.width;
+            height: max(root.height, root.content-height);
+            // The selected item's accent wash, positioned by index (64px
+            // pitch) with no glide; drawn before the items so they sit on it.
             marker-dot := Rectangle {
                 x: (parent.width - self.width) / 2;
-                y: 12px + root.selected * 56px;
-                width: 48px; height: 48px; border-radius: 24px;
-                background: Theme.current.accent;
+                y: 8px + 4px + root.selected * 64px;
+                width: parent.width - 12px; height: 56px; border-radius: 12px;
+                background: Theme.current.nav_selected;
             }
             VerticalLayout {
                 padding-top: 8px; padding-bottom: 8px;
@@ -147,27 +162,35 @@ component BottomItem inherits Rectangle {
     accessible-item-selectable: true;
     accessible-item-selected: root.active;
     accessible-action-default => { root.picked(); }
-    height: 60px; min-width: 0px;
+    // Cinema bottom bar: a 56x30 pill behind the 24px icon over a 12px label;
+    // the selected tab's pill takes the accent wash.
+    height: 64px; min-width: 0px;
     Rectangle {
-        x: 4px; y: 0px; width: parent.width - 8px; height: 60px;
-        border-radius: 28px; background: transparent;
-        border-width: key-focus.has-focus ? 2px : 0px; border-color: Theme.current.text_bright;
+        x: 4px; y: 2px; width: parent.width - 8px; height: 60px;
+        border-radius: 12px; background: transparent;
+        border-width: key-focus.has-focus && SettingsStyle.keyboard-mode ? 2px : 0px; border-color: Theme.current.focus_ring;
+    }
+    pill := Rectangle {
+        x: (parent.width - self.width) / 2; y: 7px;
+        width: 56px; height: 30px; border-radius: 15px;
+        background: root.active ? Theme.current.nav_selected : touch.feedback-active ? Cinema.hover-wash : transparent;
+        animate background { duration: Anim.hover_fast; }
     }
     if root.icon.width > 0: Image {
         source: root.icon; image-fit: contain;
         width: 24px + root.pop * 2px; height: self.width;
-        x: (parent.width - self.width) / 2; y: 19px - self.height / 2;
+        x: (parent.width - self.width) / 2; y: pill.y + (pill.height - self.height) / 2;
         colorize: root.active ? Theme.current.accent_soft : Theme.current.nav_icon_inactive;
     }
     if root.icon.width == 0: IcHistory {
         width: 24px + root.pop * 2px; height: self.width;
-        x: (parent.width - self.width) / 2; y: 19px - self.height / 2;
+        x: (parent.width - self.width) / 2; y: pill.y + (pill.height - self.height) / 2;
         fill: root.active ? Theme.current.accent_soft : Theme.current.nav_icon_inactive;
     }
     Text {
-        x: 4px; y: 36px; width: parent.width - 8px; height: 17px;
+        x: 4px; y: 41px; width: parent.width - 8px; height: 16px;
         text: root.label; font-size: 12px; font-weight: root.active ? 600 : 400;
-        color: root.active ? Theme.current.accent_soft : Theme.current.nav_label_inactive;
+        color: root.active ? Theme.current.text_primary : Theme.current.nav_label_inactive;
         horizontal-alignment: center; vertical-alignment: center; overflow: elide;
     }
     key-focus := FocusScope {
@@ -179,7 +202,7 @@ component BottomItem inherits Rectangle {
             return reject;
         }
     }
-    TouchArea { mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.picked(); } }
+    touch := ControlTouchArea { mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.picked(); } }
     forward-focus: key-focus;
 }
 
@@ -189,7 +212,7 @@ export component MobileNavigation inherits Rectangle {
     in property <length> safe-left: 0px;
     in property <length> safe-right: 0px;
     callback navigate(int);
-    private property <length> bar-height: 68px + root.safe-bottom;
+    private property <length> bar-height: Cinema.bottom-bar-height + root.safe-bottom;
     height: Theme.transparent_navbar ? 0px : root.bar-height; vertical-stretch: 0;
     motion := NavFeedback { active: root.section; }
     function focus_item(index: int) {
@@ -198,16 +221,18 @@ export component MobileNavigation inherits Rectangle {
         else if next == 2 { history.focus_control(); } else if next == 3 { browse.focus_control(); } else { more.focus_control(); }
     }
     // Nova's overlay releases its layout slot. Only the controls consume taps;
-    // the optional 32px fade lets content scroll underneath.
+    // the optional 32px fade lets content scroll underneath. The solid bar is
+    // the sunk surface with a hairline on top (Cinema `.bbar`).
     panel := Rectangle {
         y: Theme.transparent_navbar ? -self.height : 0px;
         width: root.width;
         height: root.bar-height + (Theme.transparent_navbar ? 32px : 0px);
         background: Theme.transparent_navbar ? @linear-gradient(180deg, #00000000 0%, #000000b3 40%, #000000ed 100%) : Theme.current.nav_bottom;
+        if !Theme.transparent_navbar: Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Cinema.line; }
         TouchArea { y: Theme.transparent_navbar ? 32px : 0px; width: 100%; height: root.bar-height; clicked => { } }
         HorizontalLayout {
             x: 12px + root.safe-left; y: Theme.transparent_navbar ? 32px : 0px;
-            width: parent.width - 24px - root.safe-left - root.safe-right; height: 60px;
+            width: parent.width - 24px - root.safe-left - root.safe-right; height: Cinema.bottom-bar-height;
             library := BottomItem { label: @tr("Library"); icon: @image-url("../../assets/icons/navigation/library.svg"); active: root.section == 0; pop: root.section == 0 ? motion.pulse : 0; picked => { root.navigate(0); } move-focus(direction) => { root.focus_item(0 + direction); } }
             updates := BottomItem { label: @tr("Updates"); icon: @image-url("../../assets/icons/navigation/updates.svg"); active: root.section == 1; pop: root.section == 1 ? motion.pulse : 0; picked => { root.navigate(1); } move-focus(direction) => { root.focus_item(1 + direction); } }
             history := BottomItem { label: @tr("History"); active: root.section == 2; pop: root.section == 2 ? motion.pulse : 0; picked => { root.navigate(2); } move-focus(direction) => { root.focus_item(2 + direction); } }

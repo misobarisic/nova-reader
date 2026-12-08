@@ -1,4 +1,5 @@
 import { ItemRow } from "media-models.slint";
+import { ShelfEntry } from "timeline-bridge.slint";
 
 // The library page's contract. `LibraryHost` and `LibraryBindings` in the
 // window bind backend state here once; the separately compiled page binds
@@ -28,6 +29,9 @@ export global LibraryBridge {
     in-out property <int> restore-index: -1;
     in-out property <float> restore-fraction;
     in-out property <int> restore-serial;
+    // "Continue reading": History's shelf cards, published by Rust
+    // (`library_view::publish_shelf`) on every render.
+    in-out property <[ShelfEntry]> shelf;
     callback category-selected(int);
     callback sort-changed();
     callback search(string);
@@ -39,6 +43,11 @@ export global LibraryBridge {
     callback request-artwork(int, int);
     callback viewport-changed(string, float, float);
     callback checkpoint();
+    // A "Continue reading" card opens its chapter; "History" goes to History.
+    callback shelf-picked(int);
+    callback open-history();
+    // The header's Refresh (desktop): checks the library for new chapters.
+    callback refresh();
     // Set by the page factory: records the scroll anchor of the mounted page.
     callback remember-position();
 }
