@@ -7,14 +7,14 @@ resolver = "3"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
-nova-storage = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-nova-backup = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-nova-net = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-nova-android = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462", default-features = false }
+nova-storage = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441" }
+nova-backup = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441" }
+nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441" }
+nova-net = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441" }
+nova-android = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441" }
+nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441" }
+nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441" }
+nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441", default-features = false }
 slint = { version = "=1.18.0", default-features = false, features = ["std", "compat-1-2", "accessibility"] }
 slint-build = "=1.18.0"
 
