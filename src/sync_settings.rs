@@ -210,6 +210,9 @@ fn unpack_document(key: &str, value: Value) -> Value {
         value.get("choice").cloned().unwrap_or(value)
     } else if key == "reader:reader-settings" || key.starts_with(SERIES_PREFIX) {
         value.get("preferences").cloned().unwrap_or(value)
+    } else if key == "reader:appearance" {
+        // Older documents name free radii instead of the shape presets.
+        crate::appearance::migrate_legacy(value)
     } else {
         value
     }
@@ -241,10 +244,11 @@ fn templates() -> BTreeMap<String, Value> {
 }
 fn portable(storage: &str, pointer: &str) -> bool {
     match storage {
-        // How Updates and History are laid out is a choice per device.
+        // How Updates and History are laid out, and which image rows
+        // show, is a choice per device.
         "reader:appearance" => !matches!(
             pointer,
-            "/updates_grouping" | "/history_view" | "/history_shelf_hidden"
+            "/updates_grouping" | "/history_view" | "/history_shelf_hidden" | "/row_image"
         ),
         "reader:show-adult" => true,
         "reader:captures" => !matches!(
@@ -778,41 +782,18 @@ fn setting_value(key: &str, value: &Value) -> String {
             ][mode.selection() as usize],
         );
     }
-    // Pixel-valued presets are shown by the names the settings screens use.
-    let presets: &[(u64, &str)] = match key {
-        "reader:appearance/card_radius" => &[
-            (0, "Square"),
-            (4, "Subtle"),
-            (10, "Soft"),
-            (16, "Rounded"),
-            (24, "Extra rounded"),
-        ],
-        "reader:appearance/button_radius" => &[
-            (0, "Square"),
-            (4, "Subtle"),
-            (8, "Soft"),
-            (12, "Rounded"),
-            (24, "Extra rounded"),
-        ],
-        "reader:appearance/card_spacing" => &[
-            (0, "None"),
-            (4, "Compact"),
-            (8, "Default"),
-            (12, "Roomy"),
-            (16, "Wide"),
-        ],
-        _ => &[],
-    };
-    if let Some((_, label)) = value
-        .as_u64()
-        .and_then(|v| presets.iter().find(|(pixels, _)| *pixels == v))
-    {
-        return nova_reader_ui::backend_text::tr(label);
-    }
     if key == "reader:appearance/library_list_view"
         && let Some(list) = value.as_bool()
     {
         return nova_reader_ui::backend_text::tr(if list { "List" } else { "Grid" });
+    }
+    // Fit is a layout field: global default and series overrides alike.
+    if (key.ends_with("/paged/fit") || key.ends_with("/webtoon/fit"))
+        && let Some(label) = value
+            .as_u64()
+            .and_then(|v| ["Screen", "Width", "Height", "Original"].get(v as usize))
+    {
+        return nova_reader_ui::backend_text::tr(label);
     }
     let choices: &[&str] = match key {
         "reader:appearance/library_sort" => &[
@@ -822,10 +803,13 @@ fn setting_value(key: &str, value: &Value) -> String {
             "Last read",
             "Latest chapter",
         ],
+        "reader:appearance/card_style" => &["Rounded", "Soft", "Square"],
+        "reader:appearance/button_style" => &["Pill", "Rounded", "Square"],
         "reader:appearance/accent_color" => &[
             "Purple", "Orange", "Blue", "Teal", "Rose", "Cyan", "Amber", "Lime",
         ],
         "reader:appearance/background_style" => &["Default", "Accent-tinted", "True black"],
+        "reader:appearance/row_image" => &["Cover", "Chapter page"],
         "reader:captures/format" => &[
             "PNG",
             "JPEG",
@@ -840,7 +824,10 @@ fn setting_value(key: &str, value: &Value) -> String {
         "reader:image-storage/cache/format" | "reader:image-storage/downloads/format" => {
             &["JPEG", "WebP", "AVIF", "JPEG XL lossless", "JPEG XL lossy"]
         }
-        "reader:reader-settings/background" => &["Black", "Grey", "White", "Automatic"],
+        // Indexed by the stored value, not the on-screen tile order.
+        "reader:reader-settings/background" => {
+            &["Black", "Dark", "White", "Automatic", "Sepia", "Paper"]
+        }
         "reader:reader-settings/rotation" => &[
             "System",
             "Free",
@@ -1002,11 +989,10 @@ mod tests {
     fn scope_modal_labels_match_settings_screens() {
         let label =
             |key: &str, value: Value| setting_value(&format!("reader:appearance/{key}"), &value);
-        assert_eq!(label("card_radius", 10.into()), "Soft");
-        assert_eq!(label("card_radius", 24.into()), "Extra rounded");
-        assert_eq!(label("button_radius", 8.into()), "Soft");
-        assert_eq!(label("card_spacing", 8.into()), "Default");
-        assert_eq!(label("card_spacing", 0.into()), "None");
+        assert_eq!(label("card_style", 1.into()), "Soft");
+        assert_eq!(label("card_style", 2.into()), "Square");
+        assert_eq!(label("button_style", 0.into()), "Pill");
+        assert_eq!(label("compact_cards", true.into()), "On");
         assert_eq!(label("library_list_view", true.into()), "List");
         assert_eq!(label("library_list_view", false.into()), "Grid");
         assert_eq!(label("library_sort", 1.into()), "Title");
@@ -1035,6 +1021,7 @@ mod tests {
             "reader:appearance/path",
             "reader:appearance/history_view",
             "reader:appearance/updates_grouping",
+            "reader:appearance/row_image",
         ] {
             assert!(!supported(key, &Value::from(1)), "{key}");
         }
@@ -1195,7 +1182,7 @@ mod tests {
         apply_remote(&mut store).unwrap();
         store.save().unwrap();
         let mut local = documents(&store).unwrap();
-        local.get_mut("reader:appearance").unwrap()["card_radius"] = Value::from(16);
+        local.get_mut("reader:appearance").unwrap()["card_style"] = Value::from(2);
         queue_documents(&mut store, &local).unwrap();
         assert!(prepare(&mut store, 1, false, false).unwrap());
         store.save().unwrap();
@@ -1206,11 +1193,11 @@ mod tests {
         );
         assert_eq!(
             store
-                .record(&domain(), "reader:appearance/card_radius")
+                .record(&domain(), "reader:appearance/card_style")
                 .unwrap()
                 .value
                 .as_deref(),
-            Some("16")
+            Some("2")
         );
         assert!(!prepare(&mut store, 1, false, false).unwrap());
         // A new device seeds missing defaults without replacing existing values.

@@ -11,9 +11,14 @@ const KEY: &str = "reader:appearance";
 pub(crate) struct Preferences {
     accent_color: i32,
     background_style: i32,
-    card_radius: i32,
-    button_radius: i32,
-    card_spacing: i32,
+    /// Nova's card style preset: 0 Rounded, 1 Soft, 2 Square. Documents
+    /// saved before the presets held free `card_radius`, `button_radius` and
+    /// `card_spacing` values; [`migrate_legacy`] reads those once.
+    card_style: i32,
+    /// Button style preset: 0 Pill, 1 Rounded, 2 Square.
+    button_style: i32,
+    /// Compact halves the gap between cards (8 to 4).
+    compact_cards: bool,
     transparent_navbar: bool,
     animations: bool,
     transitions: bool,
@@ -26,12 +31,17 @@ pub(crate) struct Preferences {
     /// Reverses the chosen sort's natural order (newest, A→Z or most first),
     /// so every sort keeps its existing order by default.
     library_sort_reversed: bool,
-    /// Updates: 0 by day and series, 1 by day only. Device-only, like the
-    /// two History choices below (see `sync_settings::portable`).
+    /// Updates: 0 by day and series, 1 by day only. Retired: Updates is now
+    /// always one row per chapter grouped by day; kept so stored values
+    /// still load. Device-only, like the two History choices below (see
+    /// `sync_settings::portable`).
     updates_grouping: i32,
     /// History: 0 session cards, 1 timeline.
     history_view: i32,
     history_shelf_hidden: bool,
+    /// Image of chapter rows and shelves: 0 the series cover, 1 the
+    /// chapter's first page where one is at hand. Device-only too.
+    row_image: i32,
 }
 
 impl Default for Preferences {
@@ -39,9 +49,9 @@ impl Default for Preferences {
         Self {
             accent_color: 0,
             background_style: 0,
-            card_radius: 10,
-            button_radius: 8,
-            card_spacing: 8,
+            card_style: 0,
+            button_style: 0,
+            compact_cards: false,
             transparent_navbar: true,
             animations: true,
             transitions: true,
@@ -55,6 +65,7 @@ impl Default for Preferences {
             updates_grouping: 0,
             history_view: 0,
             history_shelf_hidden: false,
+            row_image: 0,
         }
     }
 }
@@ -80,9 +91,9 @@ impl Preferences {
         let appearance = ui.global::<Appearance>();
         appearance.set_accent_color(self.accent_color.clamp(0, 7));
         appearance.set_background_style(self.background_style.clamp(0, 2));
-        appearance.set_card_radius(self.card_radius.clamp(0, 24));
-        appearance.set_button_radius(self.button_radius.clamp(0, 24));
-        appearance.set_card_spacing(self.card_spacing.clamp(0, 32));
+        appearance.set_card_style(self.card_style.clamp(0, 2));
+        appearance.set_button_style(self.button_style.clamp(0, 2));
+        appearance.set_compact_cards(self.compact_cards);
         appearance.set_transparent_navbar(self.transparent_navbar);
         appearance.set_animations(self.animations);
         appearance.set_transitions(self.transitions);
@@ -96,6 +107,7 @@ impl Preferences {
         appearance.set_updates_grouping(self.updates_grouping.clamp(0, 1));
         appearance.set_history_view(self.history_view.clamp(0, 1));
         appearance.set_history_shelf_hidden(self.history_shelf_hidden);
+        appearance.set_row_image(self.row_image.clamp(0, 1));
         let anim = ui.global::<Anim>();
         anim.set_enabled(self.animations);
         anim.set_transitions(self.transitions);
@@ -108,9 +120,9 @@ impl Preferences {
         match key {
             "accent_color" if (0..8).contains(&value) => self.accent_color = value,
             "background_style" if (0..3).contains(&value) => self.background_style = value,
-            "card_radius" if [0, 4, 10, 16, 24].contains(&value) => self.card_radius = value,
-            "button_radius" if [0, 4, 8, 12, 24].contains(&value) => self.button_radius = value,
-            "card_spacing" if [0, 4, 8, 12, 16].contains(&value) => self.card_spacing = value,
+            "card_style" if (0..3).contains(&value) => self.card_style = value,
+            "button_style" if (0..3).contains(&value) => self.button_style = value,
+            "compact_cards" if value == 0 || value == 1 => self.compact_cards = value == 1,
             "transparent_navbar" if value == 0 || value == 1 => {
                 self.transparent_navbar = value == 1
             }
@@ -132,10 +144,46 @@ impl Preferences {
             "history_shelf_hidden" if value == 0 || value == 1 => {
                 self.history_shelf_hidden = value == 1
             }
+            "row_image" if value == 0 || value == 1 => self.row_image = value,
             _ => return false,
         }
         true
     }
+}
+
+/// Rewrite a stored appearance document from before the shape presets: the
+/// old free radii and card spacing become the nearest preset, once, unless the
+/// document already names one. The old fields are dropped, so they stay
+/// readable but are never written again (the schema denies unknown fields).
+pub(crate) fn migrate_legacy(mut value: serde_json::Value) -> serde_json::Value {
+    let Some(document) = value.as_object_mut() else {
+        return value;
+    };
+    let mut legacy = |key: &str| {
+        document
+            .remove(key)
+            .and_then(|v| v.as_u64())
+            .and_then(|v| u32::try_from(v).ok())
+    };
+    let card_radius = legacy("card_radius");
+    let button_radius = legacy("button_radius");
+    let card_spacing = legacy("card_spacing");
+    if let Some(radius) = card_radius {
+        document
+            .entry("card_style")
+            .or_insert_with(|| nova_reader_ui::appearance::legacy_card_style(radius).into());
+    }
+    if let Some(radius) = button_radius {
+        document
+            .entry("button_style")
+            .or_insert_with(|| nova_reader_ui::appearance::legacy_button_style(radius).into());
+    }
+    if let Some(spacing) = card_spacing {
+        document
+            .entry("compact_cards")
+            .or_insert_with(|| (spacing <= 4).into());
+    }
+    value
 }
 
 fn save(ui: &AppWindow, state: &RefCell<Preferences>, next: Preferences) {
@@ -166,10 +214,16 @@ thread_local! {
     static DRAFT: RefCell<Option<Rc<RefCell<Preferences>>>> = const { RefCell::new(None) };
 }
 
+fn parse(json: &str) -> serde_json::Result<Preferences> {
+    serde_json::from_str(json)
+        .map(migrate_legacy)
+        .and_then(serde_json::from_value)
+}
+
 fn load(ui: &AppWindow) -> Result<Preferences, String> {
     Ok(
         match reader_domain::profile::kv::try_get_str(KEY).map_err(|e| e.to_string())? {
-            Some(json) => match serde_json::from_str::<Preferences>(&json) {
+            Some(json) => match parse(&json) {
                 Ok(prefs) => prefs,
                 Err(e) => {
                     // A cosmetic preference must not prevent opening the reader.
@@ -236,6 +290,7 @@ pub fn init(ui: &AppWindow) -> Result<(), String> {
                 updates_grouping: current.updates_grouping,
                 history_view: current.history_view,
                 history_shelf_hidden: current.history_shelf_hidden,
+                row_image: current.row_image,
                 ..Preferences::default()
             };
             drop(current);
@@ -243,4 +298,33 @@ pub fn init(ui: &AppWindow) -> Result<(), String> {
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_shape_choices_read_once_as_presets() {
+        let old = serde_json::json!({
+            "accent_color": 2,
+            "card_radius": 0,
+            "button_radius": 24,
+            "card_spacing": 4,
+        });
+        let prefs: Preferences = serde_json::from_value(migrate_legacy(old)).unwrap();
+        assert_eq!(
+            (prefs.card_style, prefs.button_style, prefs.compact_cards),
+            (2, 0, true)
+        );
+        assert_eq!(prefs.accent_color, 2);
+        assert!(prefs.valid());
+        // The old fields are never written again.
+        let saved = serde_json::to_value(&prefs).unwrap();
+        assert!(saved.get("card_radius").is_none());
+        // A stored preset wins over a stale legacy field.
+        let both = serde_json::json!({"card_style": 1, "card_radius": 0});
+        let prefs: Preferences = serde_json::from_value(migrate_legacy(both)).unwrap();
+        assert_eq!(prefs.card_style, 1);
+    }
 }

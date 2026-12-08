@@ -2,9 +2,12 @@
 export global Appearance {
     in-out property <int> accent-color: 0;
     in-out property <int> background-style: 0;
-    in-out property <int> card-radius: 10;
-    in-out property <int> button-radius: 8;
-    in-out property <int> card-spacing: 8;
+    // Nova's shape presets (`nova_ui_base::cinema`): card style 0 Rounded,
+    // 1 Soft, 2 Square; button style 0 Pill, 1 Rounded, 2 Square; Compact
+    // halves the gap between cards.
+    in-out property <int> card-style: 0;
+    in-out property <int> button-style: 0;
+    in-out property <bool> compact-cards: false;
     in-out property <bool> transparent-navbar: true;
     in-out property <bool> animations: true;
     in-out property <bool> transitions: true;
@@ -17,11 +20,14 @@ export global Appearance {
     // Reverses the sort's natural order (0 Recently added, 1 Title, 2 Unread,
     // 3 Last read, 4 Latest chapter).
     in-out property <bool> library-sort-reversed: false;
-    // Updates: 0 by day and series, 1 by day only.
+    // Updates: 0 by day and series, 1 by day only. Retired (Updates is one
+    // row per chapter grouped by day); kept so stored preferences load.
     in-out property <int> updates-grouping: 0;
     // History: 0 session cards, 1 timeline.
     in-out property <int> history-view: 0;
     in-out property <bool> history-shelf-hidden: false;
+    // Row image of shelves and rows: 0 the series cover, 1 the chapter's page.
+    in-out property <int> row-image: 0;
     callback setting-changed(string, int);
     callback restore-theme;
 }

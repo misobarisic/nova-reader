@@ -15,6 +15,16 @@ fn control(ui: &AppWindow, label: &str) -> ElementHandle {
         .unwrap_or_else(|| panic!("missing {label}"))
 }
 
+fn open_advanced(ui: &AppWindow) {
+    let advanced = ElementHandle::find_by_accessible_label(ui, "Advanced")
+        .find(|element| element.accessible_expandable() == Some(true))
+        .expect("Advanced group");
+    if advanced.accessible_expanded() != Some(true) {
+        advanced.invoke_accessible_default_action();
+    }
+    settle();
+}
+
 #[test]
 fn appearance_survives_restart_and_theme_reset_preserves_motion() {
     const MODE: &str = "READER_APPEARANCE_TEST_MODE";
@@ -31,9 +41,9 @@ fn appearance_survives_restart_and_theme_reset_preserves_motion() {
                 for (key, value) in [
                     ("accent_color", 2),
                     ("background_style", 1),
-                    ("card_radius", 24),
-                    ("button_radius", 0),
-                    ("card_spacing", 16),
+                    ("card_style", 2),
+                    ("button_style", 2),
+                    ("compact_cards", 1),
                     ("transparent_navbar", 0),
                     ("animations", 0),
                     ("transitions", 0),
@@ -57,10 +67,11 @@ fn appearance_survives_restart_and_theme_reset_preserves_motion() {
                 );
                 // Invalid and unknown edits cannot alter or poison persisted data.
                 prefs.invoke_setting_changed("accent_color".into(), 100);
-                prefs.invoke_setting_changed("card_radius".into(), -1);
+                prefs.invoke_setting_changed("card_style".into(), -1);
+                prefs.invoke_setting_changed("card_radius".into(), 24);
                 prefs.invoke_setting_changed("unknown".into(), 1);
                 assert_eq!(prefs.get_accent_color(), 2);
-                assert_eq!(theme.get_card_corner_radius(), 24.);
+                assert_eq!(theme.get_card_corner_radius(), 0.);
             }
             "reload" => {
                 assert!(prefs.get_library_list_view());
@@ -69,9 +80,10 @@ fn appearance_survives_restart_and_theme_reset_preserves_motion() {
                 assert_eq!(prefs.get_library_sort(), 2);
                 assert_eq!(prefs.get_accent_color(), 2);
                 assert_eq!(prefs.get_background_style(), 1);
-                assert_eq!(theme.get_card_corner_radius(), 24.);
-                assert_eq!(theme.get_button_corner_radius(), 0.);
-                assert_eq!(theme.get_card_spacing(), 16.);
+                // Square cards, Square buttons, Compact gaps.
+                assert_eq!(theme.get_card_corner_radius(), 0.);
+                assert_eq!(theme.get_button_corner_radius(), 2.);
+                assert_eq!(theme.get_card_spacing(), 4.);
                 assert!(!theme.get_transparent_navbar());
                 assert!(!ui.global::<Anim>().get_enabled());
                 assert!(!ui.global::<Anim>().get_transitions());
@@ -96,8 +108,9 @@ fn appearance_survives_restart_and_theme_reset_preserves_motion() {
                 assert_eq!(prefs.get_browse_min_cols(), 4);
                 assert_eq!(prefs.get_library_sort(), 2);
                 assert_eq!(theme.get_current(), theme.get_standard());
-                assert_eq!(theme.get_card_corner_radius(), 10.);
-                assert_eq!(theme.get_button_corner_radius(), 8.);
+                // Rounded cards, Pill buttons, regular gaps.
+                assert_eq!(theme.get_card_corner_radius(), 12.);
+                assert_eq!(theme.get_button_corner_radius(), 100.);
                 assert_eq!(theme.get_card_spacing(), 8.);
                 assert!(theme.get_transparent_navbar());
                 assert!(!ui.global::<Anim>().get_enabled());
@@ -115,6 +128,8 @@ fn appearance_survives_restart_and_theme_reset_preserves_motion() {
                 assert!(theme.get_true_black());
                 control(&ui, "Blue").invoke_accessible_default_action();
                 assert_eq!(prefs.get_accent_color(), 2);
+                // The bar and motion switches sit in the collapsed Advanced group.
+                open_advanced(&ui);
                 let toggle = control(&ui, "Transparent bottom navigation bar");
                 toggle.mock_single_click(slint::platform::PointerEventButton::Left);
                 settle();
@@ -139,6 +154,7 @@ fn appearance_survives_restart_and_theme_reset_preserves_motion() {
                 prefs.invoke_restore_theme();
                 ui.set_section(15);
                 settle();
+                open_advanced(&ui);
                 control(&ui, "Page transitions").invoke_accessible_default_action();
                 assert!(
                     !prefs.get_transitions(),
