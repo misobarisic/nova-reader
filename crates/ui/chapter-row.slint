@@ -1,9 +1,9 @@
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 // Compact chapter list requested from the Mihon reference; Nova Kit controls.
-import { Theme, SettingsStyle } from "@NovaUiShared";
+import { Theme, Cinema, SettingsStyle } from "@NovaUiShared";
 import { ItemRow } from "@NovaUiShared";
 import { DownloadRing } from "download-controls.slint";
-import { IconAction } from "controls.slint";
+import { CinemaIconButton } from "cinema-controls.slint";
 import { ChapterMenu } from "chapter-menu.slint";
 export component ChapterRow inherits Rectangle {
     in property <ItemRow> chapter;
@@ -14,18 +14,22 @@ export component ChapterRow inherits Rectangle {
     callback select-requested;
     callback toggled;
     function activate() { if root.selecting { root.toggled(); } else { root.picked(); } }
-    // Read state shows only in the text colour; the number column and the
-    // title stay aligned whether or not a row has a status or progress.
+    // Cinema: unread rows carry an accent dot and a bright title, read rows
+    // go quiet. The number column and the title stay aligned whether or not a
+    // row has a dot, a status or progress. Rows sit in one raised group.
     height: 68px; min-width: 0px;
-    background: touch.feedback-active ? Theme.current.control_hover : transparent;
-    border-radius: 14px;
+    background: touch.feedback-active ? Cinema.hover-wash : transparent;
+    border-radius: 0px;
     accessible-role: button; accessible-label: root.chapter.title;
     accessible-description: (root.chapter.is-new ? @tr("New") + " · " : "") + (root.chapter.read ? @tr("Read") : @tr("Unread"))
         + (root.chapter.status != "" ? " · " + root.chapter.status : "")
         + (root.chapter.chapter-meta != "" ? " · " + root.chapter.chapter-meta : "");
     accessible-checkable: root.selecting; accessible-checked: root.chapter.selected;
     accessible-action-default => { root.activate(); }
-    private property <length> trailing: root.chapter.local-import ? 44px : 96px;
+    // Plain trailing targets: the 44px download ring, 8px of air, then the
+    // 48px chapter options button against the row's edge.
+    private property <length> trailing: root.chapter.local-import ? 48px : 100px;
+    private property <length> text-x: 62px;
     // While selecting, the number column becomes the row's checkbox.
     if root.selecting: Rectangle {
         x: 9px; y: (root.height - 20px) / 2; width: 20px; height: 20px; border-radius: 5px;
@@ -46,13 +50,14 @@ export component ChapterRow inherits Rectangle {
         font-size: 15px; font-weight: root.chapter.read ? 400 : 700;
         horizontal-alignment: center; vertical-alignment: center; overflow: elide;
     }
-    // New since the last visit: a dot under the number.
-    if root.chapter.is-new && !root.selecting: new-dot := Rectangle {
-        x: 16.5px; y: root.height / 2 + 12px; width: 5px; height: 5px; border-radius: 2.5px;
-        background: Theme.current.accent_vivid;
+    // Unread: an accent dot before the title (read rows keep its space).
+    if !root.chapter.read: unread-dot := Rectangle {
+        x: 46px; y: (root.height - self.height) / 2; width: 8px; height: 8px; border-radius: 4px;
+        background: Theme.current.accent;
+        accessible-role: none;
     }
     VerticalLayout {
-        x: 46px; y: 0px; width: max(1px, root.width - 46px - root.trailing - 4px); height: 100%;
+        x: root.text-x; y: 0px; width: max(1px, root.width - root.text-x - root.trailing - 4px); height: 100%;
         spacing: 3px; alignment: center;
         HorizontalLayout {
             spacing: 6px;
@@ -67,11 +72,16 @@ export component ChapterRow inherits Rectangle {
                 horizontal-stretch: 1; min-width: 0px;
                 text: root.chapter.short-title != "" ? root.chapter.short-title : root.chapter.title;
                 color: root.chapter.read ? Theme.current.text_muted : Theme.current.text_bright;
-                font-size: 15px; overflow: elide;
+                font-size: 15px; font-weight: root.chapter.read ? 400 : 500; overflow: elide;
             }
         }
         HorizontalLayout {
             spacing: 0px;
+            // New since the last visit (the dot now means unread).
+            if root.chapter.is-new: Text {
+                text: @tr("New") + (root.chapter.status != "" || root.chapter.chapter-meta != "" ? " · " : "");
+                color: Theme.current.accent_soft; font-size: 12px; font-weight: 600;
+            }
             if root.chapter.status != "": Text {
                 text: root.chapter.status;
                 color: root.chapter.status-danger ? Theme.current.text_destructive : Theme.current.accent_soft;
@@ -146,12 +156,17 @@ export component ChapterRow inherits Rectangle {
         }
     }
     if !root.chapter.local-import: DownloadRing {
-        x: root.width - 96px; y: (root.height - self.height) / 2;
+        x: root.width - 100px; y: (root.height - self.height) / 2;
         enabled: !root.selecting;
         state: root.chapter.download-state; progress: root.chapter.download-progress;
         // A finished download's ring opens the chapter menu; every other state
         // runs its own next step (download, cancel, pause, resume, retry).
         activated(action) => { if action == "menu" { root.open-menu(self.x + self.width / 2, self.y + self.height / 2); } else { root.action(action); } }
     }
-    IconAction { x: root.width - 44px; y: (root.height - self.height) / 2; width: 40px; height: 48px; enabled: !root.selecting; text: @tr("Chapter options"); icon: @image-url("../../assets/icons/navigation/more.svg"); clicked => { root.open-menu(self.x + self.width / 2, self.y + self.height / 2); } }
+    CinemaIconButton {
+        x: root.width - self.width; y: (root.height - self.height) / 2;
+        enabled: !root.selecting; label: @tr("Chapter options"); icon-size: 20px;
+        icon: @image-url("../../assets/icons/navigation/more.svg");
+        clicked => { root.open-menu(self.x + self.width / 2, self.y + self.height / 2); }
+    }
 }

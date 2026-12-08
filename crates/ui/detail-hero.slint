@@ -1,36 +1,54 @@
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 // Nova b69a1e5 detail.slint: edge-to-edge artwork, baked scrims, title,
-// metadata, expandable synopsis and primary/library action geometry.
-import { Theme, Anim, SettingsStyle } from "@NovaUiShared";
-import { IcPlay, IcAdd, IcBookmark } from "@NovaUiBase/icons.slint";
+// metadata, expandable synopsis and primary/library action geometry, in the
+// Cinema language: one solid primary action, a neutral secondary, outlined
+// genre chips that wrap, and the reading status as a pill.
+import { Theme, Cinema, Anim, SettingsStyle } from "@NovaUiShared";
+import { IcPlay, IcAdd, IcCheck } from "@NovaUiBase/icons.slint";
 import { TitleArtwork } from "title-artwork.slint";
+import { CinemaFocusRing } from "cinema-controls.slint";
 
+// The hero's two actions. Primary: solid accent fill with the label shown.
+// Secondary (library): neutral control fill, icon-only on phones, with
+// `text` beside the icon on wider screens. `label` is always the accessible
+// name ("Add to library" / "Remove from library").
 export component HeroAction inherits Rectangle {
     in property <string> label;
+    in property <string> text;
     in property <bool> primary;
     in property <bool> saved;
     in property <bool> narrow;
     in property <bool> enabled: true;
     callback clicked;
-    height: root.narrow ? 56px : 62px;
-    min-width: 0px;
-    border-radius: root.primary ? (root.narrow ? 22px : 26px) : self.height / 2;
-    background: root.primary ? (touch.feedback-active ? Theme.current.primary_button_hover : Theme.current.primary_button) : (touch.feedback-active ? Theme.current.hero_library_hover : Theme.current.hero_library);
-    border-width: 1px; border-color: scope.has-focus ? Theme.current.focus_ring : root.primary ? Theme.current.primary_button_border : Theme.current.border_overlay;
+    private property <string> shown: root.primary ? root.label : root.text;
+    private property <color> ink: root.primary ? Theme.current.on_accent : root.saved ? Theme.current.accent_soft : Theme.current.text_primary;
+    height: Cinema.button-height;
+    min-width: root.shown == "" ? self.height : row.preferred-width;
+    preferred-width: root.shown == "" ? self.height : row.preferred-width;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    background: root.primary
+        ? (touch.pressed ? Theme.current.accent_pressed : touch.feedback-active ? Theme.current.accent_hover : Theme.current.primary_button)
+        : (touch.feedback-active ? Theme.current.control_hover : Theme.current.control);
+    animate background { duration: Anim.hover_fast; }
     accessible-role: button; accessible-label: root.label;
     accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
     opacity: root.enabled ? 1 : 0.5;
-    HorizontalLayout {
-        padding-left: root.primary ? 16px : 0px; padding-right: root.primary ? 16px : 0px;
-        spacing: root.primary ? 8px : 0px; alignment: center;
+    row := HorizontalLayout {
+        padding-left: root.shown == "" ? 0px : 22px; padding-right: root.shown == "" ? 0px : 22px;
+        spacing: 8px; alignment: center;
         Rectangle {
-            width: root.primary ? 20px : 26px; height: 100%; horizontal-stretch: 0;
-            if root.primary: IcPlay { y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: Theme.current.on_accent; }
-            if !root.primary && !root.saved: IcAdd { y: (parent.height - self.height) / 2; width: 26px; height: 26px; fill: Theme.current.text_hero_icon; }
-            if !root.primary && root.saved: IcBookmark { y: (parent.height - self.height) / 2; width: 26px; height: 26px; fill: Theme.current.accent_vivid; }
+            width: 20px; horizontal-stretch: 0;
+            if root.primary: IcPlay { y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: root.ink; }
+            if !root.primary && !root.saved: IcAdd { y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: root.ink; }
+            if !root.primary && root.saved: IcCheck { y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: root.ink; }
         }
-        if root.primary: Text { text: root.label; color: Theme.current.on_accent; font-size: root.narrow ? 14px : 18px; font-weight: 600; min-width: 0px; wrap: word-wrap; max-lines: 2; overflow: elide; vertical-alignment: center; horizontal-alignment: center; }
+        if root.shown != "": Text {
+            text: root.shown; color: root.primary ? root.ink : Theme.current.text_primary;
+            font-size: 15px; font-weight: root.primary ? 700 : 600;
+            min-width: 0px; overflow: elide; vertical-alignment: center;
+            accessible-role: none;
+        }
     }
     scope := FocusScope {
         enabled: root.enabled;
@@ -38,6 +56,45 @@ export component HeroAction inherits Rectangle {
         key-pressed(e) => { if e.text == Key.Return || e.text == " " { if !e.repeat { root.clicked(); } return accept; } return reject; }
     }
     touch := ControlTouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    CinemaFocusRing { visible-focus: scope.has-focus && SettingsStyle.keyboard-mode; radius: root.border-radius; target-width: root.width; target-height: root.height; }
+}
+
+// An outlined genre chip at its natural width (long names elide only when a
+// row is out of room).
+component GenreChip inherits Rectangle {
+    in property <string> text;
+    height: 32px; min-width: 0px;
+    preferred-width: genre-label.preferred-width + 24px;
+    max-width: genre-label.preferred-width + 24px;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    border-width: 1px; border-color: Cinema.line-strong;
+    accessible-role: AccessibleRole.text; accessible-label: root.text;
+    genre-label := Text {
+        x: 12px; width: max(0px, parent.width - 24px);
+        text: root.text; color: Theme.current.text_secondary; font-size: Cinema.fs-meta;
+        vertical-alignment: center; overflow: elide;
+        accessible-role: none;
+    }
+}
+
+// Library reading status ("Reading", "Completed"…) as a filled pill; the
+// label is always shown, the colour is a second cue. `kind`: 0 reading,
+// 1 completed, 2 plan to read, 3 on hold, 4 dropped.
+component StatusPill inherits Rectangle {
+    in property <string> text;
+    in property <int> kind;
+    private property <int> index: Math.max(0, Math.min(4, root.kind));
+    height: 24px;
+    width: status-label.preferred-width + 20px;
+    border-radius: 12px;
+    background: [Cinema.st-active, Cinema.st-completed, Cinema.st-plan, Cinema.st-hold, Cinema.st-dropped][root.index];
+    accessible-role: AccessibleRole.text; accessible-label: root.text;
+    status-label := Text {
+        x: 10px; text: root.text; font-size: Cinema.fs-caption; font-weight: 700;
+        color: [Cinema.st-active-ink, Cinema.st-completed-ink, Cinema.st-plan-ink, Cinema.st-hold-ink, Cinema.st-dropped-ink][root.index];
+        vertical-alignment: center;
+        accessible-role: none;
+    }
 }
 
 export component DetailHero inherits Rectangle {
@@ -51,6 +108,10 @@ export component DetailHero inherits Rectangle {
     in property <string> resume-chapter;
     in property <string> action-label: root.resume-chapter == "" ? @tr("Continue") : @tr("Continue chapter {}",root.resume-chapter);
     in property <string> metadata;
+    // The library reading status label ("" when the title is not in the
+    // library) and its pill colour (see `StatusPill`).
+    in property <string> reading-status;
+    in property <int> reading-status-kind;
     in property <[string]> genres;
     in property <image> poster;
     // A few-pixel copy of the poster (`src/artwork.rs`); scaled up smoothly
@@ -65,6 +126,9 @@ export component DetailHero inherits Rectangle {
     callback request-artwork;
     in-out property <bool> expanded: false;
     private property <length> gutter: root.narrow ? 20px : 64px;
+    // Three lines of synopsis while collapsed.
+    private property <length> collapsed-height: root.narrow ? 66px : 72px;
+    private property <int> genres-per-row: root.narrow ? 3 : 5;
     private property <length> overview-width: max(1px, root.viewport-width - 2 * root.gutter - root.safe-left - root.safe-right);
     // Desktop: the whole cover as a card beside the text, at its own shape
     // (covers are tall; stretching one across the width only showed a blurry
@@ -94,14 +158,14 @@ export component DetailHero inherits Rectangle {
         width: root.width;
         padding-left: root.gutter + root.safe-left; padding-right: root.gutter + root.safe-right;
         padding-top: (root.narrow ? 250px : 72px) + root.safe-top; padding-bottom: 16px;
-        spacing: root.narrow ? 14px : 18px; alignment: start;
+        spacing: root.narrow ? 14px : 16px; alignment: start;
         HorizontalLayout {
             spacing: 48px;
             if !root.narrow: VerticalLayout {
                 alignment: start; horizontal-stretch: 0;
                 cover-card := Rectangle {
                     width: root.card-width; height: root.card-height;
-                    border-radius: Theme.card_corner_radius + 4px; clip: true;
+                    border-radius: Theme.card_corner_radius; clip: true;
                     background: Theme.current.home_artwork_placeholder;
                     drop-shadow-offset-y: 12px; drop-shadow-blur: 36px; drop-shadow-color: Theme.current.scrim_shadow;
                     if root.poster.width > 0: Image { width: 100%; height: 100%; source: root.poster; image-fit: cover; }
@@ -109,28 +173,53 @@ export component DetailHero inherits Rectangle {
             }
             VerticalLayout {
                 width: root.text-width; horizontal-stretch: 0;
-                spacing: root.narrow ? 14px : 18px; alignment: start;
+                spacing: root.narrow ? 14px : 16px; alignment: start;
+                padding-top: root.narrow ? 0px : 12px;
                 // No logo source exists yet, so reserving its height only leaves a gap.
-                TitleArtwork { title: root.title; reserve-logo-space: false; width: 100%; logo-height: root.narrow ? 88px : 136px; font-size: root.narrow ? 34px : root.width >= 1200px ? 64px : 44px; max-lines: 3; }
-                Text { text: root.metadata; color: Theme.current.text_hero_metadata; font-size: root.narrow ? 16px : 21px; min-width: 0px; wrap: word-wrap; }
-                GridLayout {
-                    spacing: 8px;
-                    for genre[i] in root.genres: Rectangle {
-                        row: Math.floor(i / (root.narrow ? 3 : 4)); col: Math.mod(i, root.narrow ? 3 : 4);
-                        height: root.narrow ? 34px : 42px; min-width: 0px;
-                        border-radius: self.height / 2; background: Theme.current.hero_metadata_badge;
-                        border-width: 1px; border-color: Theme.current.border_overlay;
-                        Text { x: 10px; width: max(0px, parent.width - 20px); text: genre; color: Theme.current.text_hero_badge; font-size: root.narrow ? 12px : 16px; vertical-alignment: center; overflow: elide; }
+                TitleArtwork { title: root.title; reserve-logo-space: false; width: 100%; logo-height: root.narrow ? 88px : 136px; font-size: root.narrow ? Cinema.fs-display-s : root.width >= 1200px ? Cinema.fs-hero : 44px; max-lines: 3; }
+                // Author · source name, then the library status pill.
+                HorizontalLayout {
+                    spacing: 8px; alignment: start;
+                    if root.metadata != "": Text {
+                        text: root.metadata; color: Theme.current.text_secondary;
+                        font-size: root.narrow ? 14px : 16px; min-width: 0px; overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    if root.metadata != "" && root.reading-status != "": Text {
+                        text: "·"; color: Theme.current.text_muted; font-size: root.narrow ? 14px : 16px; vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                    if root.reading-status != "": VerticalLayout {
+                        alignment: center;
+                        StatusPill { text: root.reading-status; kind: root.reading-status-kind; }
                     }
                 }
+                // Phones: the actions come straight after the title and meta.
+                if root.narrow: hero-actions-narrow := HorizontalLayout {
+                    spacing: 12px;
+                    HeroAction { horizontal-stretch: 1; min-width: 0px; primary: true; narrow: true; enabled: root.can-resume; label: root.action-label; clicked => { root.resume(); } }
+                    HeroAction { horizontal-stretch: 0; narrow: true; saved: root.in-library; label: root.in-library ? @tr("Remove from library") : @tr("Add to library"); clicked => { root.toggle-library(); } }
+                }
                 if root.description != "": synopsis := Rectangle {
-                    height: root.expanded ? measure.preferred-height + 1px : min(measure.preferred-height + 1px, root.narrow ? 66px : 84px);
-                    animate height { duration: Anim.transition_slide; easing: ease-in-out; }
-                    clip: true;
-                    measure := Text { width: root.text-width; text: root.description; font-size: root.narrow ? 15px : 19px; wrap: word-wrap; visible: false; }
-                    Text { text: root.description; width: 100%; height: 100%; color: Theme.current.text_description; font-size: root.narrow ? 15px : 19px; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
+                    property <bool> expandable: measure.preferred-height > root.collapsed-height;
+                    property <length> text-height: root.expanded || !self.expandable ? measure.preferred-height + 1px : root.collapsed-height;
+                    height: synopsis-clip.height + (self.expandable ? 26px : 0px);
+                    measure := Text { width: root.text-width; text: root.description; font-size: root.narrow ? 15px : 16px; wrap: word-wrap; visible: false; }
+                    synopsis-clip := Rectangle {
+                        x: 0px; y: 0px; width: 100%; height: synopsis.text-height; clip: true;
+                        animate height { duration: Anim.transition_slide; easing: ease-in-out; }
+                        Text { text: root.description; width: 100%; height: 100%; color: Theme.current.text_secondary; font-size: root.narrow ? 15px : 16px; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
+                    }
+                    // A visible More/Less; the whole synopsis is its target.
+                    if synopsis.expandable: Text {
+                        x: 0px; y: synopsis-clip.height + 6px; height: 20px;
+                        text: root.expanded ? @tr("Less") : @tr("More");
+                        font-size: Cinema.fs-body; font-weight: 600; color: Theme.current.text_primary;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
                     TouchArea {
-                        enabled: measure.preferred-height > (root.narrow ? 66px : 84px);
+                        enabled: synopsis.expandable;
                         mouse-cursor: pointer;
                         accessible-role: button; accessible-label: root.expanded ? @tr("Show less") : @tr("Read more");
                         accessible-action-default => { if self.enabled { root.expanded = !root.expanded; } }
@@ -152,17 +241,27 @@ export component DetailHero inherits Rectangle {
                         }
                     }
                     synopsis-focus := FocusScope {
-                        enabled: measure.preferred-height > (root.narrow ? 66px : 84px);
+                        enabled: synopsis.expandable;
                         focus-on-click: false;
                         key-pressed(e) => { if e.text == Key.Return || e.text == " " { if !e.repeat { root.expanded = !root.expanded; } return accept; } return reject; }
                     }
                 }
+                // Genres wrap as outlined chips at their natural width.
+                if root.genres.length > 0: VerticalLayout {
+                    spacing: 8px;
+                    for line in Math.ceil(root.genres.length / root.genres-per-row): HorizontalLayout {
+                        spacing: 8px; alignment: start;
+                        for slot in Math.min(root.genres-per-row, root.genres.length - line * root.genres-per-row): GenreChip {
+                            text: root.genres[line * root.genres-per-row + slot];
+                        }
+                    }
+                }
                 // Desktop keeps the primary button button-sized rather than
                 // stretching it across the text column.
-                HorizontalLayout {
-                    spacing: 12px; alignment: root.narrow ? LayoutAlignment.stretch : LayoutAlignment.start;
-                    HeroAction { horizontal-stretch: 1; min-width: root.narrow ? 0px : 300px; max-width: root.narrow ? 100000px : 380px; primary: true; narrow: root.narrow; enabled: root.can-resume; label: root.action-label; clicked => { root.resume(); } }
-                    HeroAction { width: root.narrow ? 56px : 62px; narrow: root.narrow; saved: root.in-library; label: root.in-library ? @tr("Remove from library") : @tr("Add to library"); clicked => { root.toggle-library(); } }
+                if !root.narrow: hero-actions := HorizontalLayout {
+                    spacing: 12px; alignment: start;
+                    HeroAction { min-width: 280px; max-width: 380px; primary: true; narrow: false; enabled: root.can-resume; label: root.action-label; clicked => { root.resume(); } }
+                    HeroAction { narrow: false; saved: root.in-library; text: root.in-library ? @tr("In library") : @tr("Add to library"); label: root.in-library ? @tr("Remove from library") : @tr("Add to library"); clicked => { root.toggle-library(); } }
                 }
             }
             if !root.narrow: Rectangle { horizontal-stretch: 1; }
