@@ -7,14 +7,15 @@ resolver = "3"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
-nova-storage = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441" }
-nova-backup = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441" }
-nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441" }
-nova-net = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441" }
-nova-android = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441" }
-nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441" }
-nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441" }
-nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "974284c710c6ed26043a409f399e2e46893ee441", default-features = false }
+nova-storage = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-backup = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-net = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-android = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449", default-features = false }
+nova-update = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
 slint = { version = "=1.18.0", default-features = false, features = ["std", "compat-1-2", "accessibility"] }
 slint-build = "=1.18.0"
 
@@ -34,7 +35,9 @@ crate-type = ["cdylib", "rlib"]
 default = ["desktop", "update-check"]
 desktop = ["slint/backend-winit", "slint/renderer-femtovg"]
 android = ["slint/backend-android-activity-06"]
-update-check = ["dep:reqwest", "dep:semver"]
+# GitHub release checks and the in-app updater (nova-update). reqwest is only
+# here for its TLS features on the updater's client.
+update-check = ["dep:nova-update", "dep:reqwest"]
 
 [dependencies]
 nova-cache = { workspace = true }
@@ -62,7 +65,7 @@ serde_json = "1"
 directories = "6"
 url = "2"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls"], optional = true }
-semver = { version = "1", optional = true }
+nova-update = { workspace = true, features = ["net"], optional = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 webp = { version = "=0.3.1", default-features = false }
 tempfile = "3"
@@ -77,6 +80,7 @@ jni = "0.21"
 ndk-context = "0.1"
 nova-net = { workspace = true, features = ["rustls"] }
 nova-android = { workspace = true, features = ["jni"] }
+nova-update = { workspace = true, features = ["net", "jni"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
@@ -132,6 +136,15 @@ authorities = "dev.misob.nova.reader.images"
 exported = false
 grant_uri_permissions = true
 
+# The in-app updater's downloaded APK (`cache/updates`), handed to the system
+# installer. Never exported: the installer reads it through a per-intent URI
+# grant.
+[[package.metadata.android.application.provider]]
+name = "dev.misob.nova.reader.ReaderUpdateProvider"
+authorities = "dev.misob.nova.reader.updates"
+exported = false
+grant_uri_permissions = true
+
 [[package.metadata.android.application.activity]]
 name = "dev.misob.nova.reader.ReaderActivity"
 config_changes = "orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize|density|uiMode|layoutDirection"
@@ -175,6 +188,11 @@ name = "android.permission.RECEIVE_BOOT_COMPLETED"
 
 [[package.metadata.android.uses_permission]]
 name = "android.permission.CAMERA"
+
+# In-app updates: hand the verified APK to the system installer. Android also
+# asks the user per app ("install unknown apps") before the first install.
+[[package.metadata.android.uses_permission]]
+name = "android.permission.REQUEST_INSTALL_PACKAGES"
 
 # Invite scanning is optional; Reader also supports camera-less devices.
 [[package.metadata.android.uses_feature]]

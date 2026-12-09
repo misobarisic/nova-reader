@@ -66,6 +66,7 @@ export { Theme, Anim } from "@NovaUiShared";
 import "../../assets/fonts/Roboto-Regular.ttf";
 import "../../assets/fonts/Roboto-Bold.ttf";
 import { ActionButton, IconAction, BackButton, MenuLink } from "controls.slint";
+import { UpdateDialog } from "update-dialog.slint";
 import { DesktopSidebar, MobileNavigation } from "navigation.slint";
 
 export struct TileRow { image: image, offset: float, fraction: float, left: float, right: float, bottom: float }
@@ -117,7 +118,26 @@ export component AppWindow inherits Window {
     in-out property <bool> export-conflict-open: false;
     in-out property <string> export-conflict-name;
     callback export-conflict-choice(int);
-    in property <bool> update-checking: false;
+    // nova-update (src/updates.rs): About's state and the in-app dialog.
+    in property <bool> update-is-development: true;
+    in property <bool> update-automatic: true;
+    in property <int> update-status: 0;
+    in property <bool> update-available: false;
+    in property <string> update-latest-version: "";
+    in property <bool> update-in-app: false;
+    in property <bool> update-dialog-visible: false;
+    in property <int> update-dialog-phase: 0;
+    in property <string> update-dialog-notes: "";
+    in property <string> update-dialog-message: "";
+    in property <float> update-progress: 0;
+    // Only for a newer release this install can take itself; never while
+    // a confirm sheet is up.
+    out property <bool> update-dialog-shown: root.update-in-app && root.update-available && root.update-dialog-visible
+        && !root.action-confirm-open && !BackupBridge.confirm_open && !root.export-conflict-open;
+    callback update-automatic-changed(bool);
+    callback update-release-requested();
+    callback update-dialog-action(int);
+    changed update-dialog-shown => { if !root.update-dialog-shown { keyboard.focus(); } }
     // The backup flow asks through the shared sheet before it changes data.
     function resolve-restore-confirm(choice: int) {
         if !BackupBridge.confirm_open { return; }
@@ -1477,7 +1497,13 @@ export component AppWindow inherits Window {
                             about-licenses-scroll-y <=> root.about-licenses-scroll-y;
                             about-back-request: root.about-back-request;
                             update-checks-enabled: root.about-update-checks-enabled;
-                            update-checking: root.update-checking;
+                            update-is-development: root.update-is-development;
+                            update-automatic: root.update-automatic;
+                            update-status: root.update-status;
+                            update-available: root.update-available;
+                            update-latest-version: root.update-latest-version;
+                            update-automatic-changed(enabled) => { root.update-automatic-changed(enabled); }
+                            update-release-requested => { root.update-release-requested(); }
                             license-source-requested(url) => { root.license-source-requested(url); }
                             profile-delete-requested(id, name) => { root.ask-confirm("profile", id, name, 0, @tr("Delete this profile? Its library, history and settings are removed on every paired device. Downloaded chapter files are kept."), @tr("Delete profile")); }
                             category-text <=> root.category-text;
@@ -1720,6 +1746,18 @@ export component AppWindow inherits Window {
         safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
         safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
         choice(index) => { root.resolve-download-confirm(index); }
+    }
+    if root.update-dialog-shown: UpdateDialog {
+        width: 100%; height: 100%;
+        safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
+        safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
+        installed_version: root.app-version;
+        latest_version: root.update-latest-version;
+        notes: root.update-dialog-notes;
+        message: root.update-dialog-message;
+        phase: root.update-dialog-phase;
+        progress: root.update-progress;
+        action(index) => { root.update-dialog-action(index); }
     }
     forward-focus: keyboard;
 }

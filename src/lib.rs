@@ -58,9 +58,19 @@ mod timeline;
 mod updates;
 
 pub fn main_entry() -> Result<(), Box<dyn std::error::Error>> {
+    // The updater's swap helper is a copy of the new nova-reader.exe: it
+    // applies the update and exits without ever creating a window.
+    #[cfg(all(windows, feature = "update-check"))]
+    if let Some(code) = updates::helper_main() {
+        std::process::exit(code);
+    }
     if cli::run()? {
         return Ok(());
     }
+    // An AppImage update restart: let the old process release the database
+    // before it is opened again.
+    #[cfg(all(feature = "update-check", target_os = "linux"))]
+    updates::wait_for_previous_instance();
     let services = services::Services::open(&paths::data_dir()?)?;
     app::run(services).map_err(Into::into)
 }

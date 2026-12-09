@@ -73,8 +73,10 @@ pub fn days_ago(count: u64) -> String {
         format!("{count} days ago")
     }
 }
-pub fn update_available(version: &str) -> String {
-    format!("Nova Reader {version} is available at github.com/misobarisic/nova-reader/releases")
+/// Update download line: `"Downloading… 12 of 48 MB"`.
+pub fn update_download_progress(done: u64, total: u64) -> String {
+    let (done, total) = (done / (1024 * 1024), total / (1024 * 1024));
+    format!("Downloading… {done} of {total} MB")
 }
 /// Android pickers and the QR scanner report a user backing out as an error
 /// string. That is a choice, not a failure, so callers stay silent for it.

@@ -66,13 +66,20 @@ fn main() {
                        env=env, check=True)
         application = ET.parse(work / 'AndroidManifest.xml').getroot().find('application')
         providers = application.findall('provider')
-        assert len(providers) == 1, 'Reader must package exactly one image provider'
+        # The image provider and the in-app updater's APK provider.
+        assert len(providers) == 2, 'Reader must package the image and update providers'
         assert providers[0].attrib == {
             ANDROID + 'name': 'dev.misob.nova.reader.ReaderImageProvider',
             ANDROID + 'authorities': 'dev.misob.nova.reader.images',
             ANDROID + 'exported': 'false',
             ANDROID + 'grantUriPermissions': 'true',
         }, providers[0].attrib
+        assert providers[1].attrib == {
+            ANDROID + 'name': 'dev.misob.nova.reader.ReaderUpdateProvider',
+            ANDROID + 'authorities': 'dev.misob.nova.reader.updates',
+            ANDROID + 'exported': 'false',
+            ANDROID + 'grantUriPermissions': 'true',
+        }, providers[1].attrib
         activity = application.find('activity')
         assert activity.attrib[ANDROID + 'name'] == 'dev.misob.nova.reader.ReaderActivity'
         assert application.attrib[ANDROID + 'hasCode'] == 'true'

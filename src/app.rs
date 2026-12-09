@@ -6529,7 +6529,6 @@ pub fn run(services: Services) -> Result<()> {
     let ui = AppWindow::new().map_err(error)?;
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     ui.set_touch_menus(cfg!(target_os = "android"));
-    ui.set_about_update_checks_enabled(cfg!(feature = "update-check"));
     crate::about::prepare_license_text(&ui);
     ui.set_license_sources(ModelRc::new(VecModel::from(
         crate::about::open_source_license_sources(),
@@ -7215,25 +7214,9 @@ pub fn run(services: Services) -> Result<()> {
     });
     wire!(on_extension_action, |app, ui, package, action| app
         .extension_action(&ui, &package, &action));
-    // Its own worker and busy flag: the check must not invalidate or report
-    // through other work, and navigating away must not drop its result.
-    wire!(on_check_update, |_app, ui| {
-        if ui.get_update_checking() {
-            return;
-        }
-        ui.set_update_checking(true);
-        ui.set_status("".into());
-        let weak = ui.as_weak();
-        crate::profiles::spawn(move || {
-            let message = match crate::updates::check() {
-                Ok(message) | Err(message) => message,
-            };
-            let _ = weak.upgrade_in_event_loop(move |ui| {
-                ui.set_update_checking(false);
-                ui.set_status(message.into());
-            });
-        });
-    });
+    // About's update controls and the update dialog (nova-update). The
+    // timer lives as long as the window.
+    let _updates_timer = crate::updates::install(&ui);
     {
         let app = app.clone();
         ui.on_flush_progress(move || app.flush());

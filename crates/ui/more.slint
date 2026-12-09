@@ -20,7 +20,13 @@ export component MorePage inherits Rectangle {
     in property <[string]> license-text-chunks;
     in property <[LicenseSource]> license-sources;
     in property <bool> update-checks-enabled: false;
-    in property <bool> update-checking: false;
+    in property <bool> update-is-development: true;
+    in property <bool> update-automatic: true;
+    in property <int> update-status: 0;
+    in property <bool> update-available: false;
+    in property <string> update-latest-version: "";
+    callback update-automatic-changed(bool);
+    callback update-release-requested();
     in-out property <bool> about-licenses-open;
     in-out property <length> about-scroll-y;
     in-out property <length> about-licenses-scroll-y;
@@ -600,9 +606,14 @@ export component MorePage inherits Rectangle {
             licenses_scroll_y <=> root.about-licenses-scroll-y;
             system_back_request: root.about-back-request;
             update_checks_enabled: root.update-checks-enabled;
-            update_checking: root.update-checking;
-            update_status_text: root.status;
+            update_is_development: root.update-is-development;
+            update_automatic: root.update-automatic;
+            update_status: root.update-status;
+            update_available: root.update-available;
+            update_latest_version: root.update-latest-version;
             update_check_requested => { root.check-update(); }
+            update_automatic_changed(enabled) => { root.update-automatic-changed(enabled); }
+            update_release_requested => { root.update-release-requested(); }
             license_source_requested(url) => { root.license-source-requested(url); }
             back_picked => { if root.child-active { root.navigate(4); } }
         }
