@@ -171,6 +171,17 @@ otherwise remain Nova's original implementation.
 | --- | --- | --- | --- | --- |
 | linuxdeploy x86_64 | `1-alpha-20251107-1` | `cc7b86472c3caa3fd729b9dc502fd2aa78394257` | `313839329` | `c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d` |
 | linuxdeploy-plugin-appimage x86_64 | `1-alpha-20250213-1` | `a96502d15ce19ec1df3d46e6cbe87ddf38589a71` | `228937581` | `992d502a248e14ab185448ddf6f6e7d25558cb84d4623c354c3af350c25fccb3` |
+| linuxdeploy aarch64 | `1-alpha-20251107-1` | | | `620095110d693282b8ebeb244a95b5e911cf8f65f76c88b4b47d16ae6346fcff` |
+| linuxdeploy-plugin-appimage aarch64 | `1-alpha-20250213-1` | | | `83c292149274965a865dcd44c135cfca8ba28c6b7de3eb628d4b8b5f248af17c` |
+
+The aarch64 rows (added with Nova 90649b6) match GitHub's published digest for
+linuxdeploy and a direct download for the plugin; the same download reproduced
+the x86_64 plugin pin. `package-linux.sh` picks the pins and the Debian
+architecture (`amd64`/`arm64`) from `uname -m`. The `linux-build` job is a
+matrix of native `ubuntu-22.04` and `ubuntu-22.04-arm` builds producing
+`Nova-Reader-Linux-{x86_64,aarch64}-<version>.{deb,AppImage}` (Rust's arch
+names, which the AppImage updater matches); the release merges the
+`nova-reader-linux-*` artifacts.
 
 Verification on 2026-11-01 downloaded each binary from its dated release URL.
 The linuxdeploy bytes matched GitHub's independently reported release-asset
@@ -188,10 +199,10 @@ future `continuous` updates from changing the selected tools; checked hashes
 still reject any replacement of a dated asset. This does not claim that GitHub
 has enabled immutable-release enforcement for these upstream repositories.
 
-`test_package_linux.py` asserts both exact URL/hash/output-name tuples and
+`test_package_linux.py` asserts the per-architecture pins and both URL/output-name tuples and
 exercises the production download helper with matching and mismatching bytes.
-The Nova parity test normalizes only those two URL/hash pairs and the explanatory
-comment, preserving its immutable Nova script digest for the rest of the flow.
+The Nova parity test's Linux digest follows Nova 90649b6's per-architecture
+script.
 Neither test downloads mutable upstream tools during CI.
 
 ## Portable AVIF decoder on stable ARMv7

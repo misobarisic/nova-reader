@@ -64,8 +64,9 @@ class NovaPackagingParityTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(canonical.encode()).hexdigest(), 'afc49e4e4a1d9c13ab900bfbcd5e846917ce9680a3675d1a2f87d292d86a3e05')
 
     def test_linux_packaging_matches_nova(self):
+        # Linux follows Nova 90649b6 (per-architecture x86_64/aarch64 packaging).
         canonical = canonical_shell((ROOT / '.github/scripts/package-linux.sh').read_text(), 'linux')
-        self.assertEqual(hashlib.sha256(canonical.encode()).hexdigest(), '6d305b787eb154f0d0f0e78c81f15d0ac3884e2503a731ff438bdb7416194c67')
+        self.assertEqual(hashlib.sha256(canonical.encode()).hexdigest(), '359e727658885de125a54f5b047b4aa34f7a2d74e913f86d2c174f1d97b27e7b')
 
     def test_windows_packaging_matches_nova(self):
         canonical = canonical_shell((ROOT / '.github/scripts/package-windows.sh').read_text(), 'windows')

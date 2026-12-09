@@ -319,8 +319,24 @@ jobs:
 
   linux-build:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
-    name: Build Linux x86_64 packages (Ubuntu 22.04)
-    runs-on: ubuntu-22.04
+    name: Build Linux ${{ matrix.arch }} packages (Ubuntu 22.04)
+    # Native builds on each architecture: packaging runs dpkg-shlibdeps and
+    # linuxdeploy against the host's own libraries.
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+            jobs: 4
+            swap: 0
+          # Nova v0.0.77's ARM build ran out of memory in the fat-LTO build with
+          # four parallel crates; build two at a time with swap as headroom.
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+            jobs: 2
+            swap: 8
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     permissions:
       contents: read
@@ -352,7 +368,18 @@ jobs:
       - name: Install cargo-about
         run: cargo install cargo-about --locked --version 0.9.1 --features cli
 
+      - name: Add swap for the release build
+        if: matrix.swap != 0
+        run: |
+          sudo fallocate -l "${{ matrix.swap }}G" /nova-swap
+          sudo chmod 600 /nova-swap
+          sudo mkswap /nova-swap
+          sudo swapon /nova-swap
+          free -h
+
       - name: Build Nova Reader release binary
+        env:
+          CARGO_BUILD_JOBS: ${{ matrix.jobs }}
         run: cargo build --locked --profile "$NOVA_RELEASE_PROFILE" --bin nova-reader
 
       - name: Package Debian and AppImage artifacts
@@ -362,7 +389,7 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: nova-reader-linux-x86_64
+          name: nova-reader-linux-${{ matrix.arch }}
           path: |
             dist/*.deb
             dist/*.AppImage
@@ -425,7 +452,8 @@ jobs:
       - name: Download Linux artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: nova-reader-linux-x86_64
+          pattern: nova-reader-linux-*
+          merge-multiple: true
           path: dist
 
       - name: Download Windows artifact
