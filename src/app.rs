@@ -1554,8 +1554,6 @@ struct View {
     artwork_pruned: Option<std::time::Instant>,
     /// Updates and History: grouping state and the published lines.
     timeline: timeline_page::State,
-    /// Library's "Continue reading" cards: the chapter each opens.
-    library_shelf: Vec<ChapterId>,
     /// Browse: search across sources.
     global_search: browse_page::GlobalSearch,
 }
@@ -2478,7 +2476,6 @@ impl Controller {
         if matches!(view.section, 1 | 2) {
             timeline_page::publish(&mut view, &snapshot, ui, &items);
         }
-        library_view::publish_shelf(self, &mut view, &snapshot, ui);
         if view.section != 7 {
             ui.set_items(ModelRc::new(VecModel::from(items)));
             publish_chapter_filter_counts(ui);
@@ -6636,7 +6633,7 @@ pub fn run(services: Services) -> Result<()> {
     }));
     wire_reader_context(&app, &ui);
     timeline_page::wire(&app, &ui);
-    library_view::wire(&app, &ui);
+    library_view::wire(&ui);
     browse_page::wire(&app, &ui);
     profile_actions::wire(&app, &ui);
     backup_actions::wire(&app, &ui);

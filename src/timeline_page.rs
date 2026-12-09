@@ -14,8 +14,6 @@ const SHELF_TOP: f32 = 268. + 44.;
 pub(super) const RECENT_READ_SECONDS: i64 = 30 * 24 * 60 * 60;
 
 /// What a shelf card or a session's primary action opens.
-/// Library's "Continue reading" shelf (`library_view::continue_reading`)
-/// uses it too.
 #[derive(Clone)]
 pub(super) struct Resume {
     pub(super) chapter: ChapterId,

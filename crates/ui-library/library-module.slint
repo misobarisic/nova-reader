@@ -28,7 +28,6 @@ export component LibraryModule inherits Window {
         restore-index: LibraryBridge.restore-index;
         restore-fraction: LibraryBridge.restore-fraction;
         restore-serial: LibraryBridge.restore-serial;
-        shelf: LibraryBridge.shelf;
         category-selected(i) => { LibraryBridge.category-selected(i); }
         sort-changed => { LibraryBridge.sort-changed(); }
         search(q) => { LibraryBridge.search(q); }
@@ -40,8 +39,6 @@ export component LibraryModule inherits Window {
         request-artwork(first, last) => { LibraryBridge.request-artwork(first, last); }
         viewport-changed(key, fraction, y) => { LibraryBridge.viewport-changed(key, fraction, y); }
         checkpoint => { LibraryBridge.checkpoint(); }
-        shelf-picked(i) => { LibraryBridge.shelf-picked(i); }
-        open-history => { LibraryBridge.open-history(); }
         refresh => { LibraryBridge.refresh(); }
     }
 }

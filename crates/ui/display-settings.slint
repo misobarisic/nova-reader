@@ -15,7 +15,7 @@ export component DisplaySettings inherits VerticalLayout {
         Segmented { enabled: root.interactive; labels: ["2","3","4","5","6"]; current-index: Appearance.library-min-cols - 2; picked(i) => { Appearance.setting-changed("library_min_cols",i + 2); } }
     } }
     SettingsCard { SettingsRow { setting-key: "reader:appearance/row_image";
-        row-title: @tr("Row image"); row-desc: @tr("Show the series cover or the chapter's first page beside chapters in Updates and Continue reading.");
+        row-title: @tr("Row image"); row-desc: @tr("Show the series cover or the chapter's first page beside chapters in Updates.");
         Segmented { enabled: root.interactive; labels: [@tr("Cover"),@tr("Chapter page")]; current-index: Appearance.row-image; picked(i) => { Appearance.setting-changed("row_image",i); } }
     } }
     SettingsCard { SettingsRow { setting-key: "reader:appearance/browse_min_cols";

@@ -1,16 +1,16 @@
 // Pinned category lane, horizontal rails and native scroll adapted directly
 // from Nova crates/ui/library.slint; Reader owns its models and native controls.
-// Cinema layout: page title with icon actions, a "Continue reading" shelf,
-// category chips (pinned once the title and shelf scroll away), then the grid.
-import { Theme, Cinema, SettingsStyle, Anim, ControlInput } from "@NovaUiShared";
+// Cinema layout: page title with icon actions, category chips (pinned once
+// the title scrolls away), then the grid.
+import { Theme, Cinema, SettingsStyle, Anim } from "@NovaUiShared";
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 import { LibraryScroll } from "@NovaUiBase/library-scroll.slint";
 import { Spinner } from "std-widgets.slint";
-import { ItemRow, ShelfEntry } from "@NovaUiShared";
+import { ItemRow } from "@NovaUiShared";
 import { Appearance } from "@NovaUiShared";
 import { SeriesGrid, LibraryViewSwitch } from "library-cards.slint";
 import { LibrarySearchReveal } from "library-search.slint";
-import { CinemaIconButton, CinemaChip, CinemaSectionHeader, CinemaFocusRing } from "cinema-controls.slint";
+import { CinemaIconButton, CinemaChip, CinemaFocusRing } from "cinema-controls.slint";
 
 struct SortChoice { label: string, code: int }
 
@@ -151,85 +151,6 @@ component LibrarySortMenu inherits Rectangle {
     }
 }
 
-// One "Continue reading" card: the cover (or, with Row image → Page, the
-// chapter's page once Rust publishes one) with a 4px progress line, then the
-// title and "Ch. 87 · Page 18 of 30" below it.
-component ContinueCard inherits Rectangle {
-    in property <ShelfEntry> item;
-    in property <length> cover-width: 112px;
-    callback activated;
-    width: root.cover-width; height: root.cover-width * 3 / 2 + 44px;
-    private property <string> meta: root.item.detail != "" ? root.item.headline + " · " + root.item.detail : root.item.headline;
-    private property <bool> lifted: touch.has-hover && !touch.pressed && !ControlInput.touch-feedback && Anim.enabled && Anim.hover;
-    accessible-role: button;
-    accessible-label: root.item.title + ", " + root.meta;
-    accessible-enabled: !root.item.caught-up;
-    accessible-action-default => { if !root.item.caught-up { root.activated(); } }
-    lift := Rectangle {
-        width: 100%; height: 100%;
-        y: root.lifted ? -4px : 0px;
-        animate y { duration: Anim.hover_fast; easing: ease-out; }
-        cover-frame := Rectangle {
-            x: 0px; y: 0px; width: 100%; height: root.cover-width * 3 / 2;
-            Rectangle {
-                width: 100%; height: 100%;
-                border-radius: Theme.card_corner_radius; clip: true;
-                background: Theme.current.home_artwork_placeholder;
-                // `Appearance.row-image` 1 asks for the chapter's page; the
-                // shelf carries only the series cover so far, so both show it.
-                if root.item.poster.width > 0: Image { source: root.item.poster; image-fit: cover; width: 100%; height: 100%; }
-                if root.item.poster.width == 0: Image {
-                    source: @image-url("../../assets/icons/navigation/library.svg"); image-fit: contain;
-                    width: 36px; height: 36px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-                    colorize: Theme.current.text_muted;
-                }
-                if root.item.progress > 0: Rectangle {
-                    x: 0px; y: parent.height - 4px; width: 100%; height: 4px;
-                    background: Theme.current.progress_track_overlay;
-                    accessible-role: progress-indicator; accessible-label: @tr("Reading progress");
-                    accessible-value: Math.round(root.item.progress * 100) + "%";
-                    Rectangle {
-                        x: 0px; y: 0px; height: 100%; background: Theme.current.progress_fill;
-                        width: parent.width * Math.clamp(root.item.progress, 0, 1);
-                    }
-                }
-            }
-            CinemaFocusRing {
-                visible-focus: scope.has-focus && SettingsStyle.keyboard-mode; radius: Theme.card_corner_radius;
-                target-width: parent.width; target-height: parent.height;
-            }
-        }
-        VerticalLayout {
-            x: 0px; y: cover-frame.height + 8px; width: parent.width;
-            height: max(0px, parent.height - self.y);
-            spacing: 2px; alignment: start;
-            Text {
-                text: root.item.title; color: Theme.current.text_primary;
-                font-size: Cinema.fs-body; font-weight: 600; overflow: elide; min-width: 0px;
-            }
-            Text {
-                text: root.meta; color: Theme.current.text_muted;
-                font-size: Cinema.fs-meta; overflow: elide; min-width: 0px;
-            }
-        }
-    }
-    scope := FocusScope {
-        key-pressed(e) => {
-            if (e.text == Key.Return || e.text == " ") && !root.item.caught-up {
-                if !e.repeat { SettingsStyle.keyboard-mode = true; root.activated(); }
-                return accept;
-            }
-            return reject;
-        }
-    }
-    touch := ControlTouchArea {
-        enabled: !root.item.caught-up; mouse-cursor: pointer;
-        clicked => { SettingsStyle.keyboard-mode = false; root.activated(); }
-    }
-}
-
-// A category chip in the pinned lane. Cinema's chip, plus the count in its
-// accessible name and a `reveal` that keeps a newly selected chip on screen.
 component CategoryChip inherits Rectangle {
     in property <string> label;
     in property <string> count;
@@ -277,8 +198,6 @@ export component LibraryPage inherits Rectangle {
     in property <int> restore-index: -1;
     in property <float> restore-fraction;
     in property <int> restore-serial;
-    // "Continue reading" cards (`LibraryBridge.shelf`).
-    in property <[ShelfEntry]> shelf;
     callback category-selected(int);
     callback sort-changed();
     callback search(string);
@@ -290,8 +209,6 @@ export component LibraryPage inherits Rectangle {
     callback request-artwork(int,int);
     callback viewport-changed(string,float,float);
     callback checkpoint();
-    callback shelf-picked(int);
-    callback open-history();
     callback refresh();
 
     background: Theme.current.artwork_canvas;
@@ -325,13 +242,10 @@ export component LibraryPage inherits Rectangle {
     }
     // Cinema gutters: 16px on phones, 48px on wider windows.
     private property <length> gutter: root.narrow ? Cinema.gutter-phone : Cinema.gutter-desktop;
-    // The shelf shows outside a search, when there is something to resume.
-    private property <bool> shelf-shown: root.shelf.length > 0 && !root.search-open;
-    private property <length> shelf-cover-width: root.narrow ? 112px : 148px;
-    // The title row and shelf scroll with the content; the category lane is a
+    // The title row scrolls with the content; the category lane is a
     // sibling overlay that follows them up, then stays pinned at the top, so
     // dragging or overscrolling the grid never pans it (as in Nova).
-    private property <length> hero-gap: root.shelf-shown ? Cinema.row-gap : 8px;
+    private property <length> hero-gap: 8px;
     private property <length> hero-span: library-hero.preferred-height + root.hero-gap;
     private property <length> header-shift: max(0px, root.hero-span + root.scroll-y);
     private property <length> header-cover: library-header.height + root.header-shift;
@@ -429,9 +343,9 @@ export component LibraryPage inherits Rectangle {
             changed content-y => {
                 if !root.restoring { root.remember-position(); checkpoint-timer.stop(); checkpoint-timer.start(); }
             }
-            // Title row and "Continue reading", at the top of the content so
-            // they scroll away with it; `grid-top` leaves their room. First in the
-            // tree, so keyboard focus reaches them before the grid.
+            // Title row, at the top of the content so it scrolls away with
+            // it; `grid-top` leaves its room. First in the tree, so keyboard
+            // focus reaches it before the grid.
             library-hero := VerticalLayout {
                 x: 0px; y: 0px; width: library-content.width; height: self.preferred-height;
                 spacing: 0px; alignment: start;
@@ -489,29 +403,6 @@ export component LibraryPage inherits Rectangle {
                         label: @tr("Refresh library");
                         icon: @image-url("../../assets/icons/navigation/refresh.svg");
                         clicked => { root.refresh(); }
-                    }
-                }
-                if root.shelf-shown: VerticalLayout {
-                    padding-top: root.narrow ? 8px : 16px;
-                    spacing: 12px;
-                    CinemaSectionHeader {
-                        text: @tr("Continue reading");
-                        action: @tr("History");
-                        action-clicked => { root.open-history(); }
-                    }
-                    shelf-rail := Flickable {
-                        height: root.shelf-cover-width * 3 / 2 + 44px + 8px;
-                        content-width: shelf-row.preferred-width; content-height: self.height;
-                        // One horizontal axis, like the category lane.
-                        content-y: 0px;
-                        changed content-y => { if self.content-y != 0px { self.content-y = 0px; } }
-                        shelf-row := HorizontalLayout {
-                            spacing: root.narrow ? 12px : 20px; alignment: start;
-                            for item[i] in root.shelf: ContinueCard {
-                                y: 4px; item: item; cover-width: root.shelf-cover-width;
-                                activated => { root.remember-position(); root.checkpoint(); root.shelf-picked(i); }
-                            }
-                        }
                     }
                 }
             }
