@@ -8,6 +8,7 @@ and UI utilities without introducing reader-domain dependencies into kit.
 | --- | --- |
 | `build.rs`, `about.toml` | Nova’s copied current-target license/source catalogue generation, zstd-22 embedding recipe and final Android cdylib 16 KiB ELF alignment |
 | `src/main.rs`, `src/lib.rs` | Desktop entry (Windows uses the GUI subsystem, so launches open no console window), Android entry/lifecycle, CLI routing |
+| `src/startup_trace.rs` | Cold-start timeline ported from Nova: milliseconds since process start (kernel start time from `/proc/self/stat`, so exec/zygote, `System.loadLibrary` and relocations are included) at each milestone, once each, within the first 90 s. Desktop: `NOVA_READER_STARTUP_TRACE=1` prints to stderr. Android: always on, logcat tag `ReaderStartup` at debug priority, continued from `ReaderActivity.onCreate` (before/after NativeActivity loads `libnova_reader.so`). Sections time `Services::open` (`storage_open`, `downloads_open`, `sources_open`, …) and the synchronous window setup in `app::run` (`create_window`, `settings_restore`, `ui_callback_wiring`, `initial_render`); marks show `event_loop_entered`, `first_frame_rendered`, the first published cover and the startup metadata refresh |
 | `src/app.rs` | Worker orchestration, navigation, source/settings selection, visible-page loading, display tiles, lifecycle progress flush |
 | `src/reader_open.rs`, `tests/reader_entry.rs` | Immediate chapter route from detail/History, cancellable worker-only resume/metadata/offline preparation, in-reader retry, and first-content motion policy |
 | `src/reader_progressive.rs` | Current-page JPEG XL streaming feed, provisional source geometry/tiles, bounded preview mailbox, EOF validation and nonce-guarded cleanup; final loading/progress/cache remain owned by the ordinary image worker |
@@ -590,6 +591,7 @@ generate all installable ZIPs; Reader does not depend on a sibling checkout.
 - Automatic source paging and Retry: `src/app.rs` (`browse`/`complete_browse`), `crates/ui/app.slint`, `tests/source_paging.rs`.
 - Backup, import, merge/replace, undo and the Data page: `docs/backups.md`, `src/backup/`, `src/backup_actions.rs`, `crates/ui/backup.slint`.
 - Profiles (identity, key scoping, switching, deletion, picker): `docs/profiles.md`, `src/profiles.rs`, `src/profile_actions.rs`, `crates/reader-domain/src/profile.rs`, `crates/ui/profiles.slint`.
+- Cold-start timing (`NOVA_READER_STARTUP_TRACE=1`, Android `adb logcat -s ReaderStartup`): `src/startup_trace.rs`, hooks in `src/main.rs`, `src/lib.rs`, `src/services.rs::Services::open` and `src/app.rs::run`.
 - Deferred, designed-but-unscheduled work (e.g. the lossless JPEG crop for tall-page strips): `docs/follow-ups.md`.
 - Per-entry Reader/Gallery preferences and optional addon hints (local KV plus the `reader_presentation` sync domain): `src/content_presentation.rs`, `src/sync.rs`, `src/services.rs::Services::{series,series_listing}`, `tests/content_presentation.rs`, `tests/presentation_sync.rs`.
 - Automatic/manual reader mode and per-series overrides: `src/reader_modes.rs`, `docs/reader-modes.md`, `tests/reader_modes.rs`.

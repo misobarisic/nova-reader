@@ -702,6 +702,12 @@ pub(crate) fn set_timeline_posters(ui: &AppWindow, matches: impl Fn(&str) -> boo
 }
 
 fn publish(ui: &AppWindow, key: &str, image: Image) {
+    if crate::startup_trace::enabled() {
+        crate::startup_trace::mark_with(
+            "first_poster_published",
+            format_args!("section {}", ui.get_section()),
+        );
+    }
     let model = ui.get_items();
     for index in 0..model.row_count() {
         if let Some(mut row) = model.row_data(index)

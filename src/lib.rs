@@ -50,6 +50,7 @@ mod source_browser;
 mod source_catalogs;
 pub mod source_compression;
 mod source_filters;
+pub mod startup_trace;
 pub mod sync;
 pub mod sync_addons;
 pub mod sync_settings;
@@ -71,13 +72,17 @@ pub fn main_entry() -> Result<(), Box<dyn std::error::Error>> {
     // before it is opened again.
     #[cfg(all(feature = "update-check", target_os = "linux"))]
     updates::wait_for_previous_instance();
-    let services = services::Services::open(&paths::data_dir()?)?;
+    let services = {
+        let _t = startup_trace::section("services_open");
+        services::Services::open(&paths::data_dir()?)?
+    };
     app::run(services).map_err(Into::into)
 }
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) {
+    startup_trace::begin("android_main");
     if let Some(path) = app.internal_data_path() {
         let _ = paths::ANDROID_DATA.set(path.join("nova-reader"));
     }
@@ -104,6 +109,7 @@ fn android_main(app: slint::android::AndroidApp) {
         }
     })
     .expect("initialize Android UI");
+    startup_trace::mark("android.backend_initialized");
     if let Err(error) = main_entry() {
         eprintln!("Nova Reader: {error}");
     }

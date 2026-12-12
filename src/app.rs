@@ -1725,6 +1725,7 @@ impl Controller {
                 if let Some(app) = app.upgrade()
                     && app.metadata_refresh_allowed(&ui)
                 {
+                    crate::startup_trace::mark("metadata_refresh.batch_rendered");
                     app.render(&ui);
                 }
             });
@@ -6526,13 +6527,19 @@ fn category_exists(categories: &[reader_domain::Category], name: &str) -> bool {
 }
 
 pub fn run(services: Services) -> Result<()> {
-    let ui = AppWindow::new().map_err(error)?;
+    crate::startup_trace::mark("app::run");
+    let ui = {
+        let _t = crate::startup_trace::section("create_window");
+        AppWindow::new().map_err(error)?
+    };
+    let licenses = crate::startup_trace::section("licenses");
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     ui.set_touch_menus(cfg!(target_os = "android"));
     crate::about::prepare_license_text(&ui);
     ui.set_license_sources(ModelRc::new(VecModel::from(
         crate::about::open_source_license_sources(),
     )));
+    drop(licenses);
     // Nova's About source-link guard and platform browser dispatch.
     ui.on_license_source_requested(move |url| {
         if !url.starts_with("https://") {
@@ -6543,6 +6550,7 @@ pub fn run(services: Services) -> Result<()> {
             eprintln!("Nova Reader: could not open license source page {url}: {error}");
         }
     });
+    let settings_section = crate::startup_trace::section("settings_restore");
     crate::appearance::init(&ui)?;
     crate::capture_settings::init(&ui)?;
     crate::download_cleanup::init(&ui, services.domain.clone());
@@ -6558,6 +6566,8 @@ pub fn run(services: Services) -> Result<()> {
             .into(),
         );
     }
+    drop(settings_section);
+    let controller_section = crate::startup_trace::section("controller_setup");
     let (sender, receiver) = mpsc::channel();
     let artwork = crate::artwork::ArtworkLoader::new(
         services.clone(),
@@ -6616,11 +6626,16 @@ pub fn run(services: Services) -> Result<()> {
             app.apply_reader_preferences(ui);
         }
     });
-    let sync = crate::sync_ui::SyncController::initialize(app.services.clone(), &ui, move |ui| {
-        if let Some(app) = remote.upgrade() {
-            app.refresh_synced(ui);
-        }
-    })?;
+    drop(controller_section);
+    let sync = {
+        let _t = crate::startup_trace::section("sync_settings_init");
+        crate::sync_ui::SyncController::initialize(app.services.clone(), &ui, move |ui| {
+            if let Some(app) = remote.upgrade() {
+                app.refresh_synced(ui);
+            }
+        })?
+    };
+    let wiring_section = crate::startup_trace::section("ui_callback_wiring");
     let weak = ui.as_weak();
     app.chapter_cache.on_gc(Arc::new(move || {
         let _ = weak.upgrade_in_event_loop(|ui| {
@@ -7265,10 +7280,14 @@ pub fn run(services: Services) -> Result<()> {
         close.flush();
         slint::CloseRequestResponse::HideWindow
     });
-    app.render(&ui);
-    app.refresh_download_states(&ui);
-    if app.profile_selection_required(&ui) {
-        app.navigate(&ui, 24);
+    drop(wiring_section);
+    {
+        let _t = crate::startup_trace::section("initial_render");
+        app.render(&ui);
+        app.refresh_download_states(&ui);
+        if app.profile_selection_required(&ui) {
+            app.navigate(&ui, 24);
+        }
     }
     // Recovery already reset interrupted jobs; resume the queue from the
     // manifests without hashing stored pages (workers verify as they go).
@@ -7288,6 +7307,16 @@ pub fn run(services: Services) -> Result<()> {
             });
         }
     });
+    if crate::startup_trace::enabled() {
+        // Renderers without notifier support (the software renderer) simply
+        // leave this milestone out of the timeline.
+        let _ = ui.window().set_rendering_notifier(|state, _| {
+            if matches!(state, slint::RenderingState::AfterRendering) {
+                crate::startup_trace::mark("first_frame_rendered");
+            }
+        });
+    }
+    crate::startup_trace::mark("event_loop_entered");
     let result = ui.run().map_err(error);
     app.metadata_refresh.pause();
     app.image_worker_live.store(false, Ordering::Release);

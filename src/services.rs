@@ -189,20 +189,30 @@ impl Services {
         static OPEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
         static CURRENT: std::sync::OnceLock<Services> = std::sync::OnceLock::new();
         let _open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
-        let domain = DomainStore::open(path).map_err(error)?;
+        let domain = {
+            let _t = crate::startup_trace::section("storage_open");
+            DomainStore::open(path).map_err(error)?
+        };
         if let Some(current) = CURRENT.get() {
             return Ok(current.clone());
         }
         crate::image_limits::install();
         let services = Self {
             domain,
-            downloads: DownloadStore::open(path.join("chapters"), 8 * 1024 * 1024 * 1024)
-                .map_err(error)?,
-            sources: SourceRegistry::open(path.join("addons")).map_err(error)?,
+            downloads: {
+                // Walks the stored chapter tree and resets interrupted jobs.
+                let _t = crate::startup_trace::section("downloads_open");
+                DownloadStore::open(path.join("chapters"), 8 * 1024 * 1024 * 1024).map_err(error)?
+            },
+            sources: {
+                let _t = crate::startup_trace::section("sources_open");
+                SourceRegistry::open(path.join("addons")).map_err(error)?
+            },
         };
         services
             .downloads
             .set_page_validator(std::sync::Arc::new(crate::page_store::validate_stored));
+        let profiles_section = crate::startup_trace::section("sync_and_profiles_init");
         crate::sync::initialize(&services.domain).map_err(error)?;
         // The directory, selection and per-profile registry settings are settled
         // before addon sync captures the selected profile's domain.
@@ -219,7 +229,11 @@ impl Services {
                 .map_err(error)?;
         }
         crate::profiles::apply_registry_profile();
-        crate::sync_addons::initialize(&services)?;
+        drop(profiles_section);
+        {
+            let _t = crate::startup_trace::section("addon_sync_init");
+            crate::sync_addons::initialize(&services)?;
+        }
         let _ = CURRENT.set(services.clone());
         Ok(services)
     }

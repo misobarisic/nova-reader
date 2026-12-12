@@ -755,8 +755,16 @@ public final class ReaderActivity extends NativeActivity {
         nativeDocumentResult(request.id,path,name,error);
     }
     @Override protected void onCreate(Bundle state) {
+        // Cold-start timeline (read with `adb logcat -s ReaderStartup`): process
+        // age before and after NativeActivity loads libnova_reader.so and starts
+        // the native thread. Rust continues the timeline from android_main.
+        long started=android.os.Process.getStartUptimeMillis();
+        android.util.Log.d("ReaderStartup","startup "+(android.os.SystemClock.uptimeMillis()-started)
+            +" ms  ReaderActivity.onCreate (before libnova_reader.so load)");
         foreground=new WeakReference<>(this);
         super.onCreate(state);
+        android.util.Log.d("ReaderStartup","startup "+(android.os.SystemClock.uptimeMillis()-started)
+            +" ms  NativeActivity.onCreate returned (libnova_reader.so loaded)");
         normalCutoutMode=Build.VERSION.SDK_INT>=30
             ?WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             :WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
