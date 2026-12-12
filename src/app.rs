@@ -7296,33 +7296,61 @@ pub fn run(services: Services) -> Result<()> {
             app.navigate(&ui, 24);
         }
     }
-    // Recovery already reset interrupted jobs; resume the queue from the
-    // manifests without hashing stored pages (workers verify as they go).
-    let startup = app.clone();
-    let startup_ui = ui.as_weak();
-    crate::profiles::spawn(move || {
-        let queued = startup.services.downloads.snapshot().map(|jobs| {
-            jobs.into_iter()
-                .filter(|job| job.status == reader_downloads::JobStatus::Queued)
-                .map(|job| job.chapter)
-                .collect::<Vec<_>>()
-        });
-        if let Ok(queued) = queued {
-            let _ = startup_ui.upgrade_in_event_loop(move |ui| {
-                startup.download_many(&ui, queued);
-                startup.refresh_download_states(&ui);
+    // Nothing here is needed to draw the first page, so it waits for the
+    // first frame: resuming the download queue (which may start Android's
+    // foreground service) and the sync endpoint (whose attach makes Android's
+    // JobScheduler call).
+    let deferred_services: Box<dyn FnOnce()> = {
+        let startup = app.clone();
+        let startup_ui = ui.as_weak();
+        let sync = sync.clone();
+        Box::new(move || {
+            let _t = crate::startup_trace::section("deferred_services");
+            sync.start_if_enabled();
+            // Recovery already reset interrupted jobs; resume the queue from the
+            // manifests without hashing stored pages (workers verify as they go).
+            crate::profiles::spawn(move || {
+                let queued = startup.services.downloads.snapshot().map(|jobs| {
+                    jobs.into_iter()
+                        .filter(|job| job.status == reader_downloads::JobStatus::Queued)
+                        .map(|job| job.chapter)
+                        .collect::<Vec<_>>()
+                });
+                if let Ok(queued) = queued {
+                    let _ = startup_ui.upgrade_in_event_loop(move |ui| {
+                        startup.download_many(&ui, queued);
+                        startup.refresh_download_states(&ui);
+                    });
+                }
             });
+        })
+    };
+    let after_first_frame = std::rc::Rc::new(std::cell::Cell::new(Some(deferred_services)));
+    let first_frame_job = after_first_frame.clone();
+    let notifier = ui.window().set_rendering_notifier(move |state, _| {
+        if matches!(state, slint::RenderingState::AfterRendering) {
+            crate::startup_trace::mark("first_frame_rendered");
+            if let Some(job) = first_frame_job.take() {
+                // Leave the rendering notifier before starting workers or
+                // touching models: the graphics context still belongs to Slint.
+                slint::Timer::single_shot(std::time::Duration::ZERO, job);
+            }
         }
     });
-    if crate::startup_trace::enabled() {
-        // Renderers without notifier support (the software renderer) simply
-        // leave this milestone out of the timeline.
-        let _ = ui.window().set_rendering_notifier(|state, _| {
-            if matches!(state, slint::RenderingState::AfterRendering) {
-                crate::startup_trace::mark("first_frame_rendered");
-            }
-        });
-    }
+    // Renderers without notifier support (the software renderer) start the
+    // services as soon as the event loop runs, and a window that is not drawn
+    // within a few seconds (hidden or backgrounded at launch) does not hold
+    // them back indefinitely.
+    let fallback_delay = if notifier.is_ok() {
+        std::time::Duration::from_secs(3)
+    } else {
+        std::time::Duration::ZERO
+    };
+    slint::Timer::single_shot(fallback_delay, move || {
+        if let Some(job) = after_first_frame.take() {
+            job();
+        }
+    });
     crate::startup_trace::mark("event_loop_entered");
     let result = ui.run().map_err(error);
     app.metadata_refresh.pause();

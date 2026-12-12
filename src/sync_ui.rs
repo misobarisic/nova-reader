@@ -244,10 +244,21 @@ impl SyncController {
         action!(on_sync_inspector_query_changed, |this, window, _query| this
             .inspector(&window));
         controller.refresh_status(ui);
-        if nova_sync::read_settings().enabled {
-            controller.start(false);
-        }
         Ok(controller)
+    }
+
+    /// Start the sync endpoint for this window if sync is enabled. `app::run`
+    /// calls this once after the first frame: binding the endpoint, and the
+    /// Android JobScheduler/network-observer calls made when it attaches, are
+    /// not needed to draw the first page. A settings change that already
+    /// started or stopped this controller wins.
+    pub(crate) fn start_if_enabled(self: &Arc<Self>) {
+        if self.closed.load(Ordering::Acquire) || self.generation.load(Ordering::Acquire) != 0 {
+            return;
+        }
+        if nova_sync::read_settings().enabled {
+            self.start(false);
+        }
     }
 
     fn clear_invite(&self, ui: &AppWindow) {
