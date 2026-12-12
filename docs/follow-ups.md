@@ -3,6 +3,40 @@
 Deferred work that has been designed or discussed but is not yet scheduled.
 Each entry records why it was deferred and what it would unlock.
 
+## Cold start
+
+**Status:** reviewed on 2026-12-12 while porting Nova's cold-start work
+(`src/startup_trace.rs`). Queued downloads and sync now start after the first
+frame, and the startup metadata refresh renders each title as its source
+answers. Nothing below has been measured on a device yet; read the timeline
+first (`NOVA_READER_STARTUP_TRACE=1`, or `adb logcat -s ReaderStartup`).
+
+- **redb repair on open.** Nova found that redb walked the whole database on
+  every launch because no commit enabled quick-repair. Reader's pinned
+  nova-kit already includes the quick-repair commits (kit `b7f38f4`), so this
+  should not recur; confirm that `storage_open` stays in the low milliseconds
+  on a phone with a large library.
+- **Download store open before the window.** `Services::open` runs before
+  `AppWindow::new`, and `DownloadStore::open` walks the stored chapter tree
+  (`protect_existing_tree`) and recovers interrupted jobs on that thread, so
+  its cost grows with the number of downloaded chapters (`downloads_open`).
+  Moving it after the first frame would need the queue resume, download-state
+  projection and offline reads to wait for recovery.
+- **Synchronous window setup.** `app::run` restores settings, wires callbacks
+  and builds the first page (`app.render`, `refresh_download_states`) on the UI
+  thread before `ui.run()`. Measure `settings_restore`, `ui_callback_wiring`
+  and `initial_render` before moving any of them.
+- **Library size and relocations.** Measure the gap between the two
+  `ReaderActivity.onCreate` lines; if it is large, check
+  `readelf -d libnova_reader.so` for `RELR`/packed relocations and the size of
+  `.data.rel.ro`, and consider `-z pack-relative-relocs`.
+- **Android font enumeration.** Check whether the first text layout scans
+  `/system/fonts` (`first_frame_rendered` minus `event_loop_entered`).
+- **Sequential metadata refresh.** The startup refresh still fetches its batch
+  of up to four titles one at a time. Fetching them concurrently would show
+  the last title sooner but changes how hard sources are hit, so it was left
+  alone.
+
 ## Lossless JPEG crop for tall-page strips
 
 **Status:** deferred. It needs a new native dependency, such as libjpeg-turbo's
