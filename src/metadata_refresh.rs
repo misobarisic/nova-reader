@@ -329,7 +329,15 @@ mod tests {
             .unwrap();
         let scheduler = Scheduler::default();
         scheduler.allowed.store(true, Ordering::Release);
-        assert!(scheduler.run(&services, &CancelToken::default()));
+        let progress = std::cell::Cell::new(0);
+        assert!(scheduler.run(&services, &CancelToken::default(), &|| {
+            progress.set(progress.get() + 1)
+        }));
+        assert_eq!(
+            progress.get(),
+            0,
+            "the batch's last title is reported by the final notification"
+        );
         let saved = services.domain.snapshot().unwrap();
         assert_eq!(saved.series[0].title, "Fresh title");
         assert_eq!(
@@ -350,12 +358,12 @@ mod tests {
         );
         let restarted = Scheduler::default();
         restarted.allowed.store(true, Ordering::Release);
-        assert!(!restarted.run(&services, &CancelToken::default()));
+        assert!(!restarted.run(&services, &CancelToken::default(), &|| {}));
         defer(&state.series[0].id, 0);
         let cancel = CancelToken::default();
         *restarted.cancel.lock().unwrap() = cancel.clone();
         restarted.pause();
-        assert!(!restarted.run(&services, &cancel));
+        assert!(!restarted.run(&services, &cancel, &|| {}));
         assert_eq!(services.domain.snapshot().unwrap(), saved);
         let unrelated = SeriesId::new("another-source", "same");
         assert!(super::deadline(&unrelated).is_none());
@@ -540,10 +548,15 @@ impl Scheduler {
             .cancel();
         // Preserve batch spacing across rapid tab changes and reader visits.
     }
+    /// Start a refresh pass unless one is running or the batch spacing has not
+    /// elapsed. `published(done)` runs on the worker: after each title that
+    /// got new metadata while more of the batch remains (`false`), so one slow
+    /// source does not hold back titles that already answered, and once at
+    /// the end when anything changed (`true`).
     pub(crate) fn tick(
         self: &Arc<Self>,
         services: Services,
-        complete: impl FnOnce() + Send + 'static,
+        published: impl Fn(bool) + Send + 'static,
     ) {
         self.allowed.store(true, Ordering::Release);
         if !foreground()
@@ -560,17 +573,17 @@ impl Scheduler {
         *self.cancel.lock().unwrap_or_else(|e| e.into_inner()) = cancel.clone();
         let scheduler = self.clone();
         crate::profiles::spawn(move || {
-            let changed = scheduler.run(&services, &cancel);
+            let changed = scheduler.run(&services, &cancel, &|| published(false));
             scheduler.busy.store(false, Ordering::Release);
             if changed {
-                complete();
+                published(true);
             }
         });
     }
     fn current(&self, cancel: &CancelToken) -> bool {
         foreground() && self.allowed.load(Ordering::Acquire) && cancel.check().is_ok()
     }
-    fn run(&self, services: &Services, cancel: &CancelToken) -> bool {
+    fn run(&self, services: &Services, cancel: &CancelToken, progress: &dyn Fn()) -> bool {
         if !self.current(cancel) {
             return false;
         }
@@ -588,7 +601,8 @@ impl Scheduler {
                 Some(Instant::now() + BATCH_INTERVAL);
         }
         let mut changed = false;
-        for job in work {
+        let jobs = work.len();
+        for (index, job) in work.into_iter().enumerate() {
             if !self.current(cancel) {
                 break;
             }
@@ -644,6 +658,11 @@ impl Scheduler {
             if result.is_ok() && published {
                 changed = true;
                 defer(&job.id, now().saturating_add(job.interval));
+                // The last title is shown by the final notification, after
+                // the last-update time below is written.
+                if index + 1 < jobs {
+                    progress();
+                }
             }
         }
         if changed {

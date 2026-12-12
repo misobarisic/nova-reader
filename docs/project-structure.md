@@ -700,7 +700,9 @@ Plan to read, Completed, On hold and Dropped pins opt out. Automatic caught-up
 entries remain eligible. Deadlines persist as `reader:metadata-refresh:<SeriesId JSON>` in Nova KV, including bounded failure retry and manual-refresh cooldowns.
 Fetch and publication are separate: source revocation, removal/status changes,
 empty results and a newer foreground metadata baseline reject stale results.
-Progress, history and disappeared chapters survive successful merges.
+Progress, history and disappeared chapters survive successful merges. Each
+published title re-renders the page as soon as its source answers; the batch's
+last title renders once at the end, after `reader:last-update` is written.
 
 `Series.publication_status` now retains normalized addon publication state
 (Unknown/Ongoing/Completed/OnHiatus/Cancelled), defaulting Unknown for old data.

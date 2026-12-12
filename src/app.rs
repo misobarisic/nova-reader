@@ -1720,16 +1720,23 @@ impl Controller {
         }
         let weak = ui.as_weak();
         let app = Arc::downgrade(self);
-        self.metadata_refresh.tick(self.services.clone(), move || {
-            let _ = weak.upgrade_in_event_loop(move |ui| {
-                if let Some(app) = app.upgrade()
-                    && app.metadata_refresh_allowed(&ui)
-                {
-                    crate::startup_trace::mark("metadata_refresh.batch_rendered");
-                    app.render(&ui);
-                }
+        // Each refreshed title renders as soon as its source answers rather
+        // than after the slowest source in the batch.
+        self.metadata_refresh
+            .tick(self.services.clone(), move |done| {
+                let app = app.clone();
+                let _ = weak.upgrade_in_event_loop(move |ui| {
+                    if let Some(app) = app.upgrade()
+                        && app.metadata_refresh_allowed(&ui)
+                    {
+                        crate::startup_trace::mark("metadata_refresh.first_title_rendered");
+                        if done {
+                            crate::startup_trace::mark("metadata_refresh.batch_rendered");
+                        }
+                        app.render(&ui);
+                    }
+                });
             });
-        });
     }
     fn view(&self) -> std::sync::MutexGuard<'_, View> {
         self.view.lock().unwrap_or_else(|e| e.into_inner())
