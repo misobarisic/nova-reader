@@ -5,10 +5,17 @@ use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex, mpsc},
     thread::JoinHandle,
+    time::{Duration, Instant},
 };
 
 type Pending = Arc<Mutex<BTreeMap<ChapterId, ReadingProgress>>>;
 type WriteResult = Result<(), String>;
+
+/// Shortest gap between timer-driven checkpoints. Each one rewrites the whole
+/// library state, which made the database grow by hundreds of MB over long
+/// reading sessions. Navigation and lifecycle flushes are barriers and still
+/// save at once.
+const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(10);
 
 enum Command {
     Wake,
@@ -25,7 +32,7 @@ pub(crate) struct ProgressWriter {
 impl ProgressWriter {
     #[cfg(test)]
     pub(crate) fn new(domain: DomainStore) -> std::io::Result<Self> {
-        Self::spawn(move |batch| {
+        Self::spawn(Duration::ZERO, move |batch| {
             domain
                 .update_checkpoint(|state| {
                     for progress in batch {
@@ -41,7 +48,7 @@ impl ProgressWriter {
         domain: DomainStore,
         downloads: reader_downloads::DownloadStore,
     ) -> std::io::Result<Self> {
-        Self::spawn(move |batch| {
+        Self::spawn(CHECKPOINT_INTERVAL, move |batch| {
             let mut newly_read = Vec::new();
             domain
                 .update_checkpoint(|state| {
@@ -65,6 +72,7 @@ impl ProgressWriter {
     }
 
     fn spawn(
+        interval: Duration,
         write: impl Fn(&[ReadingProgress]) -> WriteResult + Send + 'static,
     ) -> std::io::Result<Self> {
         let pending = Pending::default();
@@ -75,8 +83,26 @@ impl ProgressWriter {
         let thread = std::thread::Builder::new()
             .name("reader-progress".into())
             .spawn(move || {
-                while let Ok(command) = receiver.recv() {
+                let mut last_write: Option<Instant> = None;
+                let mut next = receiver.recv();
+                while let Ok(mut command) = next {
+                    // A wake inside the interval waits for its end; a barrier
+                    // or stop arriving meanwhile is served immediately.
+                    while matches!(command, Command::Wake)
+                        && let Some(wait) = last_write
+                            .map(|at| interval.saturating_sub(at.elapsed()))
+                            .filter(|wait| !wait.is_zero())
+                    {
+                        match receiver.recv_timeout(wait) {
+                            Ok(other) => command = other,
+                            Err(mpsc::RecvTimeoutError::Timeout) => break,
+                            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                                command = Command::Stop;
+                            }
+                        }
+                    }
                     let result = write_pending(&worker_pending, &write);
+                    last_write = Some(Instant::now());
                     match command {
                         Command::Wake => {
                             if let Err(error) = result {
@@ -93,6 +119,7 @@ impl ProgressWriter {
                             break;
                         }
                     }
+                    next = receiver.recv();
                 }
             })?;
         Ok(Self {
@@ -185,13 +212,40 @@ mod tests {
     }
 
     #[test]
+    fn timer_checkpoints_wait_for_the_interval_but_barriers_do_not() {
+        let (wrote, writes) = mpsc::channel();
+        let writer = ProgressWriter::spawn(Duration::from_secs(30), move |batch| {
+            wrote.send(batch.to_vec()).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        writer.enqueue(progress("a", 1)).unwrap();
+        assert_eq!(
+            writes.recv_timeout(Duration::from_secs(5)).unwrap()[0]
+                .anchor
+                .page_index,
+            1
+        );
+        writer.enqueue(progress("a", 2)).unwrap();
+        writer.enqueue(progress("a", 3)).unwrap();
+        assert!(
+            writes.recv_timeout(Duration::from_millis(300)).is_err(),
+            "a second timer checkpoint inside the interval is deferred"
+        );
+        writer.flush(None).unwrap();
+        let batch = writes.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(batch.len(), 1);
+        assert_eq!(batch[0].anchor.page_index, 3);
+    }
+
+    #[test]
     fn busy_storage_does_not_block_enqueue_and_latest_offsets_coalesce_per_chapter() {
         let (entered, entering) = mpsc::channel();
         let (release, released) = mpsc::channel();
         let writes = Arc::new(Mutex::new(Vec::new()));
         let saved = writes.clone();
         let calls = AtomicUsize::new(0);
-        let writer = ProgressWriter::spawn(move |batch| {
+        let writer = ProgressWriter::spawn(Duration::ZERO, move |batch| {
             if calls.fetch_add(1, Ordering::SeqCst) == 0 {
                 entered.send(()).unwrap();
                 released.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -252,7 +306,7 @@ mod tests {
         );
         let fail = Arc::new(AtomicUsize::new(0));
         let attempts = fail.clone();
-        let writer = ProgressWriter::spawn(move |_| {
+        let writer = ProgressWriter::spawn(Duration::ZERO, move |_| {
             if attempts.fetch_add(1, Ordering::SeqCst) == 0 {
                 Err("disk full".into())
             } else {
@@ -273,7 +327,7 @@ mod tests {
     fn dropping_writer_saves_the_final_pending_checkpoint() {
         let writes = Arc::new(Mutex::new(Vec::new()));
         let saved = writes.clone();
-        let writer = ProgressWriter::spawn(move |batch| {
+        let writer = ProgressWriter::spawn(Duration::ZERO, move |batch| {
             saved.lock().unwrap().extend_from_slice(batch);
             Ok(())
         })

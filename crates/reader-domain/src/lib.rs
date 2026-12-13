@@ -439,11 +439,14 @@ impl DomainStore {
     ) -> Result<Vec<(String, Option<String>)>> {
         let mut personal = state.clone();
         let sources = std::mem::take(&mut personal.sources);
+        let key = profile::key_in(profile, STATE_KEY);
+        // One compressed row per top-level field (series, chapters, progress,
+        // history, ...), so a reading checkpoint rewrites only what changed
+        // instead of the whole library. The logical JSON is unchanged, and
+        // Reader builds that already shipped read and keep this layout.
+        nova_storage::register_collection(&key, nova_storage::CollectionKind::Object);
         Ok(vec![
-            (
-                profile::key_in(profile, STATE_KEY),
-                Some(personal.storage_json()?),
-            ),
+            (key, Some(personal.storage_json()?)),
             (SOURCES_KEY.into(), Some(serde_json::to_string(&sources)?)),
         ])
     }
