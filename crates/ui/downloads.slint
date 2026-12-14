@@ -1,5 +1,6 @@
 import { MenuItem } from "chapter-menu.slint";
-import { Theme, SettingsStyle } from "@NovaUiShared";
+import { Theme, SettingsStyle, InterfaceStyle, Cinema } from "@NovaUiShared";
+import { CaptionRow, ProgressLine } from "@NovaUiBase/media-list.slint";
 import { ScrollView } from "@NovaUiBase/scrollview.slint";
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 import { LibraryFilterChip } from "@NovaUiBase/filter-chip.slint";
@@ -67,7 +68,7 @@ component SavedRow inherits Rectangle {
     }
     // Chapter rows: a hairline from the title text, the select box under
     // the cover.
-    if root.entry.kind == 1: Rectangle { x: 90px; y: 0px; width: root.width - 90px; height: 1px; background: Theme.current.border_soft; }
+    if root.entry.kind == 1: Rectangle { x: 90px; y: 0px; width: root.width - 90px; height: 1px; background: Cinema.line; }
     if root.entry.kind == 1: DownloadIconButton {
         x: 20px; y: 12px; enabled: !root.busy && !root.entry.local-import;
         label: root.entry.selected ? @tr("Deselect chapter") : @tr("Select chapter");
@@ -98,7 +99,7 @@ component SavedRow inherits Rectangle {
         x: root.width - 56px; y: (root.height - self.height) / 2; enabled: !root.busy;
         glyph: "delete"; label: @tr("Delete download"); clicked => { root.action("delete"); }
     }
-    if scope.has-focus && SettingsStyle.keyboard-mode: Rectangle { width: 100%; height: 100%; border-radius: root.corner; border-width: 1px; border-color: Theme.current.accent_soft; background: transparent; }
+    if scope.has-focus && SettingsStyle.keyboard-mode: Rectangle { width: 100%; height: 100%; border-radius: root.corner; border-width: 2px; border-color: Theme.current.focus_ring; background: transparent; }
 }
 
 component QueueRow inherits Rectangle {
@@ -131,8 +132,8 @@ component QueueRow inherits Rectangle {
     changed drop-hover => { if root.drop-hover { root.drag-enter(root.entry.key); } }
     min-width: 0px; height: root.running ? 176px : root.failed ? 128px : 100px;
     background: Theme.current.card; border-radius: Theme.card_corner_radius + 4px;
-    border-width: root.drop-hover || (scope.has-focus && SettingsStyle.keyboard-mode) ? 1px : 0px;
-    border-color: Theme.current.accent_soft;
+    border-width: scope.has-focus && SettingsStyle.keyboard-mode ? 2px : root.drop-hover ? 1px : Theme.true_black ? 1px : 0px;
+    border-color: scope.has-focus && SettingsStyle.keyboard-mode ? Theme.current.focus_ring : root.drop-hover ? Theme.current.accent_soft : Theme.current.border_soft;
     opacity: root.dragged-key == root.entry.key ? 0.55 : 1;
     scope := FocusScope {
         enabled: !root.busy;
@@ -198,10 +199,9 @@ component QueueRow inherits Rectangle {
             overflow: elide; min-width: 0px;
         }
     }
-    if root.running: Rectangle {
-        x: 12px; y: 98px; width: max(1px, root.width - 24px); height: 4px;
-        border-radius: 2px; background: Theme.current.control_hover;
-        Rectangle { x: 0px; y: 0px; width: parent.width * max(0, min(1, root.entry.progress)); height: 4px; border-radius: 2px; background: Theme.current.accent_soft; }
+    if root.running: ProgressLine {
+        x: 12px; y: 98px; width: max(1px, root.width - 24px);
+        fraction: root.entry.progress;
     }
     if root.running: Text {
         x: 12px; y: 112px; width: max(1px, root.width - 128px); height: 44px;
@@ -209,7 +209,7 @@ component QueueRow inherits Rectangle {
     }
     if root.entry.error != "" && !root.running: Text {
         x: 12px; y: 98px; width: max(1px, root.width - 24px); height: 20px;
-        text: root.entry.error; font-size: 12px; color: Theme.current.accent_soft; overflow: elide;
+        text: root.entry.error; font-size: 12px; color: Theme.current.text_error; overflow: elide;
         accessible-label: root.entry.error;
     }
     DownloadIconButton {
@@ -236,7 +236,7 @@ component TabChip inherits Rectangle {
     height: 34px; width: chip-row.preferred-width + 24px;
     border-radius: Theme.button_corner_radius + 2px;
     background: root.selected ? Theme.current.selection_fill : touch.has-hover ? Theme.current.control_hover : Theme.current.card;
-    border-width: 1px; border-color: root.selected ? Theme.current.accent : Theme.current.border_soft;
+    border-width: root.selected || Theme.true_black ? 1px : 0px; border-color: root.selected ? Theme.current.accent_soft : Theme.current.border_soft;
     accessible-role: button; accessible-label: root.label + " " + root.count;
     accessible-item-selected: root.selected;
     accessible-action-default => { root.picked(); }
@@ -257,7 +257,7 @@ component QueueCard inherits Rectangle {
     callback action(string);
     height: card.preferred-height;
     border-radius: Theme.card_corner_radius + 4px;
-    background: Theme.current.card; border-width: 1px; border-color: Theme.current.border_soft;
+    background: Theme.current.card; border-width: Theme.true_black ? 1px : 0px; border-color: Theme.current.border_soft;
     accessible-role: groupbox; accessible-label: @tr("Download queue");
     card := VerticalLayout {
         padding: 14px; spacing: 10px;
@@ -286,10 +286,7 @@ component QueueCard inherits Rectangle {
                 clicked => { root.action("resume-all"); }
             } }
         }
-        if root.entry.state == 2: Rectangle {
-            height: 4px; border-radius: 2px; background: Theme.current.progress_track_overlay;
-            Rectangle { x: 0px; y: 0px; height: 100%; border-radius: 2px; background: Theme.current.accent; width: parent.width * Math.clamp(root.entry.progress, 0, 1); }
-        }
+        if root.entry.state == 2: ProgressLine { fraction: root.entry.progress; }
         Text { text: root.summary; font-size: 12px; color: Theme.current.text_secondary; wrap: word-wrap; }
     }
 }
@@ -335,7 +332,7 @@ export component DownloadsPanel inherits Rectangle {
             spacing: root.compact ? 0px : 12px;
             if !root.compact || root.active-tab == 0: VerticalLayout {
                 width: root.compact ? root.width : (root.width - 25px) * 0.64; spacing: 12px;
-                if !root.compact: Text { text: @tr("Downloaded"); font-size: 17px; font-weight: 700; color: Theme.current.text_bright; }
+                if !root.compact: CaptionRow { label: @tr("Downloaded"); }
                 Text { text: root.summary; font-size: 12px; color: Theme.current.text_secondary; wrap: word-wrap; }
                 ReaderField {
                     text <=> root.query; placeholder-text: @tr("Search titles or chapters");
@@ -403,7 +400,7 @@ export component DownloadsPanel inherits Rectangle {
             if !root.compact: Rectangle { width: 1px; background: Theme.current.border_soft; }
             if !root.compact || root.active-tab == 1: VerticalLayout {
                 width: root.compact ? root.width : max(280px, (root.width - 25px) * 0.36); spacing: 12px;
-                if !root.compact: Text { text: @tr("Queue {}", root.queue-count); font-size: 17px; font-weight: 700; color: Theme.current.text_bright; }
+                if !root.compact: CaptionRow { label: @tr("Queue {}", root.queue-count); }
                 Text { text: root.queue-summary; font-size: 12px; color: Theme.current.text_secondary; wrap: word-wrap; }
                 queue-scroll := ScrollView {
                     min-height: 80px; vertical-stretch: 1; content-width: self.visible-width;

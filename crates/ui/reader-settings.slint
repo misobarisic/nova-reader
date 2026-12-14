@@ -1,13 +1,15 @@
-// Reader preferences use Nova's shared rows, dropdowns, switches and sliders.
-import { Theme, Cinema, SettingsStyle, Anim, SliderGesture, SettingsHighlight } from "@NovaUiShared";
-import { SettingsCard, ToggleSwitch, PillButton, AddonIconButton, SectionHeader } from "@NovaUiBase/settings-controls.slint";
-import { NumericSetting } from "@NovaUiBase/cache-settings-controls.slint";
+// Reader preferences in Nova's grouped More-menu look: quiet group labels
+// (with whom a group applies to at their end) over cards of kit rows. The
+// visual pickers (reading mode tiles, tap-zone diagrams, page grounds and
+// filter presets) stay as tiles inside those cards.
+import { Theme, Cinema, InterfaceStyle, SettingsStyle, Anim, SliderGesture, SettingsHighlight } from "@NovaUiShared";
+import { SettingsCard, AddonIconButton, Segmented } from "@NovaUiBase/settings-controls.slint";
+import { SettingsToggleRow, SettingsSegmentRow, SettingsSliderRow } from "@NovaUiBase/look-rows.slint";
+import { SettingsActionRow, SettingsGroupLabel, SettingsNote } from "@NovaUiBase/settings-list.slint";
 import { ReaderSelect } from "controls.slint";
 import { SettingsRow } from "settings-row.slint";
 import { SettingsSearchHighlight } from "@NovaUiBase/settings-row.slint";
 import { SettingSyncBadge } from "@NovaUiBase/settings-sync.slint";
-import { MiniSlider } from "@NovaUiBase/settings-controls.slint";
-import { Segmented } from "@NovaUiBase/settings-controls.slint";
 import { CinemaSegmented } from "cinema-controls.slint";
 
 export global ReaderSettings {
@@ -54,26 +56,36 @@ export global ReaderSettings {
     callback settings-changed(string, int);
 }
 
-// Rows are a little tighter in the reader sheet than on Settings pages.
-component PreferenceToggle inherits SettingsRow {
+// A kit switch row that follows a stored (or derived) value: the kit row flips
+// its own `checked`, so the value is reasserted after every edit and whenever
+// the source changes. Rows are a little tighter than on Settings pages.
+component PreferenceToggle inherits Rectangle {
+    in property <string> setting-key;
+    in property <string> row-title;
+    in property <string> row-desc;
     in property <bool> checked;
     in property <bool> enabled: true;
+    in property <bool> divider: root.y > 0;
     callback changed(bool);
-    row-min-height: 56px;
-    changed checked => { control.checked = root.checked; }
-    control := ToggleSwitch {
-        name: root.row-title; enabled: root.enabled; checked: root.checked;
+    height: row.height;
+    init => { row.checked = root.checked; }
+    changed checked => { row.checked = root.checked; }
+    row := SettingsToggleRow {
+        width: 100%; y: 0px;
+        setting-key: root.setting-key;
+        title: root.row-title; subtitle: root.row-desc;
+        enabled: root.enabled; divider: root.divider;
         toggled => { root.changed(self.checked); self.checked = root.checked; }
-        accessible-action-default => { if self.enabled { root.changed(!root.checked); } }
     }
 }
 
+// A choice among many (screen orientation): the kit dropdown beside its text,
+// keyboard reachable like the other controls.
 component PreferenceChoice inherits SettingsRow {
     in property <[string]> choices;
     in property <int> selected;
     in property <bool> enabled: true;
     callback changed(int);
-    row-min-height: 56px;
     changed selected => { control.current-index = root.selected; }
     control := ReaderSelect {
         width: min(220px, max(0px, root.width - 32px));
@@ -83,68 +95,100 @@ component PreferenceChoice inherits SettingsRow {
     }
 }
 
-// A section title with whom it applies to as plain meta text at its end.
-component ScopeHeader inherits HorizontalLayout {
+// A kit slider row for a whole-number setting; the value reads under the
+// title ("12%", "720px").
+component PreferenceSlider inherits Rectangle {
+    in property <string> setting-key;
     in property <string> label;
-    // True: this series only; false: all series.
-    in property <bool> local;
-    spacing: 8px; padding-left: 4px; padding-right: 4px; height: 24px;
-    Text {
-        horizontal-stretch: 1; min-width: 0px; overflow: elide;
-        text: root.label; color: Theme.current.text_primary;
-        font-size: 15px; font-weight: 700; vertical-alignment: center;
-    }
-    Text {
-        text: root.local ? @tr("This series") : @tr("All series");
-        color: Cinema.text-meta; font-size: Cinema.fs-meta; vertical-alignment: center;
+    in property <string> subtitle;
+    in property <int> value;
+    in property <int> minimum: 0;
+    in property <int> maximum: 100;
+    in property <string> suffix: "%";
+    in property <bool> enabled: true;
+    in property <bool> divider: root.y > 0;
+    callback changed(int);
+    height: row.height;
+    row := SettingsSliderRow {
+        width: 100%; y: 0px;
+        setting-key: root.setting-key;
+        title: root.label; subtitle: root.subtitle;
+        value-text: root.value + root.suffix;
+        value: root.value; minimum: root.minimum; maximum: root.maximum; step: 1;
+        enabled: root.enabled; divider: root.divider;
+        changed(v) => { root.changed(Math.round(v)); }
     }
 }
 
-// A titled block outside a card (page ground tiles, Fit): the title, its sync
-// badge and scope meta on one line, then the control. It carries the setting
-// key like a row, so search highlights it.
-component PageSection inherits Rectangle {
-    in property <string> setting-key;
+// The quiet label over a group's card, with its sync badge (for a group that
+// is one setting) and whom it applies to as meta text at its end.
+component GroupHeader inherits HorizontalLayout {
     in property <string> label;
     in property <string> scope;
+    in property <string> setting-key;
+    spacing: 8px; padding-left: 6px; padding-right: 6px;
+    SettingsGroupLabel { text: root.label; vertical-alignment: center; horizontal-stretch: 0; }
+    if root.setting-key != "": SettingSyncBadge { setting_key: root.setting-key; setting_title: root.label; }
+    Rectangle { horizontal-stretch: 1; }
+    if root.scope != "": Text {
+        text: root.scope; color: Cinema.text-meta; vertical-alignment: center;
+        font-size: InterfaceStyle.tv ? 18px : Cinema.fs-caption;
+    }
+}
+
+// A group: header, card and an optional footnote. A group that is one setting
+// (page ground, Fit) carries its key, so search highlights the whole group.
+component Group inherits Rectangle {
+    in property <string> label;
+    in property <string> scope;
+    in property <string> setting-key;
+    in property <string> note;
     min-width: 0px;
     accessible-role: groupbox; accessible-label: root.label;
     accessible-id: root.setting-key == "" ? "" : "setting:" + root.setting-key;
     if SettingsHighlight.enabled && root.setting-key != "": SettingsSearchHighlight { setting-key: root.setting-key; }
     VerticalLayout {
-        padding-left: 4px; padding-right: 4px; spacing: 12px;
-        HorizontalLayout {
-            spacing: 8px; height: 24px;
-            Text { min-width: 0px; text: root.label; color: Theme.current.text_primary; font-size: 15px; font-weight: 700; vertical-alignment: center; overflow: elide; }
-            if root.setting-key != "": SettingSyncBadge { setting_key: root.setting-key; setting_title: root.label; }
-            Rectangle { horizontal-stretch: 1; }
-            if root.scope != "": Text { text: root.scope; color: Cinema.text-meta; font-size: Cinema.fs-meta; vertical-alignment: center; }
+        spacing: 8px;
+        if root.label != "": GroupHeader { label: root.label; scope: root.scope; setting-key: root.setting-key; }
+        SettingsCard { @children }
+        if root.note != "": HorizontalLayout {
+            padding-left: 6px; padding-right: 6px;
+            SettingsNote { text: root.note; }
         }
-        @children
     }
 }
 
-// A card section for a visual control (tiles, diagrams, swatches, slider). It
-// carries the same setting key as a row: search highlights it and the sync
-// badge sits beside its label.
+// A card section for a visual control (tiles, diagrams, swatches). It carries
+// the same setting key as a row: search highlights it and the sync badge sits
+// beside its title. Divided from the row above like the kit rows.
 component KeyedBlock inherits Rectangle {
     in property <string> setting-key;
     in property <string> label;
-    // Shown at the trailing end of the label line, e.g. a slider's value.
-    in property <string> value-text;
+    in property <string> subtitle;
+    in property <bool> divider: root.y > 0;
     min-width: 0px;
+    background: Theme.current.card;
     accessible-role: groupbox; accessible-label: root.label;
     accessible-id: root.setting-key == "" ? "" : "setting:" + root.setting-key;
     if SettingsHighlight.enabled && root.setting-key != "": SettingsSearchHighlight { setting-key: root.setting-key; }
-    Rectangle { x: 14px; y: parent.height - 1px; width: max(0px, parent.width - 28px); height: 1px; background: Theme.current.border_subtle; }
+    if !InterfaceStyle.tv && root.divider: Rectangle { x: 16px; y: 0px; width: max(0px, parent.width - 16px); height: 1px; background: Cinema.line; }
     VerticalLayout {
-        padding-left: 14px; padding-right: 14px; padding-top: 12px; padding-bottom: 12px; spacing: 10px;
-        if root.label != "": HorizontalLayout {
-            spacing: 8px;
-            Text { text: root.label; color: Theme.current.text_primary; font-size: 15px; vertical-alignment: center; overflow: elide; }
-            if root.setting-key != "": SettingSyncBadge { setting_key: root.setting-key; setting_title: root.label; }
-            Rectangle { horizontal-stretch: 1; }
-            if root.value-text != "": Text { text: root.value-text; color: Theme.current.accent_soft; font-size: 14px; vertical-alignment: center; }
+        padding-left: 16px; padding-right: 16px; padding-top: 14px; padding-bottom: 14px; spacing: 10px;
+        if root.label != "": VerticalLayout {
+            spacing: 2px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: root.label; color: Theme.current.text_bright; overflow: elide; vertical-alignment: center;
+                    font-size: InterfaceStyle.tv ? 22px : 15px; font-weight: InterfaceStyle.tv ? 600 : 500;
+                }
+                if root.setting-key != "": SettingSyncBadge { setting_key: root.setting-key; setting_title: root.label; }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle; color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px;
+                font-size: InterfaceStyle.tv ? 18px : 13px;
+            }
         }
         @children
     }
@@ -161,6 +205,7 @@ component ChoiceTile inherits Rectangle {
     min-width: 44px; min-height: 44px;
     border-radius: 10px;
     background: !root.outlined ? transparent : root.selected ? Theme.current.selection_fill : Theme.current.settings_control;
+    animate background { duration: Anim.hover_fast; easing: ease-out; }
     border-width: key.has-focus && SettingsStyle.keyboard-mode ? 2px : root.outlined && root.selected ? 1px : 0px;
     border-color: key.has-focus && SettingsStyle.keyboard-mode ? Theme.current.focus_ring : Theme.current.accent.with-alpha(0.5);
     opacity: root.enabled ? 1 : 0.45;
@@ -182,40 +227,6 @@ component ChoiceTile inherits Rectangle {
     }
 }
 
-// A full-width slider with its value shown in the block's label line.
-component SliderBlock inherits KeyedBlock {
-    in property <int> value;
-    in property <int> minimum: 0;
-    in property <int> maximum: 100;
-    in property <string> suffix: "%";
-    in property <bool> enabled: true;
-    // Optional small and large icons either side (brightness).
-    in property <bool> suns;
-    callback changed(int);
-    value-text: root.value + root.suffix;
-    opacity: root.enabled ? 1 : 0.45;
-    changed value => { slider.value = root.value; }
-    HorizontalLayout {
-        spacing: 10px;
-        if root.suns: Path {
-            width: 16px; height: 16px; y: 14px; viewbox-width: 24; viewbox-height: 24;
-            fill: transparent; stroke: Theme.current.text_muted; stroke-width: 2px;
-            commands: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 5v1M12 18v1M5 12h1M18 12h1";
-        }
-        slider := MiniSlider {
-            horizontal-stretch: 1; min-width: 60px;
-            name: root.label; enabled: root.enabled;
-            value: root.value; minimum: root.minimum; maximum: root.maximum; step: 1;
-            changed(v) => { root.changed(Math.round(v)); self.value = root.value; }
-        }
-        if root.suns: Path {
-            width: 22px; height: 22px; y: 11px; viewbox-width: 24; viewbox-height: 24;
-            fill: transparent; stroke: Theme.current.text_muted; stroke-width: 1.8px;
-            commands: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4";
-        }
-    }
-}
-
 // One tap-zone scheme as a 3×3 grid: 0 menu, 1 previous, 2 next (row-major).
 component ZoneDiagram inherits ChoiceTile {
     in property <[int]> cells;
@@ -225,17 +236,18 @@ component ZoneDiagram inherits ChoiceTile {
         x: 6px; y: 2px; width: 52px; height: 78px; border-radius: 8px;
         background: #000000;
         border-width: 2px;
-        border-color: root.selected ? Theme.current.accent_soft : transparent;
+        border-color: root.selected ? Theme.current.accent_soft : Cinema.line-strong;
         for cell[i] in root.cells: Rectangle {
             x: 4px + Math.mod(i, 3) * 15px; y: 4px + Math.floor(i / 3) * 23.3px;
             width: 13px; height: 21px; border-radius: 2px;
-            background: cell == 1 ? Theme.current.accent.with-alpha(0.7) : cell == 2 ? Theme.current.text_bright.with-alpha(0.55) : Theme.current.text_bright.with-alpha(0.11);
+            background: cell == 1 ? Theme.current.accent.with-alpha(0.7) : cell == 2 ? #ffffff8c : #ffffff1c;
         }
     }
     Text {
         y: 84px; width: 100%; height: 18px; text: root.label;
         font-size: 11px; horizontal-alignment: center; overflow: elide;
-        color: root.selected ? Theme.current.text_selected : Theme.current.text_muted;
+        font-weight: root.selected ? 600 : 400;
+        color: root.selected ? Theme.current.text_bright : Theme.current.text_settings;
     }
 }
 
@@ -270,7 +282,7 @@ component GroundTile inherits ChoiceTile {
     Text {
         x: 0px; y: 70px; width: parent.width; height: 18px; text: root.label; font-size: 13px;
         font-weight: root.selected ? 600 : 400; horizontal-alignment: center; overflow: elide;
-        color: root.selected ? Theme.current.text_primary : Theme.current.text_secondary;
+        color: root.selected ? Theme.current.text_bright : Theme.current.text_settings;
     }
 }
 
@@ -296,6 +308,7 @@ export component ReaderSettingsForm inherits Rectangle {
     callback rotation-selected(int);
     private property <bool> motion: Anim.enabled;
     private property <string> default-label: ReaderSettings.default-mode == 4 ? @tr("Automatic") : ReaderSettings.default-mode == 1 ? @tr("Left to right") : ReaderSettings.default-mode == 2 ? @tr("Right to left") : ReaderSettings.default-mode == 3 ? @tr("Vertical") : ReaderSettings.default-mode == 0 ? @tr("Webtoon") : @tr("Long strip with gaps");
+    private property <string> scope-label: root.global-settings ? @tr("All series") : @tr("This series");
     private property <int> layout-tab: root.global-settings
         ? ((ReaderSettings.default-mode == 0 || ReaderSettings.default-mode == 5) ? 1 : 0)
         : ((root.mode == 0 || root.mode == 5 || root.resolved-mode-index == 0) ? 1 : 0);
@@ -349,7 +362,7 @@ export component ReaderSettingsForm inherits Rectangle {
         { label: @tr("Auto"), value: 3, ground: #000000, ink: #e8e2d9, automatic: true },
     ];
     // Six tiles in a row need about 52px each; narrower forms use two rows.
-    private property <bool> grounds-wide: root.width >= 380px;
+    private property <bool> grounds-wide: root.width >= 412px;
     // Webtoon is always width-fit, so Fit only applies to paged reading.
     private property <bool> fit-applies: root.global-settings || root.resolved-mode-index != 0;
     private property <bool> custom-open;
@@ -406,12 +419,12 @@ export component ReaderSettingsForm inherits Rectangle {
             settings-content := VerticalLayout {
                 width: settings-scroll.width; height: self.preferred-height;
                 alignment: start; opacity: root.content-fade;
-                padding-top: 14px; padding-bottom: 28px; spacing: 14px;
+                padding-top: 16px; padding-bottom: 28px; spacing: 24px;
                 // ---------------------------------------------------- Layout
                 if root.current-tab == 0: VerticalLayout {
-                    spacing: 14px;
-                    ScopeHeader { label: @tr("Reading mode"); local: !root.global-settings; }
-                    SettingsCard {
+                    spacing: 24px;
+                    Group {
+                        label: @tr("Reading mode"); scope: root.scope-label;
                         KeyedBlock {
                             setting-key: root.global-settings ? "reader:reader-settings/default_mode" : ReaderSettings.series-mode-key;
                             accessible-label: @tr("Reading mode");
@@ -432,46 +445,39 @@ export component ReaderSettingsForm inherits Rectangle {
                                         } }
                                         Text {
                                             text: tile.label; font-size: 12px; horizontal-alignment: center; overflow: elide;
+                                            font-weight: root.selected-mode == tile.value ? 600 : 400;
                                             color: root.selected-mode == tile.value ? Theme.current.text_selected : Theme.current.text_settings;
                                         }
                                     }
                                 }
                             }
-                            // The series can follow the global default instead.
-                            if !root.global-settings: HorizontalLayout {
-                                spacing: 8px;
-                                Text {
-                                    horizontal-stretch: 1; min-width: 0px; overflow: elide;
-                                    text: @tr("Global default: {0}", root.default-label);
-                                    color: Theme.current.text_muted; font-size: 12px; vertical-alignment: center;
-                                }
-                                ChoiceTile {
-                                    width: use-default.preferred-width + 24px; height: 44px; border-radius: 16px;
-                                    label: @tr("Use default"); enabled: root.interactive;
-                                    selected: root.mode == 6;
-                                    picked => { root.mode-selected(6); }
-                                    use-default := Text {
-                                        text: @tr("Use default"); font-size: 12px;
-                                        horizontal-alignment: center; vertical-alignment: center;
-                                        color: root.mode == 6 ? Theme.current.text_selected : Theme.current.text_secondary;
-                                    }
-                                }
-                            }
                         }
-                        PreferenceChoice { setting-key: root.global-settings ? "reader:reader-settings/rotation" : ReaderSettings.series-settings-key + "/rotation";
+                        // The series can follow the global default instead.
+                        // Turning it off pins the series to that default.
+                        if !root.global-settings: PreferenceToggle {
+                            row-title: @tr("Use default");
+                            row-desc: @tr("Global default: {0}", root.default-label);
+                            checked: root.mode == 6; enabled: root.interactive;
+                            changed(on) => { root.mode-selected(on ? 6 : ReaderSettings.default-mode); }
+                        }
+                        PreferenceChoice {
+                            setting-key: root.global-settings ? "reader:reader-settings/rotation" : ReaderSettings.series-settings-key + "/rotation";
                             row-title: root.rotation-label; row-desc: @tr("Stays on this device"); enabled: root.interactive;
                             choices: root.global-settings ? [@tr("System"), @tr("Free"), @tr("Portrait"), @tr("Landscape"), @tr("Locked portrait"), @tr("Locked landscape"), @tr("Reverse portrait")] : [@tr("Default"), @tr("System"), @tr("Free"), @tr("Portrait"), @tr("Landscape"), @tr("Locked portrait"), @tr("Locked landscape"), @tr("Reverse portrait")];
                             selected: root.global-settings ? ReaderSettings.rotation : root.rotation + 1;
                             changed(i) => { if root.global-settings { ReaderSettings.settings-changed("rotation", i); } else { root.rotation-selected(i - 1); } }
                         }
                     }
-                    ScopeHeader { label: @tr("Page layout"); local: !root.global-settings; }
-                    SettingsCard {
+                    Group {
+                        label: @tr("Page layout"); scope: root.scope-label;
+                        note: root.global-settings ? "" : @tr("Syncs for this series. Orientation stays on this device.");
+                        // Which reading style the rows below edit; not a setting itself.
                         KeyedBlock {
-                            HorizontalLayout { alignment: start; Segmented {
+                            Segmented {
+                                stretch: true;
                                 enabled: root.interactive; labels: [@tr("Paged"), @tr("Webtoon")]; current-index: root.layout-tab;
                                 picked(i) => { root.layout-tab = i; }
-                            } }
+                            }
                         }
                         KeyedBlock {
                             setting-key: root.layout-key("tap_zones"); label: @tr("Tap zones");
@@ -499,29 +505,27 @@ export component ReaderSettingsForm inherits Rectangle {
                                         width: 8px; height: 8px; y: 4px; border-radius: 2px;
                                         background: item.kind == 1 ? Theme.current.accent.with-alpha(0.7) : item.kind == 2 ? Theme.current.text_bright.with-alpha(0.55) : Theme.current.text_bright.with-alpha(0.19);
                                     }
-                                    Text { text: item.label; font-size: 11px; color: Theme.current.text_muted; }
+                                    Text { text: item.label; font-size: 11px; color: Theme.current.text_settings; }
                                 }
                                 Rectangle { horizontal-stretch: 1; }
                             }
                         }
-                        KeyedBlock {
-                            setting-key: root.layout-key("invert_taps"); label: @tr("Invert tap zones");
-                            opacity: root.tap-zones != 5 ? 1 : 0.45;
-                            HorizontalLayout { alignment: start; Segmented {
-                                enabled: root.interactive && root.tap-zones != 5;
-                                labels: [@tr("None"), @tr("Horizontal"), @tr("Vertical"), @tr("Both")];
-                                current-index: root.invert-taps;
-                                picked(i) => { root.layout-changed("invert_taps", i); }
-                            } }
+                        SettingsSegmentRow {
+                            setting-key: root.layout-key("invert_taps");
+                            title: @tr("Invert tap zones");
+                            labels: [@tr("None"), @tr("Horizontal"), @tr("Vertical"), @tr("Both")];
+                            enabled: root.interactive && root.tap-zones != 5;
+                            current-index: root.invert-taps;
+                            picked(i) => { root.layout-changed("invert_taps", i); }
                         }
-                        if root.layout-tab == 1 && !ReaderSettings.platform-android: SliderBlock {
+                        if root.layout-tab == 1 && !ReaderSettings.platform-android: PreferenceSlider {
                             setting-key: "reader:reader-settings/desktop_webtoon_width";
                             label: @tr("Desktop webtoon width"); suffix: "px";
                             value: ReaderSettings.desktop-webtoon-width; minimum: 320; maximum: 1600;
                             enabled: root.interactive;
                             changed(v) => { ReaderSettings.settings-changed("desktop_webtoon_width", v); }
                         }
-                        SliderBlock {
+                        PreferenceSlider {
                             setting-key: root.layout-key("side_padding"); label: @tr("Side padding");
                             value: root.layout-tab == 0 ? ReaderSettings.paged-side-padding : ReaderSettings.webtoon-side-padding;
                             maximum: 25; enabled: root.interactive;
@@ -537,47 +541,29 @@ export component ReaderSettingsForm inherits Rectangle {
                             checked: root.layout-tab == 0 ? ReaderSettings.paged-rotate-wide : ReaderSettings.webtoon-rotate-wide; enabled: root.interactive;
                             changed(v) => { root.layout-changed("rotate_wide", v ? 1 : 0); } }
                         // Only meaningful while wide pages rotate.
-                        if (root.layout-tab == 0 ? ReaderSettings.paged-rotate-wide : ReaderSettings.webtoon-rotate-wide): Rectangle {
-                            background: Theme.current.card;
-                            height: reverse.preferred-height;
-                            reverse := PreferenceToggle {
-                                x: 20px; width: parent.width - 20px;
-                                setting-key: root.layout-key("flip_wide"); row-title: @tr("Reverse rotation");
-                                checked: root.layout-tab == 0 ? ReaderSettings.paged-flip-wide : ReaderSettings.webtoon-flip-wide; enabled: root.interactive;
-                                changed(v) => { root.layout-changed("flip_wide", v ? 1 : 0); }
-                            }
+                        if (root.layout-tab == 0 ? ReaderSettings.paged-rotate-wide : ReaderSettings.webtoon-rotate-wide): PreferenceToggle {
+                            setting-key: root.layout-key("flip_wide"); row-title: @tr("Reverse rotation");
+                            checked: root.layout-tab == 0 ? ReaderSettings.paged-flip-wide : ReaderSettings.webtoon-flip-wide; enabled: root.interactive;
+                            changed(v) => { root.layout-changed("flip_wide", v ? 1 : 0); }
                         }
                         PreferenceToggle { setting-key: root.layout-key("double_tap_zoom"); row-title: @tr("Double tap to zoom");
                             checked: root.layout-tab == 0 ? ReaderSettings.paged-double-tap-zoom : ReaderSettings.webtoon-double-tap-zoom; enabled: root.interactive;
                             changed(v) => { root.layout-changed("double_tap_zoom", v ? 1 : 0); } }
                     }
-                    if !root.global-settings: HorizontalLayout {
-                        spacing: 10px; padding-left: 4px; padding-right: 4px;
-                        Path {
-                            width: 16px; height: 16px; y: 14px; viewbox-width: 24; viewbox-height: 24;
-                            fill: transparent; stroke: Theme.current.text_muted; stroke-width: 2px;
-                            commands: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01";
-                        }
-                        Text {
-                            horizontal-stretch: 1; min-width: 0px; wrap: word-wrap; vertical-alignment: center;
-                            text: @tr("Syncs for this series. Orientation stays on this device.");
-                            color: Theme.current.text_muted; font-size: 12px;
-                        }
-                        PillButton {
-                            label: @tr("Reset"); enabled: root.interactive; compact: true;
-                            accessible-label: @tr("Reset layout and orientation");
-                            accessible-action-default => { if root.interactive { ReaderSettings.settings-changed("reset_series", 1); } }
+                    if !root.global-settings: SettingsCard {
+                        SettingsActionRow {
+                            label: @tr("Reset layout and orientation");
+                            enabled: root.interactive;
                             clicked => { ReaderSettings.settings-changed("reset_series", 1); }
                         }
                     }
                 }
                 // ------------------------------------------------------ Page
                 if root.current-tab == 1: VerticalLayout {
-                    spacing: 20px;
-                    PageSection {
+                    spacing: 24px;
+                    Group {
                         setting-key: "reader:reader-settings/background"; label: @tr("Background"); scope: @tr("All series");
-                        VerticalLayout {
-                            spacing: 10px;
+                        KeyedBlock {
                             for row in root.grounds-wide ? [0] : [0, 1]: HorizontalLayout {
                                 spacing: 8px;
                                 for choice in root.grounds-wide ? root.grounds
@@ -590,32 +576,32 @@ export component ReaderSettingsForm inherits Rectangle {
                             }
                         }
                     }
-                    PageSection {
+                    Group {
                         // A paged layout field: in the reader it belongs to this series.
                         setting-key: root.global-settings ? "reader:reader-settings/paged/fit" : ReaderSettings.series-settings-key + "/paged/fit";
-                        label: @tr("Fit"); scope: root.global-settings ? @tr("All series") : @tr("This series");
-                        CinemaSegmented {
-                            label: @tr("Fit"); enabled: root.interactive && root.fit-applies;
-                            options: [@tr("Screen"), @tr("Width"), @tr("Height"), @tr("Original")];
-                            // A failed save republishes the stored value through this
-                            // same global, so the selection follows what was saved.
-                            selected <=> ReaderSettings.paged-fit;
-                            picked(i) => { ReaderSettings.settings-changed("paged_fit", i); }
-                        }
-                        if !root.fit-applies: Text {
-                            text: @tr("Webtoon always fits the page width."); wrap: word-wrap;
-                            color: Cinema.text-meta; font-size: Cinema.fs-meta;
+                        label: @tr("Fit"); scope: root.scope-label;
+                        note: root.fit-applies ? "" : @tr("Webtoon always fits the page width.");
+                        KeyedBlock {
+                            CinemaSegmented {
+                                label: @tr("Fit"); enabled: root.interactive && root.fit-applies;
+                                options: [@tr("Screen"), @tr("Width"), @tr("Height"), @tr("Original")];
+                                // A failed save republishes the stored value through this
+                                // same global, so the selection follows what was saved.
+                                selected <=> ReaderSettings.paged-fit;
+                                picked(i) => { ReaderSettings.settings-changed("paged_fit", i); }
+                            }
                         }
                     }
-                    SettingsCard {
+                    Group {
+                        label: @tr("Display"); scope: @tr("All series");
                         PreferenceToggle { setting-key: "reader:reader-settings/show_page_number"; row-title: @tr("Page number while reading"); row-desc: @tr("A quiet counter and progress line when the controls are hidden"); checked: ReaderSettings.show-page-number; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("show_page_number", v ? 1 : 0); } }
                         PreferenceToggle { setting-key: "reader:reader-settings/fullscreen"; row-title: @tr("Fullscreen"); row-desc: @tr("Hide system bars"); checked: ReaderSettings.fullscreen; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("fullscreen", v ? 1 : 0); } }
                         // Cutout applies on its own today, so it stays enabled.
                         PreferenceToggle { setting-key: "reader:reader-settings/cutout"; row-title: @tr("Extend into cutout"); checked: ReaderSettings.cutout; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("cutout", v ? 1 : 0); } }
                         PreferenceToggle { setting-key: "reader:reader-settings/keep_awake"; row-title: @tr("Keep screen awake"); checked: ReaderSettings.keep-awake; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("keep_awake", v ? 1 : 0); } }
                     }
-                    ScopeHeader { label: @tr("Behaviour"); local: false; }
-                    SettingsCard {
+                    Group {
+                        label: @tr("Behaviour"); scope: @tr("All series");
                         PreferenceToggle { setting-key: "reader:reader-settings/long_press_actions"; row-title: @tr("Long press page actions"); row-desc: @tr("Save, share, copy"); checked: ReaderSettings.long-press-actions; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("long_press_actions", v ? 1 : 0); } }
                         PreferenceToggle { setting-key: "reader:reader-settings/chapter_transition"; row-title: @tr("Chapter transition"); checked: ReaderSettings.chapter-transition; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("chapter_transition", v ? 1 : 0); } }
                         PreferenceToggle { setting-key: "reader:reader-settings/page_animations"; row-title: @tr("Page animations"); checked: ReaderSettings.page-animations; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("page_animations", v ? 1 : 0); } }
@@ -624,19 +610,19 @@ export component ReaderSettingsForm inherits Rectangle {
                 }
                 // ----------------------------------------------------- Color
                 if root.current-tab == 2: VerticalLayout {
-                    spacing: 14px;
-                    ScopeHeader { label: @tr("Brightness"); local: false; }
-                    SettingsCard {
+                    spacing: 24px;
+                    Group {
+                        label: @tr("Brightness"); scope: @tr("All series");
                         PreferenceToggle { setting-key: "reader:reader-settings/custom_brightness"; row-title: @tr("Custom brightness"); row-desc: @tr("Overrides system brightness while reading"); checked: ReaderSettings.custom-brightness; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("custom_brightness", v ? 1 : 0); } }
-                        SliderBlock {
-                            setting-key: "reader:reader-settings/brightness"; label: @tr("Brightness"); suns: true;
+                        PreferenceSlider {
+                            setting-key: "reader:reader-settings/brightness"; label: @tr("Brightness");
                             value: ReaderSettings.brightness; minimum: 1; maximum: 100;
                             enabled: root.interactive && ReaderSettings.custom-brightness;
                             changed(v) => { ReaderSettings.settings-changed("brightness", v); }
                         }
                     }
-                    ScopeHeader { label: @tr("Color filter"); local: false; }
-                    SettingsCard {
+                    Group {
+                        label: @tr("Color filter"); scope: @tr("All series");
                         PreferenceToggle { setting-key: "reader:reader-settings/color_filter"; row-title: @tr("Color filter"); checked: ReaderSettings.color-filter; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("color_filter", v ? 1 : 0); } }
                         KeyedBlock {
                             setting-key: "reader:reader-settings/filter_color"; label: @tr("Filter color");
@@ -659,7 +645,8 @@ export component ReaderSettingsForm inherits Rectangle {
                                     }
                                     Text {
                                         y: 50px; width: 100%; height: 16px; text: preset.label; font-size: 12px; horizontal-alignment: center; overflow: elide;
-                                        color: root.selected-preset == i ? Theme.current.text_selected : Theme.current.text_muted;
+                                        font-weight: root.selected-preset == i ? 600 : 400;
+                                        color: root.selected-preset == i ? Theme.current.text_bright : Theme.current.text_settings;
                                     }
                                 }
                                 ChoiceTile {
@@ -674,79 +661,42 @@ export component ReaderSettingsForm inherits Rectangle {
                                     }
                                     Text {
                                         y: 50px; width: 100%; height: 16px; text: @tr("Custom"); font-size: 12px; horizontal-alignment: center; overflow: elide;
-                                        color: root.selected-preset == 4 ? Theme.current.text_selected : Theme.current.text_muted;
+                                        font-weight: root.selected-preset == 4 ? 600 : 400;
+                                        color: root.selected-preset == 4 ? Theme.current.text_bright : Theme.current.text_settings;
                                     }
                                 }
                             }
                         }
                         // The channels show only for a custom colour.
-                        if root.selected-preset == 4: SliderBlock {
+                        if root.selected-preset == 4: PreferenceSlider {
                             setting-key: "reader:reader-settings/filter_color"; label: @tr("Red"); suffix: "";
                             value: Math.mod(Math.floor(ReaderSettings.filter-color / 65536), 256); maximum: 255;
                             enabled: root.interactive && ReaderSettings.color-filter;
                             changed(v) => { ReaderSettings.settings-changed("filter_red", v); }
                         }
-                        if root.selected-preset == 4: SliderBlock {
+                        if root.selected-preset == 4: PreferenceSlider {
                             setting-key: "reader:reader-settings/filter_color"; label: @tr("Green"); suffix: "";
                             value: Math.mod(Math.floor(ReaderSettings.filter-color / 256), 256); maximum: 255;
                             enabled: root.interactive && ReaderSettings.color-filter;
                             changed(v) => { ReaderSettings.settings-changed("filter_green", v); }
                         }
-                        if root.selected-preset == 4: SliderBlock {
+                        if root.selected-preset == 4: PreferenceSlider {
                             setting-key: "reader:reader-settings/filter_color"; label: @tr("Blue"); suffix: "";
                             value: Math.mod(ReaderSettings.filter-color, 256); maximum: 255;
                             enabled: root.interactive && ReaderSettings.color-filter;
                             changed(v) => { ReaderSettings.settings-changed("filter_blue", v); }
                         }
-                        SliderBlock {
+                        PreferenceSlider {
                             setting-key: "reader:reader-settings/filter_intensity"; label: @tr("Intensity");
                             value: ReaderSettings.filter-intensity;
                             enabled: root.interactive && ReaderSettings.color-filter;
                             changed(v) => { ReaderSettings.settings-changed("filter_intensity", v); }
                         }
                     }
-                    // Two switches as tiles; same keys as before.
-                    HorizontalLayout {
-                        spacing: 8px;
-                        for duo in [
-                            { label: @tr("Grayscale"), key: "grayscale", icon: "M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18" },
-                            { label: @tr("Invert colors"), key: "invert_colors", icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18" },
-                        ]: duo-tile := Rectangle {
-                            private property <bool> on: duo.key == "grayscale" ? ReaderSettings.grayscale : ReaderSettings.invert-colors;
-                            horizontal-stretch: 1; height: 64px; border-radius: 10px;
-                            background: self.on ? Theme.current.selection_fill : Theme.current.card;
-                            border-width: duo-key.has-focus && SettingsStyle.keyboard-mode ? 2px : 1px;
-                            border-color: duo-key.has-focus && SettingsStyle.keyboard-mode ? Theme.current.focus_ring : self.on ? Theme.current.accent.with-alpha(0.5) : Theme.current.border_soft;
-                            accessible-role: switch; accessible-label: duo.label;
-                            accessible-id: "setting:reader:reader-settings/" + duo.key;
-                            accessible-checkable: true; accessible-checked: self.on; accessible-enabled: root.interactive;
-                            accessible-action-default => { if root.interactive { ReaderSettings.settings-changed(duo.key, self.on ? 0 : 1); } }
-                            if SettingsHighlight.enabled: SettingsSearchHighlight { setting-key: "reader:reader-settings/" + duo.key; }
-                            HorizontalLayout {
-                                padding-left: 14px; padding-right: 14px; spacing: 10px;
-                                Path {
-                                    width: 22px; height: 22px; y: 21px; viewbox-width: 24; viewbox-height: 24;
-                                    fill: transparent; stroke-width: 1.8px;
-                                    stroke: duo-tile.on ? Theme.current.text_selected : Theme.current.text_secondary;
-                                    commands: duo.icon;
-                                }
-                                Text {
-                                    horizontal-stretch: 1; min-width: 0px; text: duo.label; font-size: 14px; vertical-alignment: center; overflow: elide;
-                                    color: duo-tile.on ? Theme.current.text_selected : Theme.current.text_secondary;
-                                }
-                            }
-                            duo-key := FocusScope {
-                                enabled: root.interactive;
-                                key-pressed(e) => {
-                                    if (e.text == Key.Return || e.text == " ") && !e.repeat { ReaderSettings.settings-changed(duo.key, duo-tile.on ? 0 : 1); return accept; }
-                                    return reject;
-                                }
-                            }
-                            TouchArea {
-                                enabled: root.interactive; mouse-cursor: pointer;
-                                clicked => { ReaderSettings.settings-changed(duo.key, duo-tile.on ? 0 : 1); }
-                            }
-                        }
+                    Group {
+                        label: @tr("Effects"); scope: @tr("All series");
+                        PreferenceToggle { setting-key: "reader:reader-settings/grayscale"; row-title: @tr("Grayscale"); checked: ReaderSettings.grayscale; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("grayscale", v ? 1 : 0); } }
+                        PreferenceToggle { setting-key: "reader:reader-settings/invert_colors"; row-title: @tr("Invert colors"); checked: ReaderSettings.invert-colors; enabled: root.interactive; changed(v) => { ReaderSettings.settings-changed("invert_colors", v ? 1 : 0); } }
                     }
                 }
             }

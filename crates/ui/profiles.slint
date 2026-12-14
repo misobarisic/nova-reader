@@ -1,11 +1,14 @@
 // Profiles: personal libraries, history and settings on one device. Reader's
-// version of Nova's picker, built from Reader's MenuLink/SettingsCard styles.
-// The selection belongs to this device; profile contents belong to sync.
-import { Theme, Anim, SettingsStyle } from "@NovaUiShared";
-import { IcAdd, IcCheck, IcSettingsGear } from "@NovaUiBase/icons.slint";
-import { SettingsCard, ToggleSwitch, SectionHeader } from "@NovaUiBase/settings-controls.slint";
-import { ActionButton, ReaderField } from "controls.slint";
-import { PillButton } from "@NovaUiBase/settings-controls.slint";
+// version of Nova's redesigned profiles page (kit list rows in the More
+// menu's look). The selection belongs to this device; profile contents
+// belong to sync.
+import { Theme, Anim, InterfaceStyle, SettingsStyle, Cinema } from "@NovaUiShared";
+import { IcAdd, IcCheck } from "@NovaUiBase/icons.slint";
+import { FocusRing } from "@NovaUiBase/settings-controls.slint";
+import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
+import { SettingsNavRow, SettingsActionRow, SettingsItemRow } from "@NovaUiBase/settings-list.slint";
+import { SettingsGroup, SettingsToggleRow, SettingsFieldRow } from "@NovaUiBase/account-list.slint";
+import { ReaderField } from "controls.slint";
 
 export struct ProfileRow {
     id: string,
@@ -31,156 +34,108 @@ export global ProfilesBridge {
     callback delete-profile(string);
     callback remember-last-changed(bool);
     // Page state, here so More's header and system Back can step back
-    // through it: Manage profiles, and the create/rename editor
-    // (0 none, 1 create, 2 rename).
+    // through it: Manage profiles, a profile's own page (`detail-id`, ""
+    // for none) and the create/rename editor (0 none, 1 create, 2 rename).
     in-out property <bool> managing: false;
+    in-out property <string> detail-id;
+    in-out property <string> detail-name;
+    in-out property <string> detail-initial;
+    in-out property <color> detail-tint;
+    in-out property <bool> detail-active;
     in-out property <int> editor: 0;
-    // Back inside the page: editor, then Manage profiles. False when there
-    // is nothing left to close and the page itself should go back.
+    // Back inside the page: editor, then the profile's page, then Manage
+    // profiles. False when there is nothing left to close and the page
+    // itself should go back.
     public function step-back() -> bool {
         if self.editor != 0 { self.editor = 0; self.error = ""; return true; }
+        if self.detail-id != "" { self.detail-id = ""; self.error = ""; return true; }
         if self.managing { self.managing = false; self.error = ""; return true; }
         return false;
     }
 }
 
-component ProfileAvatar inherits Rectangle {
+// The startup picker: a large face tile per profile (recognisable at a
+// glance) and a dashed Add profile tile, as in Nova.
+component ProfileTile inherits Rectangle {
     in property <ProfileRow> profile;
-    width: 48px; height: 48px; border-radius: 24px;
-    background: root.profile.avatar-background;
-    Text {
-        width: 100%; height: 100%;
-        text: root.profile.initial; color: root.profile.avatar-foreground;
-        font-size: 24px; font-weight: 600;
-        horizontal-alignment: center; vertical-alignment: center;
-    }
-}
-
-// One accessible target per identity: tapping it selects the profile.
-component ProfileChoiceRow inherits Rectangle {
-    in property <ProfileRow> profile;
-    in property <bool> interactive: true;
-    callback picked();
-    accessible-role: button;
-    accessible-label: root.profile.active ? @tr("Current profile: {}", root.profile.name) : @tr("Use profile: {}", root.profile.name);
-    accessible-enabled: root.interactive;
-    accessible-action-default => { if root.interactive { root.picked(); } }
-    height: Math.max(72px, 24px + row-measure.preferred-height);
-    vertical-stretch: 0;
-    border-radius: 8px;
-    border-width: root.focus-visible ? 2px : (root.profile.active ? 1px : 0px);
-    border-color: root.focus-visible ? Theme.current.focus_ring : Theme.current.accent;
-    background: touch.pressed && root.interactive ? Theme.current.settings_control : Theme.current.card;
-    opacity: root.interactive ? 1 : 0.45;
-    private property <bool> focus-visible: root.interactive && SettingsStyle.keyboard-mode && row-focus.has-focus;
-    changed focus-visible => {
-        if root.focus-visible { SettingsStyle.reveal_control(root.absolute-position.y, root.height, true); }
-    }
-    Rectangle {
-        height: 0px; clip: true;
-        row-measure := VerticalLayout {
-            width: Math.max(1px, root.width - 160px); spacing: 2px;
-            Text { text: root.profile.name; font-size: 18px; font-weight: 600; wrap: word-wrap; min-width: 0px; }
-            if root.profile.active: Text { text: @tr("Current profile"); font-size: 14px; }
-        }
-    }
-    HorizontalLayout {
-        padding: 12px; padding-left: 16px; padding-right: 16px; spacing: 16px;
-        alignment: start;
-        ProfileAvatar { profile: root.profile; y: (parent.height - self.height) / 2; }
-        VerticalLayout {
-            horizontal-stretch: 1; min-width: 0px; spacing: 2px; alignment: center;
-            Text { text: root.profile.name; color: Theme.current.text_bright; font-size: 18px; font-weight: 600; wrap: word-wrap; min-width: 0px; }
-            if root.profile.active: Text { text: @tr("Current profile"); color: Theme.current.text_secondary; font-size: 14px; }
-        }
-        // As in Nova: the current profile carries a filled check.
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 28px; height: 28px; border-radius: 14px;
-                background: root.profile.active ? Theme.current.accent : transparent;
-                border-width: root.profile.active ? 0px : 2px; border-color: Theme.current.border_soft;
-                animate background { duration: Anim.control_state; }
-                if root.profile.active: IcCheck { x: 4px; y: 4px; width: 20px; height: 20px; fill: Theme.current.on_accent; }
-            }
-        }
-    }
-    forward-focus: row-focus;
-    row-focus := FocusScope {
-        enabled: root.interactive;
-        key-pressed(e) => {
-            if e.text == Key.Return || e.text == " " {
-                SettingsStyle.keyboard-mode = true;
-                if !e.repeat { root.picked(); }
-                return accept;
-            }
-            return reject;
-        }
-    }
-    touch := TouchArea {
-        enabled: root.interactive; width: 100%; height: 100%;
-        mouse-cursor: pointer;
-        clicked => { SettingsStyle.keyboard-mode = false; row-focus.focus(); root.picked(); }
-    }
-}
-
-// A full-width action row in the picker (Add profile, Manage profiles).
-component ProfileActionRow inherits Rectangle {
-    in property <int> kind; // 1 add, 2 manage
+    in property <bool> add: false;
     in property <string> title;
+    in property <string> label: root.title;
+    in property <bool> selected;
     in property <bool> interactive: true;
+    in property <length> face: 96px;
     callback picked();
     accessible-role: button;
-    accessible-label: root.title;
+    accessible-label: root.label;
     accessible-enabled: root.interactive;
+    accessible-checkable: !root.add;
+    accessible-checked: root.selected;
     accessible-action-default => { if root.interactive { root.picked(); } }
-    height: 72px; vertical-stretch: 0;
-    border-radius: 8px;
-    border-width: root.focus-visible ? 2px : 0px;
-    border-color: Theme.current.focus_ring;
-    background: touch.pressed && root.interactive ? Theme.current.settings_control : Theme.current.card;
+    private property <length> name-gap: InterfaceStyle.tv ? 20px : 10px;
+    private property <length> name-height: InterfaceStyle.tv ? 36px : 22px;
+    width: root.face + 16px;
+    height: root.face + root.name-gap + root.name-height + 8px;
     opacity: root.interactive ? 1 : 0.45;
-    private property <bool> focus-visible: root.interactive && SettingsStyle.keyboard-mode && row-focus.has-focus;
+    private property <bool> focus-visible: SettingsStyle.keyboard-mode && tile-focus.has-focus;
     changed focus-visible => {
         if root.focus-visible { SettingsStyle.reveal_control(root.absolute-position.y, root.height, true); }
     }
-    HorizontalLayout {
-        padding: 12px; padding-left: 16px; padding-right: 16px; spacing: 16px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 48px; height: 48px; border-radius: 24px;
-                background: Theme.current.settings_control;
-                if root.kind == 1: IcAdd { x: 11px; y: 11px; width: 26px; height: 26px; fill: Theme.current.text_secondary; }
-                if root.kind == 2: IcSettingsGear { x: 11px; y: 11px; width: 26px; height: 26px; fill: Theme.current.text_secondary; }
-            }
+    face-box := Rectangle {
+        x: (root.width - root.face) / 2; y: 0px; width: root.face; height: root.face;
+        border-radius: InterfaceStyle.tv ? root.face / 2 : Cinema.r-lg;
+        background: root.add ? (touch.feedback-active ? Cinema.hover-wash : transparent) : root.profile.avatar-background;
+        border-width: root.add ? 2px : 0px;
+        border-color: Cinema.line-strong;
+        if !root.add: Text {
+            width: 100%; height: 100%;
+            text: root.profile.initial;
+            color: root.profile.avatar-foreground;
+            font-size: root.face * 0.42;
+            font-weight: 700;
+            horizontal-alignment: center; vertical-alignment: center;
         }
-        Text {
-            horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; wrap: word-wrap;
-            text: root.title; color: Theme.current.text_bright; font-size: 16px; font-weight: 600;
-        }
+        if root.add: IcAdd { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 30px; height: 30px; fill: Theme.current.text_secondary; }
+        if !root.add && touch.feedback-active: Rectangle { border-radius: parent.border-radius; background: Cinema.hover-wash; }
+        FocusRing { visible-focus: root.focus-visible; radius: face-box.border-radius; target-width: face-box.width; target-height: face-box.height; }
     }
-    forward-focus: row-focus;
-    row-focus := FocusScope {
+    // The active profile carries an accent check on the face's corner.
+    if !root.add: Rectangle {
+        x: face-box.x + face-box.width - self.width + 6px; y: -6px;
+        width: 28px; height: 28px; border-radius: 14px;
+        background: Theme.current.primary_button;
+        border-width: 2px; border-color: Theme.current.canvas;
+        opacity: root.selected ? 1 : 0;
+        animate opacity { duration: Anim.control_state; easing: ease-in-out; }
+        IcCheck { x: 6px; y: 6px; width: 16px; height: 16px; fill: Theme.current.on_accent; }
+    }
+    Text {
+        x: 0px; y: root.face + root.name-gap; width: root.width; height: root.name-height;
+        text: root.title;
+        color: root.selected ? Theme.current.text_bright : Theme.current.text_secondary;
+        font-size: InterfaceStyle.tv ? Cinema.fs-title : 15px;
+        font-weight: root.selected ? 700 : 500;
+        horizontal-alignment: center; overflow: elide;
+    }
+    forward-focus: tile-focus;
+    tile-focus := FocusScope {
         enabled: root.interactive;
         key-pressed(e) => {
             if e.text == Key.Return || e.text == " " {
                 SettingsStyle.keyboard-mode = true;
                 if !e.repeat { root.picked(); }
-                return accept;
-            }
-            return reject;
+                accept
+            } else { reject }
         }
     }
-    touch := TouchArea {
-        enabled: root.interactive; width: 100%; height: 100%;
-        mouse-cursor: pointer;
-        clicked => { SettingsStyle.keyboard-mode = false; row-focus.focus(); root.picked(); }
+    touch := ControlTouchArea {
+        enabled: root.interactive; width: 100%; height: 100%; mouse-cursor: pointer;
+        clicked => { SettingsStyle.keyboard-mode = false; tile-focus.focus(); root.picked(); }
     }
 }
 
 // Nova's profile picker and manager: choose who is reading, then Manage
-// profiles for rename/delete, each level pushed with the page motion.
+// profiles, then a profile's own page for rename/delete, each level pushed
+// with the page motion.
 export component ProfilesPage inherits Rectangle {
     in property <bool> interactive: true;
     // Deletion is confirmed by the host's shared destructive-action sheet.
@@ -190,6 +145,7 @@ export component ProfilesPage inherits Rectangle {
     private property <bool> required: ProfilesBridge.require-selection;
     private property <bool> idle: root.interactive && !ProfilesBridge.busy;
     private property <bool> managing: ProfilesBridge.managing && !root.required;
+    private property <bool> detail-open: root.managing && ProfilesBridge.detail-id != "";
     private property <int> editor: ProfilesBridge.editor;
     min-width: 0px;
     min-height: body.preferred-height;
@@ -206,14 +162,25 @@ export component ProfilesPage inherits Rectangle {
     function submit() {
         if root.draft == "" || !root.idle { return; }
         if root.editor == 1 { ProfilesBridge.create-profile(root.draft); }
-        else if root.editor == 2 { ProfilesBridge.rename-profile(root.editing-id, root.draft); }
+        else if root.editor == 2 {
+            ProfilesBridge.rename-profile(root.editing-id, root.draft);
+            if ProfilesBridge.error == "" && ProfilesBridge.detail-id == root.editing-id { ProfilesBridge.detail-name = root.draft; }
+        }
         // The host leaves an error in place when the name is refused.
         if ProfilesBridge.error == "" { root.reset(); }
     }
+    function open-detail(profile: ProfileRow) {
+        ProfilesBridge.error = "";
+        ProfilesBridge.detail-name = profile.name;
+        ProfilesBridge.detail-initial = profile.initial;
+        ProfilesBridge.detail-tint = profile.avatar-background;
+        ProfilesBridge.detail-active = profile.active;
+        ProfilesBridge.detail-id = profile.id;
+    }
 
-    // Each level (list → Manage profiles → editor) enters like a page: 48px
-    // from the right going deeper, 24px from the left coming back.
-    private property <int> level: root.editor > 0 ? 2 : root.managing ? 1 : 0;
+    // Each level (picker → Manage profiles → a profile → editor) enters like
+    // a page: 48px from the right going deeper, 24px from the left coming back.
+    private property <int> level: root.editor > 0 ? 3 : root.detail-open ? 2 : root.managing ? 1 : 0;
     private property <int> shown-level: root.level;
     private property <bool> motion: Anim.enabled && Anim.transitions;
     private property <bool> snap: false;
@@ -235,112 +202,168 @@ export component ProfilesPage inherits Rectangle {
         x: (1.0 - root.enter) * root.enter-from;
         width: root.width; height: root.height;
         opacity: root.enter;
-        spacing: 12px; alignment: start;
+        spacing: 24px; alignment: start;
 
-        Text {
+        if root.required && root.editor == 0: Text {
             min-width: 0px; wrap: word-wrap; color: Theme.current.text_settings;
-            text: root.required ? @tr("Choose a profile to continue.")
-                : root.managing ? @tr("Each profile keeps its own library, history and reading settings.")
-                : @tr("Who's reading?");
+            font-size: InterfaceStyle.tv ? 20px : 15px;
+            text: @tr("Choose a profile to continue.");
         }
-        if ProfilesBridge.error != "": SettingsCard {
-            VerticalLayout { padding: 16px;
-                Text { text: ProfilesBridge.error; color: Theme.current.text_destructive; wrap: word-wrap; min-width: 0px; }
-            }
+        if ProfilesBridge.error != "": HorizontalLayout {
+            padding-left: 16px; padding-right: 16px;
+            Text { text: ProfilesBridge.error; color: Theme.current.text_destructive; wrap: word-wrap; min-width: 0px; }
         }
-        // Picker: tap a profile to switch to it.
-        if root.editor == 0 && !root.managing: VerticalLayout {
-            spacing: 12px; alignment: start;
-            for profile in ProfilesBridge.profiles: ProfileChoiceRow {
-                profile: profile; interactive: root.idle;
+
+        // ---- Startup picker: face tiles ---------------------------------
+        if root.required && root.editor == 0: tiles := Rectangle {
+            property <length> face: InterfaceStyle.tv ? 168px : 96px;
+            property <length> cell: self.face + 16px;
+            property <length> gap: InterfaceStyle.tv ? 56px : 16px;
+            property <length> tile-height: self.face + (InterfaceStyle.tv ? 64px : 40px);
+            property <length> row-gap: InterfaceStyle.tv ? 32px : 20px;
+            property <int> count: ProfilesBridge.profiles.length + 1;
+            property <int> columns: Math.max(2, Math.min(self.count, Math.floor((root.width + self.gap) / (self.cell + self.gap))));
+            property <int> rows: Math.ceil(self.count / self.columns);
+            property <length> grid-width: self.columns * self.cell + (self.columns - 1) * self.gap;
+            height: self.rows * self.tile-height + (self.rows - 1) * self.row-gap + 6px;
+            for profile[index] in ProfilesBridge.profiles: ProfileTile {
+                x: (parent.width - tiles.grid-width) / 2 + Math.mod(index, tiles.columns) * (tiles.cell + tiles.gap);
+                y: 6px + Math.floor(index / tiles.columns) * (tiles.tile-height + tiles.row-gap);
+                face: tiles.face;
+                profile: profile; title: profile.name;
+                label: @tr("Use profile: {}", profile.name);
+                selected: profile.active; interactive: root.idle;
                 picked => { ProfilesBridge.select-profile(profile.id); }
             }
-            ProfileActionRow {
-                kind: 1; title: @tr("Add profile"); interactive: root.idle;
+            ProfileTile {
+                x: (parent.width - tiles.grid-width) / 2 + Math.mod(ProfilesBridge.profiles.length, tiles.columns) * (tiles.cell + tiles.gap);
+                y: 6px + Math.floor(ProfilesBridge.profiles.length / tiles.columns) * (tiles.tile-height + tiles.row-gap);
+                face: tiles.face;
+                add: true; title: @tr("Add profile"); interactive: root.idle;
                 picked => { root.begin(1, "", ""); }
             }
-            SettingsCard {
-                HorizontalLayout {
-                    padding: 16px; spacing: 12px;
-                    VerticalLayout {
-                        horizontal-stretch: 1; min-width: 0px; spacing: 4px; alignment: center;
-                        Text { min-width: 0px; wrap: word-wrap; text: @tr("Open the last profile on startup"); color: Theme.current.text_settings; }
-                        Text { min-width: 0px; text: @tr("This device"); color: Theme.current.text_muted; font-size: 12px; }
-                    }
-                    ToggleSwitch {
-                        name: @tr("Open the last profile on startup");
-                        enabled: root.idle;
-                        checked: ProfilesBridge.remember-last;
-                        toggled => { ProfilesBridge.remember-last-changed(!ProfilesBridge.remember-last); }
-                        accessible-action-default => { if self.enabled { ProfilesBridge.remember-last-changed(!ProfilesBridge.remember-last); } }
-                    }
+        }
+
+        // ---- Picker: tap a profile to switch to it ----------------------
+        if !root.required && root.editor == 0 && !root.managing: SettingsGroup {
+            label: @tr("Who's reading?");
+            for profile in ProfilesBridge.profiles: SettingsItemRow {
+                leading: 1;
+                initials: profile.initial;
+                tint: profile.avatar-background;
+                title: profile.name;
+                subtitle: profile.active ? @tr("Current profile") : "";
+                current: profile.active;
+                chevron: false;
+                enabled: root.idle;
+                accessible-label: profile.active ? @tr("Current profile: {}", profile.name) : @tr("Use profile: {}", profile.name);
+                clicked => { ProfilesBridge.select-profile(profile.id); }
+                // The current profile carries a filled check at the end.
+                if profile.active: Rectangle {
+                    x: parent.width - self.width - 16px; y: (parent.height - self.height) / 2;
+                    width: 24px; height: 24px; border-radius: 12px;
+                    background: Theme.current.primary_button;
+                    IcCheck { x: 4px; y: 4px; width: 16px; height: 16px; fill: Theme.current.on_accent; }
                 }
             }
-            if !root.required: ProfileActionRow {
-                kind: 2; title: @tr("Manage profiles"); interactive: root.idle;
-                picked => { ProfilesBridge.error = ""; ProfilesBridge.managing = true; }
+            SettingsActionRow {
+                label: @tr("Add profile"); enabled: root.idle;
+                clicked => { root.begin(1, "", ""); }
             }
         }
-        // Manage profiles: rename and delete, one card per profile.
-        if root.editor == 0 && root.managing: VerticalLayout {
-            spacing: 12px; alignment: start;
-            for profile in ProfilesBridge.profiles: SettingsCard {
-                VerticalLayout {
-                    padding: 16px; spacing: 10px;
-                    HorizontalLayout {
-                        spacing: 16px;
-                        ProfileAvatar { profile: profile; }
-                        VerticalLayout {
-                            horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 4px;
-                            Text { text: profile.name; color: Theme.current.text_bright; font-size: 18px; font-weight: 600; wrap: word-wrap; min-width: 0px; }
-                            if profile.active: Text { text: @tr("Current profile"); color: Theme.current.text_secondary; wrap: word-wrap; min-width: 0px; }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px; alignment: start;
-                        PillButton {
-                            label: @tr("Rename"); accessible-label: @tr("Rename profile: {}", profile.name);
-                            compact: true; btn_min_width: 88px; enabled: root.idle;
-                            clicked => { root.begin(2, profile.id, profile.name); }
-                            // Kit's PillButton exposes no default action itself.
-                            accessible-action-default => { if self.enabled { self.clicked(); } }
-                        }
-                        PillButton {
-                            label: @tr("Delete"); accessible-label: @tr("Delete profile: {}", profile.name);
-                            compact: true; destructive: true; btn_min_width: 88px;
-                            enabled: root.idle && ProfilesBridge.profiles.length > 1;
-                            clicked => { root.delete-requested(profile.id, profile.name); }
-                            accessible-action-default => { if self.enabled { self.clicked(); } }
-                        }
-                    }
+        if root.editor == 0 && !root.managing: SettingsGroup {
+            SettingsToggleRow {
+                title: @tr("Open the last profile on startup");
+                subtitle: @tr("This device");
+                checked: ProfilesBridge.remember-last;
+                enabled: root.idle;
+                toggled(on) => {
+                    ProfilesBridge.remember-last-changed(on);
+                    // Restore the saved value if the write failed.
+                    self.checked = ProfilesBridge.remember-last;
                 }
             }
-            if ProfilesBridge.profiles.length == 1: Text { min-width: 0px; wrap: word-wrap; text: @tr("Keep at least one profile."); color: Theme.current.text_muted; }
-            Text { min-width: 0px; wrap: word-wrap; text: @tr("Profiles sync across your paired devices. Each device chooses its own active profile."); color: Theme.current.text_muted; }
-            ProfileActionRow {
-                kind: 1; title: @tr("Add profile"); interactive: root.idle;
-                picked => { root.begin(1, "", ""); }
-            }
-            ActionButton {
-                text: @tr("Done"); enabled: root.interactive;
-                clicked => { ProfilesBridge.managing = false; ProfilesBridge.error = ""; }
+            if !root.required: SettingsNavRow {
+                title: @tr("Manage profiles"); enabled: root.idle;
+                clicked => { ProfilesBridge.error = ""; ProfilesBridge.detail-id = ""; ProfilesBridge.managing = true; }
             }
         }
-        if root.editor != 0: SettingsCard {
-            VerticalLayout {
-                padding: 16px; spacing: 12px;
-                SectionHeader { label: root.editor == 1 ? @tr("New profile") : @tr("Rename profile"); }
+
+        // ---- Manage profiles: one row per profile -----------------------
+        if root.editor == 0 && root.managing && !root.detail-open: SettingsGroup {
+            note: @tr("Profiles sync across your paired devices. Each device chooses its own active profile.");
+            for profile in ProfilesBridge.profiles: SettingsItemRow {
+                leading: 1;
+                initials: profile.initial;
+                tint: profile.avatar-background;
+                title: profile.name;
+                value: profile.active ? @tr("Current") : "";
+                enabled: root.idle;
+                clicked => { root.open-detail(profile); }
+            }
+            SettingsActionRow {
+                label: @tr("Add profile"); enabled: root.idle;
+                clicked => { root.begin(1, "", ""); }
+            }
+        }
+
+        // ---- A profile's page -------------------------------------------
+        if root.editor == 0 && root.detail-open && !ProfilesBridge.detail-active: SettingsGroup {
+            SettingsActionRow {
+                label: @tr("Switch to this profile"); enabled: root.idle;
+                clicked => {
+                    ProfilesBridge.select-profile(ProfilesBridge.detail-id);
+                    if ProfilesBridge.error == "" { ProfilesBridge.detail-active = true; }
+                }
+            }
+        }
+        if root.editor == 0 && root.detail-open: SettingsGroup {
+            label: @tr("Profile");
+            note: ProfilesBridge.detail-active ? @tr("This is the current profile on this device.") : "";
+            SettingsNavRow {
+                title: @tr("Name");
+                value: ProfilesBridge.detail-name;
+                enabled: root.idle;
+                accessible-label: @tr("Rename profile: {}", ProfilesBridge.detail-name);
+                clicked => { root.begin(2, ProfilesBridge.detail-id, ProfilesBridge.detail-name); }
+            }
+        }
+        if root.editor == 0 && root.detail-open: SettingsGroup {
+            note: ProfilesBridge.profiles.length > 1 ? @tr("Deletes its library, history and settings on every paired device.") : @tr("Keep at least one profile.");
+            SettingsActionRow {
+                label: @tr("Delete profile"); danger: true;
+                accessible-label: @tr("Delete profile: {}", ProfilesBridge.detail-name);
+                enabled: root.idle && ProfilesBridge.profiles.length > 1;
+                clicked => {
+                    let id = ProfilesBridge.detail-id;
+                    let name = ProfilesBridge.detail-name;
+                    // The host's sheet confirms; the list shows either way.
+                    ProfilesBridge.detail-id = "";
+                    root.delete-requested(id, name);
+                }
+            }
+        }
+
+        // ---- Editor: name a new profile or rename one -------------------
+        if root.editor != 0: SettingsGroup {
+            label: root.editor == 1 ? @tr("New profile") : @tr("Rename profile");
+            SettingsFieldRow {
                 ReaderField {
+                    horizontal-stretch: 1;
                     enabled: root.idle;
                     text <=> root.draft;
                     placeholder-text: @tr("Profile name");
                     accepted(value) => { root.submit(); }
                 }
-                HorizontalLayout {
-                    spacing: 8px;
-                    ActionButton { text: @tr("Save"); accent: true; enabled: root.idle && root.draft != ""; clicked => { root.submit(); } }
-                    ActionButton { text: @tr("Cancel"); enabled: root.idle; clicked => { root.reset(); ProfilesBridge.error = ""; } }
-                }
+            }
+            SettingsActionRow {
+                label: root.editor == 1 ? @tr("Add profile") : @tr("Save name");
+                enabled: root.idle && root.draft != "";
+                clicked => { root.submit(); }
+            }
+            SettingsActionRow {
+                label: @tr("Cancel"); enabled: root.idle;
+                clicked => { root.reset(); ProfilesBridge.error = ""; }
             }
         }
     }

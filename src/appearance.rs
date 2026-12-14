@@ -24,6 +24,9 @@ pub(crate) struct Preferences {
     transitions: bool,
     hover: bool,
     navigation_feedback: bool,
+    /// Artwork and details that arrive after a page opens ease in (the
+    /// kit's `Anim.content`); off shows them at once.
+    fade_content: bool,
     library_list_view: bool,
     library_min_cols: i32,
     browse_min_cols: i32,
@@ -42,6 +45,9 @@ pub(crate) struct Preferences {
     /// Image of chapter rows and shelves: 0 the series cover, 1 the
     /// chapter's first page where one is at hand. Device-only too.
     row_image: i32,
+    /// Interface language: 0 English, 1 Croatian (`backend_text::Language`).
+    /// Device-only (see `sync_settings::portable`) and kept by the theme reset.
+    language: i32,
 }
 
 impl Default for Preferences {
@@ -57,6 +63,7 @@ impl Default for Preferences {
             transitions: true,
             hover: true,
             navigation_feedback: true,
+            fade_content: true,
             library_list_view: false,
             library_min_cols: 2,
             browse_min_cols: 3,
@@ -66,6 +73,7 @@ impl Default for Preferences {
             history_view: 0,
             history_shelf_hidden: false,
             row_image: 0,
+            language: 0,
         }
     }
 }
@@ -99,6 +107,7 @@ impl Preferences {
         appearance.set_transitions(self.transitions);
         appearance.set_hover(self.hover);
         appearance.set_navigation_feedback(self.navigation_feedback);
+        appearance.set_fade_content(self.fade_content);
         appearance.set_library_list_view(self.library_list_view);
         appearance.set_library_min_cols(self.library_min_cols.clamp(2, 6));
         appearance.set_browse_min_cols(self.browse_min_cols.clamp(2, 6));
@@ -108,11 +117,15 @@ impl Preferences {
         appearance.set_history_view(self.history_view.clamp(0, 1));
         appearance.set_history_shelf_hidden(self.history_shelf_hidden);
         appearance.set_row_image(self.row_image.clamp(0, 1));
+        let language = nova_reader_ui::backend_text::Language::from_index(self.language);
+        appearance.set_language(language.index());
+        crate::i18n::apply_language(language);
         let anim = ui.global::<Anim>();
         anim.set_enabled(self.animations);
         anim.set_transitions(self.transitions);
         anim.set_hover(self.hover);
         anim.set_nav_slide(self.navigation_feedback);
+        anim.set_content(self.fade_content);
         nova_reader_ui::appearance::apply_theme(ui);
     }
 
@@ -132,6 +145,7 @@ impl Preferences {
             "navigation_feedback" if value == 0 || value == 1 => {
                 self.navigation_feedback = value == 1
             }
+            "fade_content" if value == 0 || value == 1 => self.fade_content = value == 1,
             "library_list_view" if value == 0 || value == 1 => self.library_list_view = value == 1,
             "library_min_cols" if (2..=6).contains(&value) => self.library_min_cols = value,
             "browse_min_cols" if (2..=6).contains(&value) => self.browse_min_cols = value,
@@ -145,6 +159,12 @@ impl Preferences {
                 self.history_shelf_hidden = value == 1
             }
             "row_image" if value == 0 || value == 1 => self.row_image = value,
+            "language"
+                if (0..nova_reader_ui::backend_text::Language::ALL.len() as i32)
+                    .contains(&value) =>
+            {
+                self.language = value
+            }
             _ => return false,
         }
         true
@@ -282,6 +302,7 @@ pub fn init(ui: &AppWindow) -> Result<(), String> {
                 transitions: current.transitions,
                 hover: current.hover,
                 navigation_feedback: current.navigation_feedback,
+                fade_content: current.fade_content,
                 library_list_view: current.library_list_view,
                 library_min_cols: current.library_min_cols,
                 browse_min_cols: current.browse_min_cols,
@@ -291,6 +312,7 @@ pub fn init(ui: &AppWindow) -> Result<(), String> {
                 history_view: current.history_view,
                 history_shelf_hidden: current.history_shelf_hidden,
                 row_image: current.row_image,
+                language: current.language,
                 ..Preferences::default()
             };
             drop(current);

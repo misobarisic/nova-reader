@@ -197,7 +197,7 @@ component RailCard inherits Tap {
         if root.item.poster.width > 0: Image { width: 100%; height: 100%; source: root.item.poster; image-fit: cover; }
         if root.item.bookmarked: Rectangle {
             x: 6px; y: 6px; height: 20px; width: lib-text.preferred-width + 14px; border-radius: 10px;
-            background: Theme.current.accent;
+            background: Theme.current.primary_button;
             lib-text := Text { x: 7px; height: 100%; text: @tr("In library"); font-size: 10px; font-weight: 700; color: Theme.current.on_accent; vertical-alignment: center; }
         }
     }
@@ -931,7 +931,7 @@ export component BrowsePage inherits Rectangle {
                             if k == 1 && root.show-attention && BrowseBridge.attention-count > 0: VerticalLayout {
                                 alignment: center;
                                 Rectangle {
-                                    height: 16px; width: badge.preferred-width + 12px; border-radius: 8px; background: Theme.current.accent;
+                                    height: 16px; width: badge.preferred-width + 12px; border-radius: 8px; background: Theme.current.primary_button;
                                     badge := Text { x: 6px; height: 100%; text: BrowseBridge.attention-count; font-size: 11px; font-weight: 700; color: Theme.current.on_accent; vertical-alignment: center; }
                                 }
                             }

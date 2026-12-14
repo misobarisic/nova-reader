@@ -3,180 +3,172 @@
 // reviewed preview and an undo. The state machine lives in src/backup_actions.rs;
 // this file only shows it and reports the user's choices.
 import { Theme } from "@NovaUiShared";
-import { SettingsCard, SectionHeader, ToggleSwitch, PillButton } from "@NovaUiBase/settings-controls.slint";
+import { SettingsCard } from "@NovaUiBase/settings-controls.slint";
+import { SettingsGroup, SettingsToggleRow } from "@NovaUiBase/look-rows.slint";
+import { SettingsActionRow } from "@NovaUiBase/settings-list.slint";
 import { SettingsRow } from "settings-row.slint";
 import { BackupBridge, BackupOption, BackupMapping } from "@NovaUiShared";
 
-
-
-// PillButton has no default accessibility action of its own; give screen
-// readers and headless tests the same activation a tap performs.
-component BackupButton inherits PillButton {
-    callback activate();
-    clicked => { root.activate(); }
-    accessible-action-default => { if root.enabled { root.activate(); } }
-}
-
-component BackupToggle inherits SettingsRow {
+// A switch row the model owns: a tap asks for the change through `request`,
+// then the row shows the model's answer again, including when the request
+// is refused or changes nothing else.
+component BackupToggle inherits SettingsToggleRow {
+    in property <bool> value;
     in property <bool> interactive: true;
-    in property <bool> checked;
-    callback toggled();
-    // A tap flips the switch's own state. Hand authority back to the model
-    // afterwards, including when the request is refused or changes nothing else.
-    changed checked => { toggle.checked = root.checked; }
-    toggle := ToggleSwitch {
-        name: root.row-title;
-        enabled: root.interactive && !BackupBridge.busy;
-        checked: root.checked;
-        toggled => { root.toggled(); toggle.checked = root.checked; }
-        accessible-action-default => { if self.enabled { root.toggled(); toggle.checked = root.checked; } }
-    }
+    callback request();
+    enabled: root.interactive && !BackupBridge.busy;
+    checked: false;
+    init => { self.checked = root.value; }
+    changed value => { self.checked = root.value; }
+    toggled => { root.request(); self.checked = root.value; }
 }
 
+// The page in Nova's grouped look: export presets and choices, then import
+// with its mapping, preview and undo, then the recovery copies.
 export component BackupPage inherits VerticalLayout {
     in property <bool> interactive: true;
-    spacing: 16px; alignment: start;
+    private property <bool> ready: root.interactive && !BackupBridge.busy;
+    spacing: 24px; alignment: start;
     init => { BackupBridge.opened(); }
 
-    SectionHeader { label: @tr("Export"); }
-    Text {
-        min-width: 0px; wrap: word-wrap; color: Theme.current.text_secondary;
-        text: @tr("Save your profiles and this device's data as one file. Addon credentials are saved in plain text, so keep the file private. Sync identity, paired devices and caches are never included.");
+    SettingsGroup {
+        label: @tr("Export");
+        note: @tr("Save your profiles and this device's data as one file. Addon credentials are saved in plain text, so keep the file private. Sync identity, paired devices and caches are never included.");
+        SettingsActionRow {
+            label: @tr("Everything"); subtitle: @tr("All profiles, their data and settings, addon packages and this device's settings.");
+            enabled: root.ready;
+            clicked => { BackupBridge.export_preset(0); }
+        }
+        SettingsActionRow {
+            label: @tr("Library and reading"); subtitle: @tr("Library, categories, progress, history and bookmarks.");
+            enabled: root.ready;
+            clicked => { BackupBridge.export_preset(1); }
+        }
+        SettingsActionRow {
+            label: @tr("Settings and addons"); subtitle: @tr("Settings, addon configuration and credentials, and addon packages.");
+            enabled: root.ready;
+            clicked => { BackupBridge.export_preset(2); }
+        }
     }
-    SettingsCard {
-        SettingsRow {
-            row-title: @tr("Everything"); row-desc: @tr("All profiles, their data and settings, addon packages and this device's settings.");
-            BackupButton { label: @tr("Select"); enabled: root.interactive && !BackupBridge.busy; activate => { BackupBridge.export_preset(0); } }
-        }
-        SettingsRow {
-            row-title: @tr("Library and reading"); row-desc: @tr("Library, categories, progress, history and bookmarks.");
-            BackupButton { label: @tr("Select"); enabled: root.interactive && !BackupBridge.busy; activate => { BackupBridge.export_preset(1); } }
-        }
-        SettingsRow {
-            row-title: @tr("Settings and addons"); row-desc: @tr("Settings, addon configuration and credentials, and addon packages.");
-            BackupButton { label: @tr("Select"); enabled: root.interactive && !BackupBridge.busy; activate => { BackupBridge.export_preset(2); } }
-        }
-    }
-    SectionHeader { label: @tr("Profiles"); }
-    SettingsCard {
+    if BackupBridge.export_profiles.length > 0: SettingsGroup {
+        label: @tr("Profiles");
         for option in BackupBridge.export_profiles: BackupToggle {
-            row-title: option.label; row-desc: option.detail; checked: option.checked; interactive: root.interactive;
-            toggled => { BackupBridge.export_toggle("profile", option.id); }
+            title: option.label; subtitle: option.detail; value: option.checked; interactive: root.interactive;
+            request => { BackupBridge.export_toggle("profile", option.id); }
         }
     }
-    SectionHeader { label: @tr("Profile data"); }
-    SettingsCard {
+    if BackupBridge.export_components.length > 0: SettingsGroup {
+        label: @tr("Profile data");
         for option in BackupBridge.export_components: BackupToggle {
-            row-title: option.label; row-desc: option.detail; checked: option.checked; interactive: root.interactive;
-            toggled => { BackupBridge.export_toggle("component", option.id); }
+            title: option.label; subtitle: option.detail; value: option.checked; interactive: root.interactive;
+            request => { BackupBridge.export_toggle("component", option.id); }
         }
     }
-    SectionHeader { label: @tr("This device"); }
-    SettingsCard {
+    if BackupBridge.export_device.length > 0: SettingsGroup {
+        label: @tr("This device");
         for option in BackupBridge.export_device: BackupToggle {
-            row-title: option.label; row-desc: option.detail; checked: option.checked; interactive: root.interactive;
-            toggled => { BackupBridge.export_toggle("device", option.id); }
+            title: option.label; subtitle: option.detail; value: option.checked; interactive: root.interactive;
+            request => { BackupBridge.export_toggle("device", option.id); }
         }
     }
-    BackupButton {
-        label: @tr("Export backup"); primary: true; roomy: true; wrap_label: true;
-        enabled: root.interactive && !BackupBridge.busy;
-        activate => { BackupBridge.export_file(); }
+    SettingsCard {
+        SettingsActionRow {
+            label: @tr("Export backup"); enabled: root.ready;
+            clicked => { BackupBridge.export_file(); }
+        }
     }
 
-    SectionHeader { label: @tr("Import"); }
-    Text {
-        min-width: 0px; wrap: word-wrap; color: Theme.current.text_secondary;
-        text: @tr("Choose a backup file, decide where each profile goes, and review every change before it is applied. Older metadata backups still import. The last three imports can be undone.");
-    }
-    BackupButton {
-        label: BackupBridge.importing ? @tr("Choose another file") : @tr("Choose backup file"); roomy: true; wrap_label: true;
-        enabled: root.interactive && !BackupBridge.busy;
-        activate => { BackupBridge.import_file(); }
+    SettingsGroup {
+        label: @tr("Import");
+        note: @tr("Choose a backup file, decide where each profile goes, and review every change before it is applied. Older metadata backups still import. The last three imports can be undone.");
+        SettingsActionRow {
+            label: BackupBridge.importing ? @tr("Choose another file") : @tr("Choose backup file");
+            subtitle: BackupBridge.importing ? BackupBridge.file_label : "";
+            enabled: root.ready;
+            clicked => { BackupBridge.import_file(); }
+        }
     }
     if BackupBridge.importing: VerticalLayout {
-        spacing: 16px; alignment: start;
-        if BackupBridge.file_label != "": Text {
-            min-width: 0px; wrap: word-wrap; color: Theme.current.text_settings; text: BackupBridge.file_label;
-        }
-        SectionHeader { label: @tr("Profiles"); }
-        SettingsCard {
+        spacing: 24px; alignment: start;
+        SettingsGroup {
+            label: @tr("Profiles");
             for option in BackupBridge.profiles: BackupToggle {
-                row-title: option.label; row-desc: option.detail; checked: option.checked; interactive: root.interactive;
-                toggled => { BackupBridge.import_toggle("profile", option.id); }
+                title: option.label; subtitle: option.detail; value: option.checked; interactive: root.interactive;
+                request => { BackupBridge.import_toggle("profile", option.id); }
             }
-            for mapping in BackupBridge.mappings: SettingsRow {
-                row-title: mapping.label; row-desc: mapping.target;
-                BackupButton {
-                    label: @tr("Change"); enabled: root.interactive && !BackupBridge.busy;
-                    activate => { BackupBridge.cycle_target(mapping.id); }
-                }
+            // Each pick moves the profile to the next target.
+            for mapping in BackupBridge.mappings: SettingsActionRow {
+                label: mapping.label; subtitle: mapping.target;
+                enabled: root.ready;
+                accessible-description: @tr("Change");
+                clicked => { BackupBridge.cycle_target(mapping.id); }
             }
         }
         SettingsCard {
             BackupToggle {
-                row-title: @tr("Replace selected data"); checked: BackupBridge.replace; interactive: root.interactive && !BackupBridge.undoing;
-                row-desc: BackupBridge.replace
+                title: @tr("Replace selected data"); value: BackupBridge.replace; interactive: root.interactive && !BackupBridge.undoing;
+                subtitle: BackupBridge.replace
                     ? @tr("Records that are not in the backup are deleted from the selected data. Deletions sync to your other devices.")
                     : @tr("Missing records are added and conflicting local values are kept. Newer reading progress wins.");
-                toggled => { BackupBridge.mode_changed(!BackupBridge.replace); }
+                request => { BackupBridge.mode_changed(!BackupBridge.replace); }
             }
         }
-        SectionHeader { label: @tr("Profile data"); }
-        SettingsCard {
+        SettingsGroup {
+            label: @tr("Profile data");
             for option in BackupBridge.components: BackupToggle {
-                row-title: option.label; row-desc: option.detail; checked: option.checked; interactive: root.interactive && !BackupBridge.undoing;
-                toggled => { BackupBridge.import_toggle("component", option.id); }
+                title: option.label; subtitle: option.detail; value: option.checked; interactive: root.interactive && !BackupBridge.undoing;
+                request => { BackupBridge.import_toggle("component", option.id); }
             }
         }
-        if BackupBridge.device_components.length > 0: SectionHeader { label: @tr("This device"); }
-        if BackupBridge.device_components.length > 0: SettingsCard {
+        if BackupBridge.device_components.length > 0: SettingsGroup {
+            label: @tr("This device");
             for option in BackupBridge.device_components: BackupToggle {
-                row-title: option.label; row-desc: option.detail; checked: option.checked; interactive: root.interactive && !BackupBridge.undoing;
-                toggled => { BackupBridge.import_toggle("device", option.id); }
+                title: option.label; subtitle: option.detail; value: option.checked; interactive: root.interactive && !BackupBridge.undoing;
+                request => { BackupBridge.import_toggle("device", option.id); }
             }
         }
-        if BackupBridge.conflicts.length > 0: SectionHeader { label: @tr("Use backup for conflicts"); }
-        if BackupBridge.conflicts.length > 0: SettingsCard {
+        if BackupBridge.conflicts.length > 0: SettingsGroup {
+            label: @tr("Use backup for conflicts");
             for option in BackupBridge.conflicts: BackupToggle {
-                row-title: option.label; checked: option.checked; interactive: root.interactive;
-                toggled => { BackupBridge.import_toggle("conflict", option.id); }
+                title: option.label; value: option.checked; interactive: root.interactive;
+                request => { BackupBridge.import_toggle("conflict", option.id); }
             }
         }
-        if BackupBridge.preview_rows.length > 0: SectionHeader { label: @tr("Review"); }
-        if BackupBridge.preview_rows.length > 0: SettingsCard {
+        if BackupBridge.preview_rows.length > 0: SettingsGroup {
+            label: @tr("Review");
             for row in BackupBridge.preview_rows: SettingsRow {
                 row-desc: row; full-width-text: true; accessible-role: text; accessible-label: row;
             }
         }
-        Text {
-            min-width: 0px; wrap: word-wrap; color: Theme.current.text_settings;
-            text: @tr("Imported changes, including deletions, sync to your paired devices. The file's addon credentials are applied as they are.");
-        }
-        BackupButton {
-            label: BackupBridge.preview_ready ? (BackupBridge.undoing ? @tr("Undo reviewed changes") : @tr("Import reviewed changes")) : @tr("Review changes");
-            primary: true; roomy: true; wrap_label: true;
-            enabled: root.interactive && !BackupBridge.busy;
-            activate => { if BackupBridge.preview_ready { BackupBridge.apply_import(); } else { BackupBridge.build_preview(); } }
-        }
-        if BackupBridge.preview_ready: BackupButton {
-            label: @tr("Review again"); roomy: true; wrap_label: true;
-            enabled: root.interactive && !BackupBridge.busy;
-            activate => { BackupBridge.build_preview(); }
+        SettingsGroup {
+            note: @tr("Imported changes, including deletions, sync to your paired devices. The file's addon credentials are applied as they are.");
+            SettingsActionRow {
+                label: BackupBridge.preview_ready ? (BackupBridge.undoing ? @tr("Undo reviewed changes") : @tr("Import reviewed changes")) : @tr("Review changes");
+                enabled: root.ready;
+                clicked => { if BackupBridge.preview_ready { BackupBridge.apply_import(); } else { BackupBridge.build_preview(); } }
+            }
+            if BackupBridge.preview_ready: SettingsActionRow {
+                label: @tr("Review again");
+                enabled: root.ready;
+                clicked => { BackupBridge.build_preview(); }
+            }
         }
     }
     if BackupBridge.status != "": SettingsCard {
-        SettingsRow { row-desc: BackupBridge.status; full-width-text: true; }
+        SettingsRow { row-desc: BackupBridge.status; full-width-text: true; accessible-role: text; accessible-label: BackupBridge.status; }
     }
-    SectionHeader { label: @tr("Recovery"); }
-    BackupButton {
-        label: @tr("Undo last import"); roomy: true; wrap_label: true;
-        enabled: root.interactive && !BackupBridge.busy && BackupBridge.can_undo;
-        activate => { BackupBridge.undo(); }
-    }
-    BackupButton {
-        label: @tr("Delete recovery copies"); roomy: true; wrap_label: true; destructive: true;
-        enabled: root.interactive && !BackupBridge.busy && BackupBridge.can_undo;
-        activate => { BackupBridge.delete_recovery(); }
+    SettingsGroup {
+        label: @tr("Recovery");
+        note: @tr("Made before each import so you can undo it.");
+        SettingsActionRow {
+            label: @tr("Undo last import");
+            enabled: root.ready && BackupBridge.can_undo;
+            clicked => { BackupBridge.undo(); }
+        }
+        SettingsActionRow {
+            label: @tr("Delete recovery copies"); danger: true;
+            enabled: root.ready && BackupBridge.can_undo;
+            clicked => { BackupBridge.delete_recovery(); }
+        }
     }
 }

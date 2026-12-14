@@ -15,7 +15,7 @@ import { DetailHero } from "detail-hero.slint";
 import { DownloadsPanel, DownloadEntry } from "downloads.slint";
 export { DownloadEntry } from "downloads.slint";
 import { ChapterRow } from "chapter-row.slint";
-import { CinemaIconButton, CinemaChip } from "cinema-controls.slint";
+import { CinemaIconButton, CinemaChip, CinemaFocusRing } from "cinema-controls.slint";
 import { SettingsCard } from "@NovaUiBase/settings-controls.slint";
 import { TimelineHost } from "timeline-host.slint";
 import { BrowseHost } from "browse-host.slint";
@@ -31,6 +31,7 @@ import { SaveConflictSheet } from "save-conflict-sheet.slint";
 import { ActionConfirmSheet } from "action-confirm-sheet.slint";
 import { SaveImageSheet, SaveImageSource } from "save-image-sheet.slint";
 import { ChapterSelectionBar } from "chapter-selection-bar.slint";
+import { ChapterToolbar } from "chapter-toolbar.slint";
 import { TitleMenu } from "title-menu.slint";
 import { DownloadIconButton } from "download-controls.slint";
 export { SaveImageSource } from "save-image-sheet.slint";
@@ -305,10 +306,31 @@ export component AppWindow inherits Window {
     in-out property <bool> detail-gallery-single;
     in-out property <length> detail-scroll-y: 0px;
     in-out property <bool> detail-synopsis-expanded: false;
+    in-out property <bool> detail-genres-expanded: false;
+    // Inline chapter search: the query, and (from `chapter-search-changed`)
+    // which rows match, each row's place among the rows the filter and the
+    // query both show, and how many those are.
+    in-out property <bool> detail-search-open: false;
+    in-out property <string> detail-chapter-query;
+    in property <[bool]> detail-search-match;
+    in property <[int]> detail-rank-search;
+    in property <int> detail-search-count;
+    callback chapter-search-changed();
+    // The sticky title bar takes over once the hero's actions scroll under
+    // the top bar.
+    private property <length> detail-scroll-top: 0px;
+    private property <length> detail-actions-bottom: 400px;
+    private property <bool> detail-sticky: root.section == 5 && root.detail-scroll-top > root.detail-actions-bottom - root.safe-area-insets.top - (root.mobile-ui ? 64px : 76px);
+    private property <float> detail-sticky-mix: root.detail-sticky ? 1 : 0;
+    animate detail-sticky-mix { duration: Anim.enabled && Anim.transitions ? 200ms : 0ms; easing: ease-out; }
+    private property <int> title-menu-start-page: 0;
     private property <bool> detail-restore-pending: false;
     changed detail-series-key => {
         root.detail-scroll-y = 0px;
         root.detail-synopsis-expanded = false;
+        root.detail-genres-expanded = false;
+        root.detail-search-open = false;
+        root.detail-chapter-query = "";
         if root.section == 5 { root.detail-restore-pending = true; root.begin-detail-entry(); }
     }
     in property <string> series-description;
@@ -790,9 +812,14 @@ export component AppWindow inherits Window {
         if BackupBridge.confirm_open { root.resolve-restore-confirm(1); return; }
         if root.download-confirm-open { root.resolve-download-confirm(1); return; }
         if root.export-conflict-open { root.resolve-export-conflict(2); return; }
-        if root.title-menu-open { root.title-menu-open = false; keyboard.focus(); return; }
+        if root.title-menu-open { root.title-menu-open = false; root.title-menu-start-page = 0; keyboard.focus(); return; }
         // Back leaves chapter selection before it leaves the title.
         if root.section == 5 && root.chapter-selecting { root.chapter-selection("clear", -1); return; }
+        if root.section == 5 && root.detail-search-open {
+            root.detail-search-open = false;
+            if root.detail-chapter-query != "" { root.detail-chapter-query = ""; root.chapter-search-changed(); }
+            return;
+        }
         if root.capture-editor-visible {
             root.capture-editor-action(root.capture-editor-preview-mode ? "adjust" : "cancel"); return;
         }
@@ -813,6 +840,7 @@ export component AppWindow inherits Window {
         if root.entry-menu-visible { root.close-entry-menu(); return; }
         if root.section == 23 { root.overview-back(); return; }
         if root.reader-context-visible { root.close-reader-context(); return; }
+        if root.section == 0 && LibraryBridge.filters-open { LibraryBridge.filters-open = false; return; }
         if root.section == 0 && root.library-search-open { root.close-library-search(); return; }
         if ((root.section == 5 && root.detail-origin == 3) || root.section == 8) && root.source-catalog-open { root.return-to-catalogue(); return; }
         if root.section == 3 && root.source-catalog-open && root.source-filters-open { root.source-filters-open = false; return; }
@@ -939,6 +967,7 @@ export component AppWindow inherits Window {
                             }
                             changed content-y => {
                                 if root.section == 5 && !root.detail-restore-pending && !root.busy { root.detail-scroll-y = self.content-y; }
+                                root.detail-scroll-top = root.section == 5 ? -self.content-y : 0px;
                             }
                             Timer { interval: 16ms; running: root.detail-restore-pending && root.section == 5; triggered => { page-scroll.content-y = root.detail-scroll-y; root.detail-restore-pending = false; } }
                             min-width: 0px;
@@ -977,7 +1006,16 @@ export component AppWindow inherits Window {
                                     reading-status: root.series-reading-status; reading-status-kind: root.series-reading-status-kind;
                                     poster: root.series-poster; backdrop: root.series-backdrop; in-library: root.in-library; can-resume: root.items.length > 0;
                                     narrow: root.mobile-ui; scroll-y: page-scroll.content-y;
+                                    chapter-count: root.items.length;
+                                    can-download: root.detail-all-to-download > 0 || root.items.length > 0;
                                     expanded <=> root.detail-synopsis-expanded;
+                                    genres-expanded <=> root.detail-genres-expanded;
+                                    init => { root.detail-actions-bottom = self.actions-bottom; }
+                                    changed actions-bottom => { root.detail-actions-bottom = self.actions-bottom; }
+                                    download(right, bottom) => {
+                                        root.title-menu-start-page = 1;
+                                        root.open-title-menu(root.detail-series-key, root.series-title, root.in-library, right, bottom, right);
+                                    }
                                     resume => { root.detail-scroll-y = page-scroll.content-y; root.chapter-step(0); } toggle-library => { if root.in-library { root.ask-confirm("library", "", "", 0, @tr("Remove this title from your library?"), @tr("Remove from library")); } else { root.toggle-library(); } }
                                     request-artwork => { root.request-artwork(-1,-1); }
                                 }
@@ -986,50 +1024,26 @@ export component AppWindow inherits Window {
                                     padding-right: root.safe-area-insets.right + (root.mobile-ui ? 20px : 64px);
                                     spacing: 4px;
                                     if root.status != "": Text { text: root.status; color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px; }
-                                    // The header scrolls with the list: the page is one Flickable
-                                    // whose content includes the hero, so it is not pinned.
-                                    // Cinema section header: "N chapters", the unread/new
-                                    // meta, then plain icon buttons for order and selection.
-                                    HorizontalLayout {
-                                        spacing: 12px;
-                                        chapter-count := Text { text: @tr("{n} chapter" | "{n} chapters" % root.items.length); font-size: Cinema.fs-section; font-weight: 700; color: Theme.current.text_primary; vertical-alignment: center; }
-                                        if root.detail-unread-count > 0: chapter-unread := Text {
-                                            min-width: 0px; overflow: elide;
-                                            text: @tr("{} unread", root.detail-unread-count);
-                                            color: Theme.current.text_muted; font-size: Cinema.fs-meta; vertical-alignment: center;
-                                        }
-                                        if root.detail-new-count > 0: chapter-new := Text {
-                                            min-width: 0px; overflow: elide;
-                                            text: (root.detail-unread-count > 0 ? "· " : "") + @tr("{} new", root.detail-new-count);
-                                            color: Theme.current.accent_soft; font-size: Cinema.fs-meta; vertical-alignment: center;
-                                        }
-                                        Rectangle { horizontal-stretch: 1; min-width: 0px; }
-                                        CinemaIconButton {
-                                            label: root.chapters-descending ? @tr("Chapter order: descending") : @tr("Chapter order: ascending");
-                                            icon: root.chapters-descending ? @image-url("../../assets/icons/navigation/sort-descending.svg") : @image-url("../../assets/icons/navigation/sort-ascending.svg");
-                                            clicked => { root.chapter-order-changed(!root.chapters-descending); }
-                                        }
-                                        CinemaIconButton {
-                                            label: @tr("Select chapters");
-                                            icon: @image-url("../../assets/icons/navigation/check.svg");
-                                            enabled: root.items.length > 0;
-                                            clicked => { root.chapter-selection("enter", -1); }
-                                        }
+                                    // The toolbar scrolls with the list: the page is one Flickable
+                                    // whose content includes the hero, so it is not pinned (the
+                                    // sticky title bar carries the progress once it is gone).
+                                    if root.items.length > 0: ChapterToolbar {
+                                        total: root.items.length; unread: root.detail-unread-count;
+                                        downloaded: root.detail-downloaded-count; bookmarked: root.detail-bookmarked-count;
+                                        descending: root.chapters-descending; wide: !root.mobile-ui;
+                                        matches: root.detail-search-count;
+                                        filter <=> root.chapter-filter;
+                                        search-open <=> root.detail-search-open;
+                                        query <=> root.detail-chapter-query;
+                                        order-changed(descending) => { root.chapter-order-changed(descending); }
+                                        select => { root.chapter-selection("enter", -1); }
+                                        search-changed => { root.chapter-search-changed(); }
                                     }
-                                    // Each chip carries its count; the row scrolls sideways when narrow.
-                                    chapter-chips := Flickable {
-                                        height: Cinema.chip-height; min-width: 0px;
-                                        content-width: chip-row.preferred-width; content-height: self.height;
-                                        interactive: self.content-width > self.width;
-                                        chip-row := HorizontalLayout {
-                                            spacing: 8px; height: parent.height;
-                                            CinemaChip { text: @tr("All"); count: root.items.length; selected: root.chapter-filter == 0; clicked => { root.chapter-filter = 0; } }
-                                            CinemaChip { text: @tr("Unread"); count: root.detail-unread-count; selected: root.chapter-filter == 1; clicked => { root.chapter-filter = 1; } }
-                                            CinemaChip { text: @tr("Downloaded"); count: root.detail-downloaded-count; selected: root.chapter-filter == 2; clicked => { root.chapter-filter = 2; } }
-                                            CinemaChip { text: @tr("Bookmarked"); count: root.detail-bookmarked-count; selected: root.chapter-filter == 3; clicked => { root.chapter-filter = 3; } }
-                                        }
+                                    if root.items.length == 0 && !root.busy: Text {
+                                        text: @tr("No chapters yet"); color: Theme.current.text_secondary;
+                                        font-size: Cinema.fs-body; min-width: 0px; wrap: word-wrap;
                                     }
-                                    if root.items.length > 0 && ((root.chapter-filter == 1 && root.detail-unread-count == 0) || (root.chapter-filter == 2 && root.detail-downloaded-count == 0) || (root.chapter-filter == 3 && root.detail-bookmarked-count == 0)): Text {
+                                    if root.items.length > 0 && root.detail-chapter-query == "" && ((root.chapter-filter == 1 && root.detail-unread-count == 0) || (root.chapter-filter == 2 && root.detail-downloaded-count == 0) || (root.chapter-filter == 3 && root.detail-bookmarked-count == 0)): Text {
                                         min-width: 0px;
                                         text: root.chapter-filter == 1 ? @tr("No unread chapters") : root.chapter-filter == 2 ? @tr("No downloaded chapters") : @tr("No bookmarked chapters");
                                         color: Theme.current.text_secondary; wrap: word-wrap;
@@ -1074,7 +1088,9 @@ export component AppWindow inherits Window {
                                     // list; rows are placed by their rank among the shown rows.
                                     Rectangle {
                                         private property <int> columns: !root.mobile-ui && root.width >= 1000px ? 2 : 1;
-                                        private property <int> shown-count: root.chapter-filter == 0 ? root.items.length
+                                        private property <bool> searching: root.detail-chapter-query != "";
+                                        private property <int> shown-count: self.searching ? root.detail-search-count
+                                            : root.chapter-filter == 0 ? root.items.length
                                             : root.chapter-filter == 1 ? root.detail-unread-count
                                             : root.chapter-filter == 2 ? root.detail-downloaded-count : root.detail-bookmarked-count;
                                         private property <length> column-width: (self.width - (self.columns - 1) * 24px) / self.columns;
@@ -1084,8 +1100,10 @@ export component AppWindow inherits Window {
                                         border-radius: Theme.card_corner_radius;
                                         clip: true;
                                         for chapter[i] in root.items: Rectangle {
-                                            private property <bool> shown: root.chapter-filter == 0 || (root.chapter-filter == 1 && !chapter.read) || (root.chapter-filter == 2 && chapter.downloaded) || (root.chapter-filter == 3 && chapter.bookmarked);
-                                            private property <int> rank: root.chapter-filter == 0 ? i
+                                            private property <bool> shown: (root.chapter-filter == 0 || (root.chapter-filter == 1 && !chapter.read) || (root.chapter-filter == 2 && chapter.downloaded) || (root.chapter-filter == 3 && chapter.bookmarked))
+                                                && (!parent.searching || root.detail-search-match[i]);
+                                            private property <int> rank: parent.searching ? root.detail-rank-search[i]
+                                                : root.chapter-filter == 0 ? i
                                                 : root.chapter-filter == 1 ? root.detail-rank-unread[i]
                                                 : root.chapter-filter == 2 ? root.detail-rank-downloaded[i] : root.detail-rank-bookmarked[i];
                                             x: Math.mod(self.rank, parent.columns) * (parent.column-width + 24px);
@@ -1096,6 +1114,7 @@ export component AppWindow inherits Window {
                                                 y: 0px; width: parent.width; height: 68px; visible: parent.shown;
                                                 window-width: root.width; window-height: root.height;
                                                 selecting: root.chapter-selecting;
+                                                up-next: root.resume-chapter != "" && chapter.number == root.resume-chapter && !chapter.read;
                                                 select-requested => { root.chapter-selection("enter", i); }
                                                 toggled => { root.chapter-selection("toggle", i); }
                                                 safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
@@ -1447,15 +1466,71 @@ export component AppWindow inherits Window {
                                 source: @image-url("../../assets/status-bar-scrim.svg"); image-fit: fill;
                                 opacity: Theme.status_bar_gradient / 100;
                             }
+                            // Sticky bar: once the hero's actions scroll away the bar
+                            // fills in and slides the title, progress and the next
+                            // chapter in (200ms, ease-out, 8px).
+                            detail-sticky-fill := Rectangle {
+                                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                                visible: root.detail-sticky-mix > 0;
+                                opacity: root.detail-sticky-mix;
+                                background: Theme.current.artwork_canvas;
+                                Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.current.border_soft; }
+                            }
                             HorizontalLayout {
                                 padding-left: root.safe-area-insets.left + (root.mobile-ui ? 10px : 16px);
                                 padding-right: root.safe-area-insets.right + (root.mobile-ui ? 10px : 16px);
                                 padding-top: root.safe-area-insets.top + (root.mobile-ui ? 10px : 16px);
                                 padding-bottom: root.mobile-ui ? 10px : 16px; spacing: root.mobile-ui ? 6px : 12px;
                                 BackButton { clicked => { root.go-back(); } }
-                                Rectangle { horizontal-stretch: 1; }
+                                Rectangle {
+                                    horizontal-stretch: 1; min-width: 0px;
+                                    if root.detail-sticky-mix > 0: sticky-row := HorizontalLayout {
+                                        y: (1 - root.detail-sticky-mix) * 8px; height: parent.height;
+                                        opacity: root.detail-sticky-mix;
+                                        spacing: 10px;
+                                        VerticalLayout {
+                                            alignment: center; horizontal-stretch: 0;
+                                            Rectangle {
+                                                width: 28px; height: 42px; border-radius: 4px; clip: true;
+                                                background: Theme.current.home_artwork_placeholder;
+                                                if root.series-poster.width > 0: Image { width: 100%; height: 100%; source: root.series-poster; image-fit: cover; }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center; spacing: 1px; horizontal-stretch: 1; min-width: 0px;
+                                            Text { text: root.series-title; color: Theme.current.text_bright; font-size: Cinema.fs-body; font-weight: 700; overflow: elide; min-width: 0px; }
+                                            if root.items.length > 0: Text {
+                                                text: @tr("{} of {} read", root.items.length - root.detail-unread-count, root.items.length);
+                                                color: Theme.current.text_secondary; font-size: Cinema.fs-caption; overflow: elide; min-width: 0px;
+                                            }
+                                        }
+                                        if root.items.length > 0: VerticalLayout {
+                                            alignment: center; horizontal-stretch: 0;
+                                            sticky-resume := Rectangle {
+                                                height: 36px; width: sticky-resume-label.preferred-width + 28px;
+                                                border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+                                                background: sticky-resume-touch.pressed ? Theme.current.accent_pressed : sticky-resume-touch.feedback-active ? Theme.current.accent_hover : Theme.current.primary_button;
+                                                animate background { duration: Anim.hover_fast; }
+                                                accessible-role: button; accessible-label: root.resume-action-label;
+                                                accessible-action-default => { root.chapter-step(0); }
+                                                sticky-resume-label := Text {
+                                                    x: 14px; text: root.resume-chapter != "" ? @tr("Ch. {}", root.resume-chapter) : @tr("Continue");
+                                                    color: Theme.current.on_accent; font-size: Cinema.fs-body; font-weight: 700; vertical-alignment: center;
+                                                    accessible-role: none;
+                                                }
+                                                sticky-resume-touch := ControlTouchArea { enabled: root.detail-sticky; mouse-cursor: pointer; clicked => { root.chapter-step(0); } }
+                                                sticky-resume-focus := FocusScope {
+                                                    enabled: root.detail-sticky;
+                                                    key-pressed(e) => { if (e.text == Key.Return || e.text == " ") && !e.repeat { root.chapter-step(0); return accept; } return reject; }
+                                                }
+                                                CinemaFocusRing { visible-focus: sticky-resume-focus.has-focus && SettingsStyle.keyboard-mode; radius: parent.border-radius; target-width: parent.width; target-height: parent.height; }
+                                            }
+                                        }
+                                    }
+                                }
                                 IconAction { width: 44px; text: @tr("Title options"); icon: @image-url("../../assets/icons/navigation/more.svg"); clicked => {
                                     if root.section == 5 {
+                                        root.title-menu-start-page = 0;
                                         root.open-title-menu(root.detail-series-key, root.series-title, root.in-library, self.absolute-position.x + self.width, self.absolute-position.y + self.height, self.absolute-position.x + self.width);
                                     } else { root.open-entry-menu(root.detail-series-key,root.series-title,root.in-library,self.absolute-position.x,self.absolute-position.y + self.height); }
                                 } }
@@ -1564,7 +1639,7 @@ export component AppWindow inherits Window {
             if event.text == Key.Back && root.section == 0
                 && !SettingsSync.open && !SyncContent.sync_remove_prompt_visible
                 && !root.entry-menu-visible && !root.reader-context-visible
-                && !root.library-search-open {
+                && !root.library-search-open && !LibraryBridge.filters-open {
                 // Slint's Android backend finishes the Activity for an
                 // unhandled system Back. Flush before yielding to that path.
                 root.remember-library-position();
@@ -1642,12 +1717,12 @@ export component AppWindow inherits Window {
         anchor-right: root.title-menu-right; anchor-bottom: root.title-menu-bottom; origin-x: root.title-menu-origin;
         safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
         status: root.title-menu-status; presentation: root.entry-menu-presentation;
-        categories: root.entry-categories;
+        categories: root.entry-categories; start-page: root.title-menu-start-page;
         picked(action) => { root.title-menu-picked(action); }
         category-toggled(id) => { root.entry-action(root.title-menu-key, "category:" + id); }
         // A sheet opened from the menu (a confirmation) owns focus; only
         // give it back to the page when nothing took over.
-        closed => { root.title-menu-open = false; if !root.entry-menu-visible { keyboard.focus(); } }
+        closed => { root.title-menu-open = false; root.title-menu-start-page = 0; if !root.entry-menu-visible { keyboard.focus(); } }
     }
     if root.entry-menu-visible: EntryMenu {
         width: root.width; height: root.height;

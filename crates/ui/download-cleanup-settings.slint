@@ -1,44 +1,41 @@
-// Nova's Downloads cleanup row and category-picker pill grid, with stable IDs.
-import { Theme } from "@NovaUiShared";
-import { SettingsCard, SectionHeader, ToggleSwitch, PillButton } from "@NovaUiBase/settings-controls.slint";
-import { SettingsRow } from "settings-row.slint";
+// Settings → Downloads: the cleanup switch and the excluded categories, in
+// the More menu's grouped look. Each category is a checkable row.
+import { SettingsToggleRow } from "@NovaUiBase/look-rows.slint";
+import { SettingsGroupBox, SettingsGroupNote } from "@NovaUiBase/system-list.slint";
+import { SettingsGroupLabel } from "@NovaUiBase/settings-list.slint";
 import { EntryCategoryRow } from "@NovaUiShared";
 import { DownloadCleanupSettings } from "@NovaUiShared";
 
 export component DownloadCleanupSettingsPage inherits VerticalLayout {
     in property <bool> interactive: true;
-    spacing: 18px; alignment: start;
-    SectionHeader { label: @tr("Cleanup policy"); }
-    SettingsCard { SettingsRow { setting-key: "reader:download-cleanup/enabled";
-        row-title: @tr("Auto-delete read chapters");
-        row-desc: @tr("Delete a downloaded chapter when you finish reading it or mark it read. Local imports are always kept. Applies to future read actions on this device.");
-        ToggleSwitch {
-            name: @tr("Auto-delete read chapters");
+    spacing: 24px; alignment: start;
+    SettingsGroupBox {
+        label: @tr("Cleanup policy");
+        note: @tr("Local imports are always kept. Applies to future read actions on this device.");
+        SettingsToggleRow {
+            setting-key: "reader:download-cleanup/enabled";
+            title: @tr("Auto-delete read chapters");
+            subtitle: @tr("Delete a download once you finish it or mark it read");
             enabled: root.interactive;
             checked: DownloadCleanupSettings.enabled;
             toggled => { DownloadCleanupSettings.changed(""); }
-            accessible-action-default => { if self.enabled { DownloadCleanupSettings.changed(""); } }
         }
-    } }
-    SectionHeader { label: @tr("Excluded categories"); }
-    Text { text: @tr("Keep downloads for titles in any selected category. Exclusions apply only on this device."); color: Theme.current.text_settings; wrap: word-wrap; }
-    if DownloadCleanupSettings.categories.length == 0: Text {
-        text: @tr("Create categories in Settings → Categories, then select them here.");
-        color: Theme.current.text_secondary; wrap: word-wrap;
     }
-    GridLayout {
+    // With no categories yet the group is only its label and the hint: an
+    // empty card would read as a broken list.
+    if DownloadCleanupSettings.categories.length == 0: VerticalLayout {
         spacing: 8px;
-        for category[index] in DownloadCleanupSettings.categories: Rectangle {
-            row: floor(index / (root.width < 430px ? 2 : 3));
-            col: mod(index, root.width < 430px ? 2 : 3);
-            min-width: 0px; height: 48px;
-            PillButton { width: parent.width; height: parent.height; compact: true; wrap_label: true;
-            label: category.label; primary: category.checked; enabled: root.interactive;
-            accessible-role: checkbox; accessible-label: category.label;
-            accessible-checkable: true; accessible-checked: category.checked;
-            clicked => { DownloadCleanupSettings.changed(category.id); }
-            accessible-action-default => { if self.enabled { DownloadCleanupSettings.changed(category.id); } }
-            }
+        HorizontalLayout { padding-left: 6px; padding-right: 6px; SettingsGroupLabel { text: @tr("Excluded categories"); } }
+        SettingsGroupNote { text: @tr("Create categories in Settings → Categories, then select them here."); }
+    }
+    if DownloadCleanupSettings.categories.length > 0: SettingsGroupBox {
+        label: @tr("Excluded categories");
+        note: @tr("Keep downloads for titles in any selected category. Exclusions apply only on this device.");
+        for category in DownloadCleanupSettings.categories: SettingsToggleRow {
+            title: category.label;
+            enabled: root.interactive;
+            checked: category.checked;
+            toggled => { DownloadCleanupSettings.changed(category.id); }
         }
     }
 }

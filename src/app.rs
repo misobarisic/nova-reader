@@ -1407,6 +1407,44 @@ pub(crate) fn publish_chapter_filter_counts(ui: &AppWindow) {
     ui.set_detail_rank_unread(ranks(|row| !row.read));
     ui.set_detail_rank_downloaded(ranks(|row| row.downloaded));
     ui.set_detail_rank_bookmarked(ranks(|row| row.bookmarked));
+    publish_chapter_search(ui, &rows);
+}
+/// Detail's inline chapter search: a chapter matches when its number or
+/// title contains the query (case ignored). Ranks count the rows that both
+/// the current filter and the query show, for the two-column layout.
+fn publish_chapter_search(ui: &AppWindow, rows: &[ItemRow]) {
+    let query = ui.get_detail_chapter_query().trim().to_lowercase();
+    let filter = ui.get_chapter_filter();
+    let matches = rows
+        .iter()
+        .map(|row| {
+            query.is_empty()
+                || row.number.to_lowercase().contains(&query)
+                || row.title.to_lowercase().contains(&query)
+                || row.short_title.to_lowercase().contains(&query)
+        })
+        .collect::<Vec<bool>>();
+    let mut next = 0;
+    let ranks = rows
+        .iter()
+        .zip(&matches)
+        .map(|(row, matched)| {
+            let rank = next;
+            let filtered = match filter {
+                1 => !row.read,
+                2 => row.downloaded,
+                3 => row.bookmarked,
+                _ => true,
+            };
+            if filtered && *matched {
+                next += 1;
+            }
+            rank
+        })
+        .collect::<Vec<i32>>();
+    ui.set_detail_search_match(ModelRc::new(VecModel::from(matches)));
+    ui.set_detail_rank_search(ModelRc::new(VecModel::from(ranks)));
+    ui.set_detail_search_count(next);
 }
 fn has_saved_reading_position(progress: &ReadingProgress) -> bool {
     !progress.completed && !progress.anchor.is_cleared() && !progress.anchor.page_id.is_empty()
@@ -2043,6 +2081,15 @@ impl Controller {
                     .filter(|s| query.is_empty() || s.title.to_lowercase().contains(&query))
                     .cloned()
                     .collect();
+                let (filtered, filter_sheet) = library_view::apply_filters(
+                    &snapshot,
+                    series,
+                    view.library_navigation.filters(),
+                    &counts,
+                    &view.download_states,
+                );
+                series = filtered;
+                filter_sheet.publish(ui);
                 library_view::sort(
                     &mut series,
                     ui.global::<Appearance>().get_library_sort(),
@@ -6654,7 +6701,7 @@ pub fn run(services: Services) -> Result<()> {
     }));
     wire_reader_context(&app, &ui);
     timeline_page::wire(&app, &ui);
-    library_view::wire(&ui);
+    library_view::wire(&app, &ui);
     browse_page::wire(&app, &ui);
     profile_actions::wire(&app, &ui);
     backup_actions::wire(&app, &ui);
@@ -6721,6 +6768,11 @@ pub fn run(services: Services) -> Result<()> {
         .detail_queue_action(&ui, &action));
     wire!(on_chapter_selection, |app, ui, op, index| app
         .chapter_selection(&ui, &op, index));
+    wire!(on_chapter_search_changed, |app, ui| {
+        let _ = app;
+        let rows = ui.get_items().iter().collect::<Vec<_>>();
+        publish_chapter_search(&ui, &rows);
+    });
     wire!(on_chapter_order_changed, |app, ui, descending| {
         let series = app.view().series.as_ref().map(|series| series.id.clone());
         if let Some(series) = series {

@@ -180,7 +180,7 @@ component TimelineLine inherits Rectangle {
         if !root.history: Rectangle {
             x: parent.width - 80px; y: (parent.height - self.height) / 2;
             width: max(26px, badge-text.preferred-width + 16px); height: 24px; border-radius: 12px;
-            background: root.entry.unread > 0 ? Theme.current.accent : Theme.current.hover_overlay;
+            background: root.entry.unread > 0 ? Theme.current.primary_button : Theme.current.hover_overlay;
             badge-text := Text {
                 text: root.entry.unread > 0 ? root.entry.unread : root.entry.count;
                 font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center;

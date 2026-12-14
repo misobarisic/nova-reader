@@ -16,7 +16,7 @@ component CountBadge inherits Rectangle {
     visible: root.fresh || root.unread > 0;
     width: max(self.height, badge-text.preferred-width + 14px); height: 24px;
     border-radius: self.height / 2;
-    background: Theme.current.accent;
+    background: Theme.current.primary_button;
     accessible-role: text;
     accessible-label: root.fresh ? @tr("{} new chapters", root.card.new-count) : @tr("{} unread", root.unread);
     badge-text := Text {
@@ -60,7 +60,7 @@ export component LibraryViewSwitch inherits Rectangle {
 
 component InLibraryPill inherits Rectangle {
     height: 22px; width: in-library-text.preferred-width + 24px;
-    border-radius: min(Theme.button_corner_radius, self.height / 2); background: Theme.current.accent;
+    border-radius: min(Theme.button_corner_radius, self.height / 2); background: Theme.current.primary_button;
     accessible-role: text; accessible-label: @tr("In library");
     Path {
         x: 7px; y: 5px; width: 11px; height: 11px; viewbox-width: 24; viewbox-height: 24;

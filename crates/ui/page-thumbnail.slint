@@ -113,11 +113,11 @@ export component PageThumbnail inherits Rectangle {
         x: 2px; y: image-frame.height + 5px; width: parent.width - 4px; height: 24px; spacing: 4px;
         Text {
             text: root.label; min-width: 0px; overflow: elide;
-            color: root.current ? Theme.current.accent : Theme.current.text_settings;
+            color: root.current ? Theme.current.accent_soft : Theme.current.text_settings;
             font-size: 12px; font-weight: root.current ? 700 : 400; vertical-alignment: center;
         }
         if root.current: Text {
-            text: @tr("Current"); color: Theme.current.accent;
+            text: @tr("Current"); color: Theme.current.accent_soft;
             font-size: 11px; vertical-alignment: center;
         }
     }

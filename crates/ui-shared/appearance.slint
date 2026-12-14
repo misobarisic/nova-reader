@@ -13,6 +13,7 @@ export global Appearance {
     in-out property <bool> transitions: true;
     in-out property <bool> hover: true;
     in-out property <bool> navigation-feedback: true;
+    in-out property <bool> fade-content: true;
     in-out property <bool> library-list-view: false;
     in-out property <int> library-min-cols: 2;
     in-out property <int> browse-min-cols: 3;
@@ -28,6 +29,8 @@ export global Appearance {
     in-out property <bool> history-shelf-hidden: false;
     // Row image of shelves and rows: 0 the series cover, 1 the chapter's page.
     in-out property <int> row-image: 0;
+    // Interface language: 0 English, 1 Croatian (Settings → Display).
+    in-out property <int> language: 0;
     callback setting-changed(string, int);
     callback restore-theme;
 }

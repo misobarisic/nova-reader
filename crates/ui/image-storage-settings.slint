@@ -1,9 +1,13 @@
-// Nova's actual cache controls are owned by Kit; Reader owns labels and durable
-// preferences for independent temporary namespaces and explicit offline jobs.
-import { Dropdown } from "@NovaUiBase/dropdown.slint";
+// Settings → Cache in the More menu's grouped look. Nova's cache controls are
+// owned by Kit; Reader owns the labels and durable preferences for its
+// independent temporary namespaces and explicit offline jobs. Long
+// explanations sit in each group's note; rows keep a short line.
 import { InterfaceStyle, Theme } from "@NovaUiShared";
-import { SettingsCard, SectionHeader } from "@NovaUiBase/settings-controls.slint";
-import { CacheDiskToggle, CacheDiskLimit, CacheCompressionToggle, CacheQualityControl, CacheMemoryControl, CacheResolutionControl, CacheClearControl } from "@NovaUiBase/cache-settings-controls.slint";
+import { SettingsCard } from "@NovaUiBase/settings-controls.slint";
+import { CacheDiskToggle, CacheDiskLimit, CacheCompressionToggle, CacheQualityControl, CacheMemoryControl, CacheResolutionControl } from "@NovaUiBase/cache-settings-controls.slint";
+import { SettingsSegmentRow, SettingsValueRow } from "@NovaUiBase/look-rows.slint";
+import { SettingsActionRow } from "@NovaUiBase/settings-list.slint";
+import { SettingsGroupBox, SettingsGroupNote } from "@NovaUiBase/system-list.slint";
 import { SettingsRow } from "settings-row.slint";
 import { ImageStorageSettings } from "@NovaUiShared";
 
@@ -15,14 +19,21 @@ export component ImageStorageSettingsPage inherits VerticalLayout {
     in property <string> image-cache-status;
     callback image-cache-clear();
     private property <bool> maintenance: root.busy || ImageStorageSettings.chapter-cache-busy || ImageStorageSettings.thumbnail-cache-busy;
-    spacing: 16px; alignment: start;
+    // Cache compression rows need disk caching and the compression switch.
+    private property <bool> cache-locked: !root.interactive || root.maintenance || !ImageStorageSettings.disk-enabled;
+    private property <[string]> formats: [@tr("JPEG"), @tr("WebP"), @tr("AVIF"), @tr("JPEG XL")];
+    private property <length> picker-width: InterfaceStyle.tv ? 220px : 150px;
+    private property <length> numeric-width: Math.min(InterfaceStyle.tv ? 320px : 252px, Math.max(0px, root.width - 32px));
+    spacing: 24px; alignment: start;
     init => { if root.interactive { ImageStorageSettings.chapter-cache-refresh(); ImageStorageSettings.thumbnail-cache-refresh(); } }
     changed interactive => { if root.interactive { ImageStorageSettings.chapter-cache-refresh(); ImageStorageSettings.thumbnail-cache-refresh(); } }
-    SectionHeader { label: @tr("Chapter cache"); }
-    SettingsCard {
+
+    SettingsGroupBox {
+        label: @tr("Chapter cache");
+        note: @tr("Thumbnails share the chapter disk-cache limit. Downloaded chapters and local imports are never removed by the cache.");
         SettingsRow { setting-key: "reader:image-storage/policy/disk_enabled";
             row-title: @tr("Disk caching");
-            row-desc: @tr("Keep viewed chapter pages, thumbnails and artwork on this device to reduce network use. Offline downloads stay independent.");
+            row-desc: @tr("Keep viewed pages and artwork on this device");
             CacheDiskToggle {
                 busy: !root.interactive || root.maintenance;
                 checked <=> ImageStorageSettings.disk-enabled;
@@ -31,8 +42,9 @@ export component ImageStorageSettingsPage inherits VerticalLayout {
         }
         SettingsRow { setting-key: "reader:image-storage/policy/chapter_disk_limit_mb";
             row-title: @tr("Chapter disk-cache limit");
-            row-desc: @tr("Remove older viewed chapters when this limit is exceeded. Downloaded chapters and local imports are preserved.");
+            row-desc: @tr("Older viewed chapters go first");
             CacheDiskLimit {
+                width: root.picker-width;
                 name: @tr("Chapter disk-cache limit"); keyboard-input-enabled: true;
                 model: ImageStorageSettings.disk-limit-names;
                 current-index <=> ImageStorageSettings.chapter-disk-limit-index;
@@ -44,36 +56,38 @@ export component ImageStorageSettingsPage inherits VerticalLayout {
         SettingsRow {
             row-title: @tr("Chapter cache usage");
             row-desc: ImageStorageSettings.chapter-cache-info;
-            CacheClearControl {
-                label: @tr("Clear chapter cache");
-                busy: !root.interactive || root.maintenance;
-                clicked => { ImageStorageSettings.chapter-cache-clear(); }
-            }
         }
         SettingsRow {
             row-title: @tr("Thumbnail cache");
-            row-desc: (ImageStorageSettings.thumbnail-cache-info == "" ? "" : ImageStorageSettings.thumbnail-cache-info + "\n\n")
-                + @tr("Thumbnails share the chapter disk-cache limit. Clear only generated previews; original pages, downloaded chapters and imports stay intact.");
-            CacheClearControl {
-                height: 48px; label: @tr("Clear thumbnails");
-                busy: !root.interactive || root.maintenance;
-                clicked => { ImageStorageSettings.thumbnail-cache-clear(); }
-            }
+            row-desc: ImageStorageSettings.thumbnail-cache-info;
+        }
+        SettingsActionRow {
+            label: @tr("Clear chapter cache");
+            danger: true;
+            enabled: root.interactive;
+            busy: root.maintenance;
+            clicked => { ImageStorageSettings.chapter-cache-clear(); }
+        }
+        SettingsActionRow {
+            label: @tr("Clear thumbnails");
+            subtitle: @tr("Original pages, downloads and imports stay");
+            danger: true;
+            enabled: root.interactive;
+            busy: root.maintenance;
+            clicked => { ImageStorageSettings.thumbnail-cache-clear(); }
         }
     }
-    if ImageStorageSettings.chapter-cache-status != "": Text {
-        text: ImageStorageSettings.chapter-cache-status;
-        color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px;
-    }
-    if ImageStorageSettings.thumbnail-cache-status != "": Text {
-        text: ImageStorageSettings.thumbnail-cache-status;
-        color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px;
-    }
-    SectionHeader { label: @tr("Cache compression"); }
-    SettingsCard {
+    if ImageStorageSettings.chapter-cache-status != "": SettingsGroupNote { text: ImageStorageSettings.chapter-cache-status; }
+    if ImageStorageSettings.thumbnail-cache-status != "": SettingsGroupNote { text: ImageStorageSettings.thumbnail-cache-status; }
+
+    SettingsGroupBox {
+        label: @tr("Cache compression");
+        note: !ImageStorageSettings.disk-enabled || !ImageStorageSettings.cache-enabled
+            ? @tr("Enable disk caching and compression to adjust format and quality.")
+            : @tr("New cached images only; existing files stay unchanged and unsupported images keep their original encoding.");
         SettingsRow { setting-key: "reader:image-storage/cache/enabled";
             row-title: @tr("Compress new cached images");
-            row-desc: @tr("Compress new temporary chapter pages and artwork. Existing files stay unchanged; unsupported images keep their original encoding.");
+            row-desc: @tr("Chapter pages and artwork");
             CacheCompressionToggle {
                 name: @tr("Compress new cached images");
                 disk-enabled: ImageStorageSettings.disk-enabled; busy: !root.interactive || root.maintenance;
@@ -81,20 +95,18 @@ export component ImageStorageSettingsPage inherits VerticalLayout {
                 toggled => { ImageStorageSettings.settings-changed("cache_enabled", self.checked ? 1 : 0); }
             }
         }
-        cache_format_row := SettingsRow { setting-key: "reader:image-storage/cache/format";
-            row-title: @tr("Cache format"); row-desc: @tr("JPEG, WebP, AVIF or JPEG XL for newly cached images.");
-            cache_format := Dropdown {
-                width: Math.min(252px, Math.max(0px, root.width - 32px)); roomy: true;
-                model: [@tr("JPEG"), @tr("WebP"), @tr("AVIF"), @tr("JPEG XL")];
-                enabled: !(!root.interactive || root.maintenance || !ImageStorageSettings.disk-enabled) && ImageStorageSettings.cache-enabled;
-                current-index <=> ImageStorageSettings.cache-format;
-                selected(i) => { ImageStorageSettings.settings-changed("cache_format", self.current-index); }
-            }
+        cache_format_row := SettingsSegmentRow {
+            setting-key: "reader:image-storage/cache/format";
+            title: @tr("Cache format");
+            labels: root.formats;
+            enabled: !root.cache-locked && ImageStorageSettings.cache-enabled;
+            current-index: ImageStorageSettings.cache-format;
+            picked(i) => { ImageStorageSettings.cache-format = i; ImageStorageSettings.settings-changed("cache_format", i); }
         }
         cache_quality_row := SettingsRow { setting-key: "reader:image-storage/cache/quality";
-            row-title: @tr("Cache quality"); row-desc: @tr("Higher values retain more detail and use more disk space.");
+            row-title: @tr("Cache quality"); row-desc: @tr("Higher keeps more detail and uses more space");
             CacheQualityControl {
-                width: Math.min(InterfaceStyle.tv ? 320px : 252px, Math.max(0px, root.width - 32px));
+                width: root.numeric-width;
                 disk-enabled: ImageStorageSettings.disk-enabled; compression-enabled: ImageStorageSettings.cache-enabled;
                 busy: !root.interactive || root.maintenance;
                 name: @tr("Cache quality"); increase-label: @tr("Increase cache quality"); decrease-label: @tr("Decrease cache quality");
@@ -104,63 +116,65 @@ export component ImageStorageSettingsPage inherits VerticalLayout {
         }
         if ImageStorageSettings.cache-format == 1 || ImageStorageSettings.cache-format == 3: cache_lossless_row := SettingsRow { setting-key: "reader:image-storage/cache/lossless_inputs";
             row-title: @tr("Lossless encoding for lossless inputs");
-            row-desc: @tr("Preserve pixels from lossless PNG and WebP inputs. Lossy and unrecognized inputs use the selected quality. Unresized high-depth PNGs keep their original encoding.");
+            row-desc: @tr("Keep PNG and WebP pixels exact");
             CacheCompressionToggle {
                 name: @tr("Lossless encoding for lossless inputs");
-                busy: !root.interactive || root.maintenance || !ImageStorageSettings.disk-enabled || !ImageStorageSettings.cache-enabled;
+                busy: root.cache-locked || !ImageStorageSettings.cache-enabled;
                 checked <=> ImageStorageSettings.cache-lossless-inputs;
                 toggled => { ImageStorageSettings.settings-changed("cache_lossless_inputs", self.checked ? 1 : 0); }
             }
         }
         if ImageStorageSettings.cache-format == 3: cache_transcode_row := SettingsRow { setting-key: "reader:image-storage/cache/jxl_lossless_jpeg";
             row-title: @tr("Losslessly transcode JPEG");
-            row-desc: @tr("Preserve original JPEG data when no resize is needed. Other images follow the cache compression settings.");
+            row-desc: @tr("Keep JPEG data when no resize is needed");
             CacheCompressionToggle {
                 name: @tr("Losslessly transcode cache JPEG");
-                busy: !root.interactive || root.maintenance || !ImageStorageSettings.disk-enabled || !ImageStorageSettings.cache-enabled;
+                busy: root.cache-locked || !ImageStorageSettings.cache-enabled;
                 checked <=> ImageStorageSettings.cache-jxl-lossless-jpeg;
                 toggled => { ImageStorageSettings.settings-changed("cache_jxl_lossless_jpeg", self.checked ? 1 : 0); }
             }
         }
+    }
+
+    SettingsGroupBox {
+        label: @tr("Tall pages");
+        note: @tr("A tall cached page is stored as strips so scrolling decodes only the rows on screen. Strips use the cache format and quality, and need disk caching and cache compression. New pages only.");
         cache_split_row := SettingsRow { setting-key: "reader:image-storage/cache/split_tall_pages";
             row-title: @tr("Split tall pages into strips");
-            row-desc: @tr("Store a tall cached page as separate strips so scrolling decodes only the rows on screen. Strips use the cache format and quality. Needs disk caching and cache compression. New pages only; existing files stay as they are.");
             CacheCompressionToggle {
                 name: @tr("Split tall cached pages into strips");
-                busy: !root.interactive || root.maintenance || !ImageStorageSettings.disk-enabled || !ImageStorageSettings.cache-enabled;
+                busy: root.cache-locked || !ImageStorageSettings.cache-enabled;
                 checked <=> ImageStorageSettings.cache-split-tall-pages;
                 toggled => { ImageStorageSettings.settings-changed("cache_split_tall_pages", self.checked ? 1 : 0); }
             }
         }
-        cache_split_threshold_row := SettingsRow { setting-key: "reader:image-storage/cache/split_threshold_rows";
-            row-title: @tr("Split pages taller than");
-            row-desc: @tr("Rows of the original page. Shorter pages are stored whole.");
-            Dropdown {
-                width: Math.min(252px, Math.max(0px, root.width - 32px)); roomy: true;
-                model: ImageStorageSettings.split-threshold-names;
-                enabled: !(!root.interactive || root.maintenance || !ImageStorageSettings.disk-enabled) && ImageStorageSettings.cache-enabled && ImageStorageSettings.cache-split-tall-pages;
-                current-index <=> ImageStorageSettings.cache-split-threshold-index;
-                selected(i) => { ImageStorageSettings.settings-changed("cache_split_threshold_index", self.current-index); }
-            }
+        cache_split_threshold_row := SettingsValueRow {
+            setting-key: "reader:image-storage/cache/split_threshold_rows";
+            title: @tr("Split pages taller than");
+            subtitle: @tr("Shorter pages are stored whole");
+            choices: ImageStorageSettings.split-threshold-names;
+            current-index: ImageStorageSettings.cache-split-threshold-index;
+            enabled: !root.cache-locked && ImageStorageSettings.cache-enabled && ImageStorageSettings.cache-split-tall-pages;
+            picked(i) => { ImageStorageSettings.cache-split-threshold-index = i; ImageStorageSettings.settings-changed("cache_split_threshold_index", i); }
         }
-        cache_strip_row := SettingsRow { setting-key: "reader:image-storage/cache/strip_rows";
-            row-title: @tr("Strip height");
-            row-desc: @tr("Rows per strip. Smaller strips decode less when scrolling; larger ones compress slightly better.");
-            Dropdown {
-                width: Math.min(252px, Math.max(0px, root.width - 32px)); roomy: true;
-                model: ImageStorageSettings.strip-names;
-                enabled: !(!root.interactive || root.maintenance || !ImageStorageSettings.disk-enabled) && ImageStorageSettings.cache-enabled && ImageStorageSettings.cache-split-tall-pages;
-                current-index <=> ImageStorageSettings.cache-strip-index;
-                selected(i) => { ImageStorageSettings.settings-changed("cache_strip_index", self.current-index); }
-            }
+        cache_strip_row := SettingsValueRow {
+            setting-key: "reader:image-storage/cache/strip_rows";
+            title: @tr("Strip height");
+            subtitle: @tr("Smaller decodes less; larger compresses better");
+            choices: ImageStorageSettings.strip-names;
+            current-index: ImageStorageSettings.cache-strip-index;
+            enabled: !root.cache-locked && ImageStorageSettings.cache-enabled && ImageStorageSettings.cache-split-tall-pages;
+            picked(i) => { ImageStorageSettings.cache-strip-index = i; ImageStorageSettings.settings-changed("cache_strip_index", i); }
         }
     }
-    SectionHeader { label: @tr("Artwork and memory"); }
-    SettingsCard {
+
+    SettingsGroupBox {
+        label: @tr("Artwork and memory");
+        note: @tr("Artwork has its own budget, so viewed chapter pages cannot evict library covers. Covers can be downloaded again; downloads, imports and library data stay when you clear them.");
         SettingsRow { setting-key: "reader:image-storage/policy/artwork_disk_limit_mb";
             row-title: @tr("Artwork disk-cache limit");
-            row-desc: @tr("Artwork has its own budget, so viewed chapter pages cannot evict library covers.");
             CacheDiskLimit {
+                width: root.picker-width;
                 name: @tr("Artwork disk-cache limit"); keyboard-input-enabled: true;
                 model: ImageStorageSettings.disk-limit-names;
                 current-index <=> ImageStorageSettings.artwork-disk-limit-index;
@@ -171,9 +185,9 @@ export component ImageStorageSettingsPage inherits VerticalLayout {
         }
         SettingsRow { setting-key: "reader:image-storage/policy/poster_max_side";
             row-title: @tr("Poster resolution");
-            row-desc: @tr("Limit the longest side of newly processed artwork. Original keeps source dimensions. Chapter pages always keep their original dimensions.");
+            row-desc: @tr("Longest side of new artwork. Pages keep theirs");
             CacheResolutionControl {
-                width: 100%; name: @tr("Poster resolution"); keyboard-input-enabled: true;
+                width: root.picker-width; name: @tr("Poster resolution"); keyboard-input-enabled: true;
                 model: ImageStorageSettings.poster-resolution-names;
                 current-index <=> ImageStorageSettings.poster-resolution-index;
                 busy: !root.interactive || root.maintenance;
@@ -182,9 +196,9 @@ export component ImageStorageSettingsPage inherits VerticalLayout {
         }
         SettingsRow { setting-key: "reader:image-storage/policy/decoded_memory_mb";
             row-title: @tr("Decoded-image budget");
-            row-desc: @tr("Memory available for decoded artwork, independent of disk caching.");
+            row-desc: @tr("Memory for artwork on screen");
             CacheMemoryControl {
-                width: Math.min(InterfaceStyle.tv ? 320px : 252px, Math.max(0px, root.width - 32px));
+                width: root.numeric-width;
                 name: @tr("Decoded-image budget");
                 increase-label: @tr("Increase decoded-image budget"); decrease-label: @tr("Decrease decoded-image budget");
                 enabled: root.interactive;
@@ -194,44 +208,41 @@ export component ImageStorageSettingsPage inherits VerticalLayout {
         }
         SettingsRow {
             row-title: @tr("Artwork cache");
-            row-desc: (root.image-cache-info == "" ? "" : root.image-cache-info + "\n\n")
-                + @tr("Covers are temporary and can be downloaded again. Downloaded chapters, imports and library data stay intact when you clear this cache.");
-            CacheClearControl {
-                label: @tr("Clear artwork cache");
-                busy: !root.interactive || root.maintenance;
-                clicked => { root.image-cache-clear(); }
-            }
+            row-desc: root.image-cache-info;
+        }
+        SettingsActionRow {
+            label: @tr("Clear artwork cache");
+            danger: true;
+            enabled: root.interactive;
+            busy: root.maintenance;
+            clicked => { root.image-cache-clear(); }
         }
     }
-    if root.image-cache-status != "": Text {
-        text: root.image-cache-status;
-        color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px;
-    }
-    SectionHeader { label: @tr("Download compression"); }
-    SettingsCard {
+    if root.image-cache-status != "": SettingsGroupNote { text: root.image-cache-status; }
+
+    SettingsGroupBox {
+        label: @tr("Download compression");
+        note: @tr("Re-encodes new chapter pages at their original dimensions before saving. Existing downloads stay unchanged; unsupported images keep their original encoding.");
         SettingsRow { setting-key: "reader:image-storage/downloads/enabled";
             row-title: @tr("Compress new chapter downloads");
-            row-desc: @tr("Re-encode new chapter pages at their original dimensions before saving. Existing downloads stay unchanged; unsupported images keep their original encoding.");
             CacheCompressionToggle {
                 name: @tr("Compress new chapter downloads");
                 busy: !root.interactive; checked <=> ImageStorageSettings.downloads-enabled;
                 toggled => { ImageStorageSettings.settings-changed("downloads_enabled", self.checked ? 1 : 0); }
             }
         }
-        downloads_format_row := SettingsRow { setting-key: "reader:image-storage/downloads/format";
-            row-title: @tr("Download format"); row-desc: @tr("JPEG, WebP, AVIF or JPEG XL for new offline chapter pages.");
-            downloads_format := Dropdown {
-                width: Math.min(252px, Math.max(0px, root.width - 32px)); roomy: true;
-                model: [@tr("JPEG"), @tr("WebP"), @tr("AVIF"), @tr("JPEG XL")];
-                enabled: !(!root.interactive) && ImageStorageSettings.downloads-enabled;
-                current-index <=> ImageStorageSettings.downloads-format;
-                selected(i) => { ImageStorageSettings.settings-changed("downloads_format", self.current-index); }
-            }
+        downloads_format_row := SettingsSegmentRow {
+            setting-key: "reader:image-storage/downloads/format";
+            title: @tr("Download format");
+            labels: root.formats;
+            enabled: root.interactive && ImageStorageSettings.downloads-enabled;
+            current-index: ImageStorageSettings.downloads-format;
+            picked(i) => { ImageStorageSettings.downloads-format = i; ImageStorageSettings.settings-changed("downloads_format", i); }
         }
         downloads_quality_row := SettingsRow { setting-key: "reader:image-storage/downloads/quality";
-            row-title: @tr("Download quality"); row-desc: @tr("Higher values retain more detail and use more disk space.");
+            row-title: @tr("Download quality"); row-desc: @tr("Higher keeps more detail and uses more space");
             CacheQualityControl {
-                width: Math.min(InterfaceStyle.tv ? 320px : 252px, Math.max(0px, root.width - 32px));
+                width: root.numeric-width;
                 busy: !root.interactive; compression-enabled: ImageStorageSettings.downloads-enabled;
                 name: @tr("Download quality"); increase-label: @tr("Increase download quality"); decrease-label: @tr("Decrease download quality");
                 value <=> ImageStorageSettings.downloads-quality;
@@ -240,7 +251,7 @@ export component ImageStorageSettingsPage inherits VerticalLayout {
         }
         if ImageStorageSettings.downloads-format == 1 || ImageStorageSettings.downloads-format == 3: downloads_lossless_row := SettingsRow { setting-key: "reader:image-storage/downloads/lossless_inputs";
             row-title: @tr("Lossless encoding for lossless inputs");
-            row-desc: @tr("Preserve pixels from lossless PNG and WebP inputs. Lossy and unrecognized inputs use the selected quality. High-depth PNGs keep their original encoding.");
+            row-desc: @tr("Keep PNG and WebP pixels exact");
             CacheCompressionToggle {
                 name: @tr("Lossless encoding for lossless download inputs");
                 busy: !root.interactive || !ImageStorageSettings.downloads-enabled;
@@ -250,7 +261,7 @@ export component ImageStorageSettingsPage inherits VerticalLayout {
         }
         if ImageStorageSettings.downloads-format == 3: downloads_transcode_row := SettingsRow { setting-key: "reader:image-storage/downloads/jxl_lossless_jpeg";
             row-title: @tr("Losslessly transcode JPEG");
-            row-desc: @tr("Preserve original JPEG data when no resize is needed. Other images and resized JPEGs use the selected quality.");
+            row-desc: @tr("Keep JPEG data when no resize is needed");
             CacheCompressionToggle {
                 name: @tr("Losslessly transcode download JPEG");
                 busy: !root.interactive || !ImageStorageSettings.downloads-enabled;
@@ -258,9 +269,13 @@ export component ImageStorageSettingsPage inherits VerticalLayout {
                 toggled => { ImageStorageSettings.settings-changed("downloads_jxl_lossless_jpeg", self.checked ? 1 : 0); }
             }
         }
+    }
+
+    SettingsGroupBox {
+        label: @tr("Tall downloaded pages");
+        note: @tr("Save a tall downloaded page as separate strips so scrolling decodes only the rows on screen. Strips use the download format and quality. Needs download compression. New downloads only; saved chapters are never rewritten, and older versions of Reader cannot open split pages.");
         downloads_split_row := SettingsRow { setting-key: "reader:image-storage/downloads/split_tall_pages";
             row-title: @tr("Split tall pages into strips");
-            row-desc: @tr("Save a tall downloaded page as separate strips so scrolling decodes only the rows on screen. Strips use the download format and quality. Needs download compression. New downloads only; saved chapters are never rewritten, and older versions of Reader cannot open split pages.");
             CacheCompressionToggle {
                 name: @tr("Split tall downloaded pages into strips");
                 busy: !root.interactive || !ImageStorageSettings.downloads-enabled;
@@ -268,27 +283,23 @@ export component ImageStorageSettingsPage inherits VerticalLayout {
                 toggled => { ImageStorageSettings.settings-changed("downloads_split_tall_pages", self.checked ? 1 : 0); }
             }
         }
-        downloads_split_threshold_row := SettingsRow { setting-key: "reader:image-storage/downloads/split_threshold_rows";
-            row-title: @tr("Split pages taller than");
-            row-desc: @tr("Rows of the original page. Shorter pages are saved whole.");
-            Dropdown {
-                width: Math.min(252px, Math.max(0px, root.width - 32px)); roomy: true;
-                model: ImageStorageSettings.split-threshold-names;
-                enabled: root.interactive && ImageStorageSettings.downloads-enabled && ImageStorageSettings.downloads-split-tall-pages;
-                current-index <=> ImageStorageSettings.downloads-split-threshold-index;
-                selected(i) => { ImageStorageSettings.settings-changed("downloads_split_threshold_index", self.current-index); }
-            }
+        downloads_split_threshold_row := SettingsValueRow {
+            setting-key: "reader:image-storage/downloads/split_threshold_rows";
+            title: @tr("Split pages taller than");
+            subtitle: @tr("Shorter pages are saved whole");
+            choices: ImageStorageSettings.split-threshold-names;
+            current-index: ImageStorageSettings.downloads-split-threshold-index;
+            enabled: root.interactive && ImageStorageSettings.downloads-enabled && ImageStorageSettings.downloads-split-tall-pages;
+            picked(i) => { ImageStorageSettings.downloads-split-threshold-index = i; ImageStorageSettings.settings-changed("downloads_split_threshold_index", i); }
         }
-        downloads_strip_row := SettingsRow { setting-key: "reader:image-storage/downloads/strip_rows";
-            row-title: @tr("Strip height");
-            row-desc: @tr("Rows per strip. Smaller strips decode less when scrolling; larger ones compress slightly better.");
-            Dropdown {
-                width: Math.min(252px, Math.max(0px, root.width - 32px)); roomy: true;
-                model: ImageStorageSettings.strip-names;
-                enabled: root.interactive && ImageStorageSettings.downloads-enabled && ImageStorageSettings.downloads-split-tall-pages;
-                current-index <=> ImageStorageSettings.downloads-strip-index;
-                selected(i) => { ImageStorageSettings.settings-changed("downloads_strip_index", self.current-index); }
-            }
+        downloads_strip_row := SettingsValueRow {
+            setting-key: "reader:image-storage/downloads/strip_rows";
+            title: @tr("Strip height");
+            subtitle: @tr("Smaller decodes less; larger compresses better");
+            choices: ImageStorageSettings.strip-names;
+            current-index: ImageStorageSettings.downloads-strip-index;
+            enabled: root.interactive && ImageStorageSettings.downloads-enabled && ImageStorageSettings.downloads-split-tall-pages;
+            picked(i) => { ImageStorageSettings.downloads-strip-index = i; ImageStorageSettings.settings-changed("downloads_strip_index", i); }
         }
     }
 }

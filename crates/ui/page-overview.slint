@@ -120,7 +120,7 @@ component GroupChip inherits Rectangle {
     init => { if root.selected { root.reveal(root.x, root.width); } }
     Rectangle {
         y: 6px; height: 36px; border-radius: 18px;
-        background: root.selected ? Theme.current.accent : touch.pressed ? #ffffff44 : #0000005c;
+        background: root.selected ? Theme.current.primary_button : touch.pressed ? #ffffff44 : #0000005c;
         border-width: focus.has-focus && SettingsStyle.keyboard-mode ? 2px : 1px;
         border-color: focus.has-focus && SettingsStyle.keyboard-mode ? Theme.current.focus_ring : root.selected ? Theme.current.accent : #ffffff3a;
     }

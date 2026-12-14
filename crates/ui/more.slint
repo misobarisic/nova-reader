@@ -1,7 +1,8 @@
 // Reader destinations hosted in Nova's retained More landing/push-page pattern.
 // Layout, SettingsCard/SettingsLink rows and transitions follow Nova b69a1e5.
-import { Theme, Anim, SettingsStyle, SliderGesture } from "@NovaUiShared";
-import { SettingsCard } from "@NovaUiBase/settings-controls.slint";
+import { Theme, Anim, SettingsStyle, SliderGesture, InterfaceStyle, Cinema } from "@NovaUiShared";
+import { SettingsCard, PillButton } from "@NovaUiBase/settings-controls.slint";
+import { SettingsGroupBox } from "@NovaUiBase/system-list.slint";
 import { ScrollView } from "@NovaUiBase/scrollview.slint";
 import { ReaderSettingsForm } from "reader-settings.slint";
 import { PageHeader } from "page-header.slint";
@@ -93,7 +94,7 @@ export component MorePage inherits Rectangle {
         return id == 7 ? @tr("Read your saved chapters") : id == 9 ? @tr("Import chapter archives and image folders")
             : id == 24 ? @tr("Separate libraries, history and settings")
             : id == 19 ? @tr("Reading defaults, navigation and image adjustments")
-            : id == 14 ? @tr("Accent color, backgrounds and card styling") : id == 16 ? @tr("Library and browse layouts")
+            : id == 14 ? @tr("Accent color, backgrounds and card styling") : id == 16 ? @tr("Language, library and browse layouts")
             : id == 15 ? @tr("Animations and motion options") : id == 3 ? @tr("Install, browse and configure source addons")
             : id == 11 ? @tr("Organize your library") : id == 20 ? @tr("Paired devices, reading progress and shared settings")
             : id == 21 ? @tr("Auto-delete read chapters and excluded categories")
@@ -274,7 +275,7 @@ export component MorePage inherits Rectangle {
         // Opened directly (not from a group row) on the wide index: list every section.
         if root.section == 10 && root.two-pane { root.settings-group = 0; }
         // Profiles always opens on the picker.
-        if root.section == 24 { ProfilesBridge.managing = false; ProfilesBridge.editor = 0; }
+        if root.section == 24 { ProfilesBridge.managing = false; ProfilesBridge.detail-id = ""; ProfilesBridge.editor = 0; }
     }
     about-focus := Timer { interval: 1ms; running: false; triggered => {
         self.stop(); if root.section == 13 { about-page.focus_shell(); }
@@ -369,61 +370,84 @@ export component MorePage inherits Rectangle {
                     padding: 18px; padding-bottom: 18px + (root.narrow && Theme.transparent_navbar ? 64px : 0px);
                     spacing: root.two-pane ? 8px : 12px; alignment: start;
                     PageHeader { title: @tr("More"); narrow: root.narrow; show-back: root.narrow; back => { root.navigate(0); } }
-                    // The active profile, with a quick way to switch.
-                    for profile in ProfilesBridge.profiles: Rectangle {
-                        visible: profile.active;
-                        height: profile.active ? 64px : 0px;
+                    // Profile card: the current profile and Switch, as in Nova.
+                    Rectangle {
+                        vertical-stretch: 0;
+                        // Cinema: the raised surface without a border, like the groups.
                         background: Theme.current.card; border-radius: Theme.card_corner_radius;
-                        border-width: 1px; border-color: Theme.current.border_soft;
-                        if profile.active: HorizontalLayout {
-                            padding: 12px; spacing: 12px;
-                            VerticalLayout {
-                                alignment: center;
-                                Rectangle {
-                                    width: 40px; height: 40px; border-radius: 20px;
-                                    background: profile.avatar-background;
-                                    Text { text: profile.initial; color: profile.avatar-foreground; font-size: 18px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        border-width: Theme.true_black ? 1px : 0px; border-color: Theme.current.border_soft;
+                        HorizontalLayout {
+                            // Zero spacing: inactive profiles leave empty slots.
+                            padding-top: 14px; padding-bottom: 14px; padding-left: 16px; padding-right: 16px;
+                            spacing: 0px;
+                            for profile in ProfilesBridge.profiles: HorizontalLayout {
+                                horizontal-stretch: profile.active ? 1 : 0;
+                                spacing: 14px; padding-right: profile.active ? 14px : 0px;
+                                if profile.active: Rectangle {
+                                    width: InterfaceStyle.tv ? 64px : 48px;
+                                    Rectangle {
+                                        width: parent.width; height: self.width; border-radius: self.width / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        background: profile.avatar-background;
+                                        Text { width: 100%; height: 100%; text: profile.initial; color: profile.avatar-foreground; font-size: InterfaceStyle.tv ? 26px : 20px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    }
+                                }
+                                if profile.active: VerticalLayout {
+                                    spacing: 2px; alignment: center; horizontal-stretch: 1; min-width: 0px;
+                                    Text { text: profile.name; font-size: InterfaceStyle.tv ? 26px : 17px; font-weight: 700; color: Theme.current.text_bright; overflow: elide; min-width: 0px; }
+                                    Text { text: @tr("Current profile"); font-size: InterfaceStyle.tv ? 20px : Cinema.fs-meta; color: Cinema.text-meta; overflow: elide; min-width: 0px; }
                                 }
                             }
-                            VerticalLayout {
-                                alignment: center; spacing: 2px; horizontal-stretch: 1; min-width: 0px;
-                                Text { text: profile.name; color: Theme.current.text_bright; font-size: 15px; font-weight: 600; overflow: elide; }
-                                Text { text: @tr("Current profile"); color: Theme.current.text_muted; font-size: 12px; overflow: elide; }
+                            // No profiles yet: say so rather than an empty card.
+                            if ProfilesBridge.profiles.length == 0: VerticalLayout {
+                                spacing: 2px; alignment: center; horizontal-stretch: 1; min-width: 0px; padding-right: 10px;
+                                Text { text: @tr("No profile"); font-size: InterfaceStyle.tv ? 26px : 17px; font-weight: 700; color: Theme.current.text_bright; overflow: elide; min-width: 0px; }
                             }
-                            ActionButton {
-                                text: @tr("Switch"); enabled: root.landing-active || root.two-pane;
+                            Rectangle { horizontal-stretch: 1; min-width: 0px; }
+                            PillButton {
+                                label: @tr("Switch"); compact: !InterfaceStyle.tv;
+                                enabled: root.landing-active || root.two-pane;
+                                y: (parent.height - self.height) / 2;
                                 clicked => { root.pick(24); }
+                                accessible-action-default => { if self.enabled { root.pick(24); } }
                             }
                         }
                     }
                     ReaderField {
                         placeholder-text: @tr("Search settings");
                         search-icon: true;
+                        // TV: the taller field and couch-distance type of the rows below.
+                        prominent: InterfaceStyle.tv; text-size: InterfaceStyle.tv ? 22px : 13px;
                         enabled: root.landing-active || root.two-pane;
                         edited(value) => {
                             root.query = value;
                             if !root.selectable(root.choice) { root.move-choice(1); }
                         }
                     }
-                    if root.two-pane: IndexGroup {
-                        card: false;
-                        for id in root.wide-order: Rectangle {
-                            height: root.shown(id) ? (id >= 200 ? label.height : row.height) : 0px;
-                            visible: root.shown(id);
-                            label := IndexGroupLabel {
-                                width: parent.width; visible: id >= 200;
-                                text: root.title(id);
+                    if root.two-pane: VerticalLayout {
+                        spacing: 0px;
+                        for group[g] in [[9, 24], [19, 14, 16, 15], [20, 21, 3, 11], [18, 12, 22, 17], [13]]: VerticalLayout {
+                            private property <bool> any: root.shown(group[0]) || (group.length > 1 && root.shown(group[1]))
+                                || (group.length > 2 && root.shown(group[2])) || (group.length > 3 && root.shown(group[3]));
+                            spacing: 0px;
+                            if self.any && root.shown(201 + g): IndexGroupLabel {
+                                text: root.title(201 + g);
                             }
-                            row := IndexRow {
-                                width: parent.width; visible: id < 200;
-                                title: root.title(id); icon-kind: root.kit-icon(id);
-                                icon: root.own-icon(id);
-                                destination-id: "more:" + id;
-                                selected: root.section == id;
-                                focused: SettingsStyle.keyboard-mode && root.choice == id && nav-scope.has-focus;
-                                interactive: root.two-pane;
-                                reveal(y, h) => { root.reveal-row(y, h); }
-                                picked => { root.pick(id); }
+                            if self.any && !root.shown(201 + g) && g > 0: Rectangle { height: 8px; }
+                            if self.any: IndexGroup {
+                                for id in group: IndexRow {
+                                    height: root.shown(id) ? (InterfaceStyle.tv ? 72px : 44px) : 0px;
+                                    visible: root.shown(id);
+                                    dense: true;
+                                    title: root.title(id); icon-kind: root.kit-icon(id);
+                                    icon: root.own-icon(id);
+                                    destination-id: "more:" + id;
+                                    selected: root.section == id;
+                                    focused: SettingsStyle.keyboard-mode && root.choice == id && nav-scope.has-focus;
+                                    interactive: root.two-pane;
+                                    reveal(y, h) => { root.reveal-row(y, h); }
+                                    picked => { root.pick(id); }
+                                }
                             }
                         }
                     }
@@ -431,7 +455,7 @@ export component MorePage inherits Rectangle {
                         spacing: 12px;
                         if root.shown(7) || root.shown(9) || root.shown(24): IndexGroup {
                             for id in [7, 9, 24]: IndexRow {
-                                height: root.shown(id) ? 44px : 0px; visible: root.shown(id);
+                                height: root.shown(id) ? (InterfaceStyle.tv ? 72px : 56px) : 0px; visible: root.shown(id);
                                 title: root.title(id); icon-kind: root.kit-icon(id);
                                 icon: root.own-icon(id);
                                 destination-id: id == 7 ? "more:downloads" : id == 9 ? "more:local" : "more:profiles";
@@ -453,7 +477,7 @@ export component MorePage inherits Rectangle {
                         }
                         if root.query != "": IndexGroup {
                             for id in [19, 14, 16, 15, 20, 21, 3, 11, 18, 12, 22, 17]: IndexRow {
-                                height: root.shown(id) ? 44px : 0px; visible: root.shown(id);
+                                height: root.shown(id) ? (InterfaceStyle.tv ? 72px : 56px) : 0px; visible: root.shown(id);
                                 title: root.title(id); icon-kind: root.kit-icon(id);
                                 icon: root.own-icon(id);
                                 trailing: root.group-title(root.group-of(id));
@@ -511,7 +535,7 @@ export component MorePage inherits Rectangle {
                 VerticalLayout {
                     padding: 18px; spacing: 12px; alignment: start;
                     PageHeader {
-                        title: root.child-section == 9 ? @tr("Local chapters") : root.child-section == 24 ? (ProfilesBridge.managing ? @tr("Manage profiles") : @tr("Profiles")) : root.child-section == 10 ? root.group-title(root.settings-group) : @tr("About");
+                        title: root.child-section == 9 ? @tr("Local chapters") : root.child-section == 24 ? (ProfilesBridge.managing && ProfilesBridge.detail-id != "" ? ProfilesBridge.detail-name : ProfilesBridge.managing ? @tr("Manage profiles") : @tr("Profiles")) : root.child-section == 10 ? root.group-title(root.settings-group) : @tr("About");
                         narrow: root.narrow; show-back: !ProfilesBridge.require-selection || root.child-section != 24;
                         back => {
                             if !root.child-active { return; }
@@ -523,69 +547,73 @@ export component MorePage inherits Rectangle {
                     if root.status != "": Text { min-width: 0px; text: root.status; color: Theme.current.text_settings; wrap: word-wrap; }
                     if root.child-section == 9: VerticalLayout {
                         spacing: 12px;
-                        SettingsCard { MenuLink {
-                            interactive: root.child-active; title: @tr("Import a local chapter"); subtitle: @tr("Choose a CBZ or ZIP archive"); icon: @image-url("../../assets/icons/settings/archive-file.svg");
-                            picked => { root.local-import(false); }
-                        } }
-                        SettingsCard { MenuLink {
-                            interactive: root.child-active; title: @tr("Import an image folder"); subtitle: @tr("Choose a folder of chapter pages"); icon: @image-url("../../assets/icons/settings/folder.svg");
-                            picked => { root.local-import(true); }
-                        } }
+                        SettingsGroupBox {
+                            label: @tr("Import");
+                            note: @tr("Imported chapters are read from this device and appear in your library.");
+                            MenuLink {
+                                interactive: root.child-active; title: @tr("Import a local chapter"); subtitle: @tr("Choose a CBZ or ZIP archive"); icon: @image-url("../../assets/icons/settings/archive-file.svg");
+                                picked => { root.local-import(false); }
+                            }
+                            Rectangle { height: 1px; Rectangle { x: 64px; width: parent.width - 64px; background: Cinema.line; } }
+                            MenuLink {
+                                interactive: root.child-active; title: @tr("Import an image folder"); subtitle: @tr("Choose a folder of chapter pages"); icon: @image-url("../../assets/icons/settings/folder.svg");
+                                picked => { root.local-import(true); }
+                            }
+                        }
                     }
                     if root.child-section == 24: ProfilesPage {
                         interactive: root.child-active;
                         delete-requested(id, name) => { root.profile-delete-requested(id, name); }
                     }
-                    if root.child-section == 10: VerticalLayout {
-                        spacing: 12px; alignment: start;
-                        if root.in-group(20): SettingsCard { MenuLink {
+                    if root.child-section == 10: SettingsCard {
+                        if root.in-group(20): MenuLink {
                             interactive: root.child-active; title: @tr("Sync"); subtitle: @tr("Paired devices, reading progress and shared settings"); icon-kind: 7;
                             destination-id: "settings:sync"; picked => { root.pick(20); }
-                        } }
-                        if root.in-group(21): SettingsCard { MenuLink {
+                        }
+                        if root.in-group(21): MenuLink {
                             interactive: root.child-active; title: @tr("Downloads"); subtitle: @tr("Auto-delete read chapters and excluded categories"); icon-kind: 8;
                             picked => { root.pick(21); }
-                        } }
-                        if root.in-group(19): SettingsCard { MenuLink {
+                        }
+                        if root.in-group(19): MenuLink {
                             interactive: root.child-active; title: @tr("Reader"); subtitle: @tr("Reading defaults, navigation and image adjustments"); icon: @image-url("../../assets/icons/settings/reader.svg");
                             picked => { root.pick(19); }
-                        } }
-                        if root.in-group(14): SettingsCard { MenuLink {
+                        }
+                        if root.in-group(14): MenuLink {
                             interactive: root.child-active; title: @tr("Theme"); subtitle: @tr("Accent color, backgrounds and card styling"); icon-kind: 14;
                             picked => { root.pick(14); }
-                        } }
-                        if root.in-group(16): SettingsCard { MenuLink {
+                        }
+                        if root.in-group(16): MenuLink {
                             interactive: root.child-active; title: @tr("Display"); subtitle: @tr("Library and browse layouts"); icon-kind: 3;
                             picked => { root.pick(16); }
-                        } }
-                        if root.in-group(18): SettingsCard { MenuLink {
+                        }
+                        if root.in-group(18): MenuLink {
                             interactive: root.child-active; title: @tr("Screenshots & saved images"); subtitle: @tr("Saved image source, image format, quality and save folders"); icon: @image-url("../../assets/icons/settings/screenshots.svg");
                             picked => { root.pick(18); }
-                        } }
-                        if root.in-group(15): SettingsCard { MenuLink {
+                        }
+                        if root.in-group(15): MenuLink {
                             interactive: root.child-active; title: @tr("Look and feel"); subtitle: @tr("Animations and motion options"); icon-kind: 6;
                             picked => { root.pick(15); }
-                        } }
-                        if root.in-group(3): SettingsCard { MenuLink {
+                        }
+                        if root.in-group(3): MenuLink {
                             interactive: root.child-active; title: @tr("Sources"); subtitle: @tr("Install, browse and configure source addons"); icon-kind: 0;
                             picked => { root.pick(3); }
-                        } }
-                        if root.in-group(11): SettingsCard { MenuLink {
+                        }
+                        if root.in-group(11): MenuLink {
                             interactive: root.child-active; title: @tr("Categories"); subtitle: @tr("Organize your library"); icon-kind: 1;
                             picked => { root.pick(11); }
-                        } }
-                        if root.in-group(12): SettingsCard { MenuLink {
+                        }
+                        if root.in-group(12): MenuLink {
                             interactive: root.child-active; title: @tr("Data"); subtitle: @tr("Backup and import"); icon: @image-url("../../assets/icons/settings/backup.svg");
                             picked => { root.pick(12); }
-                        } }
-                        if root.in-group(22): SettingsCard { MenuLink {
+                        }
+                        if root.in-group(22): MenuLink {
                             interactive: root.child-active; title: @tr("Image limits"); subtitle: @tr("File size, dimensions and decoder memory"); icon: @image-url("../../assets/icons/settings/image-limits.svg");
                             picked => { root.pick(22); }
-                        } }
-                        if root.in-group(17): SettingsCard { MenuLink {
+                        }
+                        if root.in-group(17): MenuLink {
                             interactive: root.child-active; title: @tr("Cache"); subtitle: @tr("Chapter pages, artwork and storage limits"); icon-kind: 2;
                             picked => { root.pick(17); }
-                        } }
+                        }
                     }
 
                 }
@@ -664,12 +692,25 @@ export component MorePage inherits Rectangle {
                         image-cache-info: root.image-cache-info;
                         image-cache-status: root.image-cache-status;
                     }
-                    if root.detail-section == 11: SettingsCard {
-                        VerticalLayout {
-                            padding: 16px; spacing: 12px;
-                            Text { min-width: 0px; text: @tr("Create a category, then assign it from your library."); color: Theme.current.text_settings; wrap: word-wrap; }
-                            ReaderField { enabled: root.detail-active; text <=> root.category-text; placeholder-text: @tr("New category"); accepted(value) => { root.add-category(root.category-text); } }
-                            ActionButton { enabled: root.detail-active; text: @tr("Add category"); clicked => { root.add-category(root.category-text); } }
+                    if root.detail-section == 11: SettingsGroupBox {
+                        label: @tr("Categories");
+                        note: @tr("Create a category, then assign it from your library.");
+                        // New category: the name field and its Add button.
+                        HorizontalLayout {
+                            padding-left: 16px; padding-right: 12px; padding-top: 10px; padding-bottom: 10px;
+                            spacing: 12px;
+                            ReaderField {
+                                horizontal-stretch: 1;
+                                enabled: root.detail-active; text <=> root.category-text; placeholder-text: @tr("New category");
+                                accepted(value) => { root.add-category(root.category-text); }
+                            }
+                            PillButton {
+                                label: @tr("Add"); primary: true; roomy: true; btn_min_width: 72px;
+                                enabled: root.detail-active && root.category-text != "";
+                                accessible-label: @tr("Add category");
+                                clicked => { root.add-category(root.category-text); }
+                                accessible-action-default => { if self.enabled { root.add-category(root.category-text); } }
+                            }
                         }
                     }
                 }

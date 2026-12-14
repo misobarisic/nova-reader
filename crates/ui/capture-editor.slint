@@ -272,6 +272,9 @@ export component CaptureEditor inherits Rectangle {
             visible: !root.copy;
             x: (parent.width - self.width) / 2; y: 12px + footer.error-height;
             width: min(560px, max(1px, parent.width - 24px));
+            // Without this the panel fills the footer and its chip rows spread
+            // out under the action buttons.
+            height: self.preferred-height;
             show-keep: false; enabled: !root.busy;
             format-index <=> root.output-format;
             quality <=> root.output-quality;

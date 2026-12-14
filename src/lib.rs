@@ -27,6 +27,7 @@ mod desktop_dialogs;
 mod download_background;
 pub mod download_cleanup;
 pub mod export_names;
+mod i18n;
 pub mod image_limits;
 mod image_limits_ui;
 pub mod image_storage;

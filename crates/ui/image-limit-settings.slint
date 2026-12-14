@@ -1,22 +1,23 @@
-// Device-local admission limits, separate from retained artwork/cache budgets.
+// Settings → Image limits: device-local admission limits, separate from the
+// retained artwork and cache budgets, in the More menu's grouped look.
 import { Theme } from "@NovaUiShared";
 import { SettingsCard } from "@NovaUiBase/settings-controls.slint";
+import { SettingsActionRow } from "@NovaUiBase/settings-list.slint";
+import { SettingsGroupBox } from "@NovaUiBase/system-list.slint";
 import { SettingsRow } from "settings-row.slint";
-import { ReaderField, ActionButton } from "controls.slint";
+import { ReaderField } from "controls.slint";
 import { ImageLimitSettings } from "@NovaUiShared";
 
 
 export component ImageLimitSettingsPage inherits VerticalLayout {
     in property <bool> interactive: true;
-    spacing: 16px; alignment: start;
-    Text {
-        text: @tr("Limits for each chapter image, including local imports. Larger limits allow larger images and use more memory. All five limits must be met. These settings apply on this device.");
-        color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px;
-    }
-    SettingsCard {
+    spacing: 24px; alignment: start;
+    SettingsGroupBox {
+        label: @tr("Each chapter image");
+        note: @tr("Limits for each chapter image, including local imports. Larger limits allow larger images and use more memory. All five limits must be met. These settings apply on this device.");
         SettingsRow { setting-key: "reader:image-limits/encoded_mib";
             row-title: @tr("File size (MiB)");
-            row-desc: @tr("Maximum encoded size of one image file. Default: 32 MiB.");
+            row-desc: @tr("Default 32 MiB");
             ReaderField {
                 width: 128px; height: 48px; enabled: root.interactive;
                 input-type: number; placeholder-text: @tr("File size in MiB");
@@ -26,7 +27,7 @@ export component ImageLimitSettingsPage inherits VerticalLayout {
         }
         SettingsRow { setting-key: "reader:image-limits/width";
             row-title: @tr("Width (pixels)");
-            row-desc: @tr("Maximum image width. Default: 16,384 pixels.");
+            row-desc: @tr("Default 16,384 pixels");
             ReaderField {
                 width: 128px; height: 48px; enabled: root.interactive;
                 input-type: number; placeholder-text: @tr("Width in pixels");
@@ -36,7 +37,7 @@ export component ImageLimitSettingsPage inherits VerticalLayout {
         }
         SettingsRow { setting-key: "reader:image-limits/height";
             row-title: @tr("Height (pixels)");
-            row-desc: @tr("Maximum image height. Default: 65,536 pixels.");
+            row-desc: @tr("Default 65,536 pixels");
             ReaderField {
                 width: 128px; height: 48px; enabled: root.interactive;
                 input-type: number; placeholder-text: @tr("Height in pixels");
@@ -46,7 +47,7 @@ export component ImageLimitSettingsPage inherits VerticalLayout {
         }
         SettingsRow { setting-key: "reader:image-limits/megapixels";
             row-title: @tr("Megapixels");
-            row-desc: @tr("Maximum width × height, in millions of pixels. Default: 32 MP.");
+            row-desc: @tr("Width × height in millions. Default 32 MP");
             ReaderField {
                 width: 128px; height: 48px; enabled: root.interactive;
                 input-type: number; placeholder-text: @tr("Megapixel limit");
@@ -54,9 +55,13 @@ export component ImageLimitSettingsPage inherits VerticalLayout {
                 accepted(_) => { ImageLimitSettings.apply(); }
             }
         }
+    }
+    SettingsGroupBox {
+        label: @tr("Memory");
+        note: @tr("Per-image decoded pixel and working-buffer allowance. This is separate from the artwork cache budget and is not a cap on total app memory.");
         SettingsRow { setting-key: "reader:image-limits/decoded_mib";
             row-title: @tr("Decoder memory (MiB)");
-            row-desc: @tr("Per-image decoded pixel and working-buffer allowance. This is separate from the artwork cache budget and is not a cap on total app memory. Default: 128 MiB.");
+            row-desc: @tr("Default 128 MiB");
             ReaderField {
                 width: 128px; height: 48px; enabled: root.interactive;
                 input-type: number; placeholder-text: @tr("Decoder memory in MiB");
@@ -65,15 +70,18 @@ export component ImageLimitSettingsPage inherits VerticalLayout {
             }
         }
     }
-    if ImageLimitSettings.message != "": Text {
-        text: ImageLimitSettings.message;
-        color: ImageLimitSettings.error ? Theme.current.accent_soft : Theme.current.text_bright;
-        font-weight: ImageLimitSettings.error ? 700 : 400; wrap: word-wrap; min-width: 0px;
-        accessible-role: text; accessible-label: ImageLimitSettings.message;
+    // Errors read in the error ink, not the accent: it is a warning.
+    if ImageLimitSettings.message != "": HorizontalLayout {
+        padding-left: 6px; padding-right: 6px;
+        Text {
+            text: ImageLimitSettings.message;
+            color: ImageLimitSettings.error ? Theme.current.text_error : Theme.current.text_settings;
+            font-weight: ImageLimitSettings.error ? 600 : 400; wrap: word-wrap; min-width: 0px;
+            accessible-role: text; accessible-label: ImageLimitSettings.message;
+        }
     }
-    HorizontalLayout {
-        spacing: 8px;
-        ActionButton { text: @tr("Restore defaults"); height: 48px; enabled: root.interactive; clicked => { ImageLimitSettings.reset(); } }
-        ActionButton { text: @tr("Apply limits"); height: 48px; accent: true; enabled: root.interactive; clicked => { ImageLimitSettings.apply(); } }
+    SettingsCard {
+        SettingsActionRow { label: @tr("Apply limits"); enabled: root.interactive; clicked => { ImageLimitSettings.apply(); } }
+        SettingsActionRow { label: @tr("Restore defaults"); enabled: root.interactive; clicked => { ImageLimitSettings.reset(); } }
     }
 }

@@ -223,7 +223,7 @@ export component EntryMenu inherits Rectangle {
                 border-color: Theme.current.focus_ring;
                 accessible-role: button; accessible-label: root.editing ? @tr("Done") : @tr("Cancel");
                 accessible-action-default => { root.dismissed(); }
-                Text { text: root.editing ? @tr("Done") : @tr("Cancel"); color: Theme.current.accent; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; }
+                Text { text: root.editing ? @tr("Done") : @tr("Cancel"); color: Theme.current.accent_soft; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; }
                 done-touch := ControlTouchArea { mouse-cursor: pointer; clicked => { root.dismissed(); } }
             }
         }
