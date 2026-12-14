@@ -1,0 +1,34 @@
+# English — the source language of Nova Reader's interface.
+#
+# Every user-facing string in the `.slint` files is written in English inside
+# `@tr("…")`, so a missing entry falls back to the source text (which is the
+# English string). Entries here exist only where they matter: plural forms.
+# The catalog is still required: slint-build refuses to bundle translations
+# when `translations/` holds none, and this file is what registers "en", so
+# `slint::select_bundled_translation("en")` (Settings → Display → Language)
+# succeeds.
+#
+# To add a language: create translations/<code>/LC_MESSAGES/nova-reader-ui.po
+# next to this file, add the matching `backend_text::Language` variant, and
+# generate entries with `slint-tr-extractor --no-default-translation-context`
+# (catalogs are context-free; see crates/ui/build-support.rs).
+msgid ""
+msgstr ""
+"Project-Id-Version: nova-reader-ui\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "{n} chapter"
+msgid_plural "{n} chapters"
+msgstr[0] "{n} chapter"
+msgstr[1] "{n} chapters"
+
+msgid "{n} image"
+msgid_plural "{n} images"
+msgstr[0] "{n} image"
+msgstr[1] "{n} images"
+
+msgid "{n} page"
+msgid_plural "{n} pages"
+msgstr[0] "{n} page"
+msgstr[1] "{n} pages"

@@ -67,8 +67,10 @@ cargo test --workspace --locked
 - Slint access stays on its event loop. Workers fetch/decode, then use
   `slint::invoke_from_event_loop` to publish current-generation results.
 - Keep UI models/properties/callbacks in `crates/ui/app.slint` aligned with
-  `src/app.rs` wiring. Mark user-facing Slint strings with `@tr`; Rust UI strings
-  go through `crates/ui/src/backend_text.rs`.
+  `src/app.rs` wiring. Mark user-facing Slint strings with `@tr` and add their
+  Croatian to `crates/ui/translations/hr/LC_MESSAGES/nova-reader-ui.po`; Rust UI
+  strings go through `crates/ui/src/backend_text.rs` (`tr` table or a helper with
+  a Croatian branch).
 - Reader identities are source-local strings. Fractional chapter numbers and
   expiring URLs must never replace stable series/chapter/page IDs.
 - `nova-storage` currently supports one application directory per process. Use

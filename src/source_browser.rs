@@ -319,12 +319,7 @@ pub fn opened_ago(at: i64, now: i64) -> String {
         3600..86400 => (seconds / 3600, "h"),
         _ => (seconds / 86400, "d"),
     };
-    format!(
-        "{} {amount} {} {}",
-        text::tr("opened"),
-        text::tr(unit),
-        text::tr("ago")
-    )
+    text::opened_ago(amount, unit)
 }
 
 fn persist(stored: &str) -> Result<(), String> {

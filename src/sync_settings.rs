@@ -244,11 +244,15 @@ fn templates() -> BTreeMap<String, Value> {
 }
 fn portable(storage: &str, pointer: &str) -> bool {
     match storage {
-        // How Updates and History are laid out, and which image rows
-        // show, is a choice per device.
+        // How Updates and History are laid out, which image rows show and
+        // the interface language are choices per device.
         "reader:appearance" => !matches!(
             pointer,
-            "/updates_grouping" | "/history_view" | "/history_shelf_hidden" | "/row_image"
+            "/updates_grouping"
+                | "/history_view"
+                | "/history_shelf_hidden"
+                | "/row_image"
+                | "/language"
         ),
         "reader:show-adult" => true,
         "reader:captures" => !matches!(
@@ -1022,6 +1026,7 @@ mod tests {
             "reader:appearance/history_view",
             "reader:appearance/updates_grouping",
             "reader:appearance/row_image",
+            "reader:appearance/language",
         ] {
             assert!(!supported(key, &Value::from(1)), "{key}");
         }

@@ -1,0 +1,2733 @@
+# Croatian (Hrvatski): every `@tr("…")` string of Nova Reader's interface,
+# including the Nova Kit components it shows. English is the source language;
+# a string without an entry falls back to its English text. The catalogs are
+# context-free (see crates/ui/build-support.rs). Shared wording follows Nova's
+# catalog; the register is the formal plural ("vi").
+#
+# Rust-formatted text is translated in crates/ui/src/backend_text.rs.
+msgid ""
+msgstr ""
+"Project-Id-Version: nova-reader-ui\n"
+"Language: hr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "1 result"
+msgstr "1 rezultat"
+
+msgid "1 source"
+msgstr "1 izvor"
+
+msgid "15m"
+msgstr "15 m"
+
+msgid "1m"
+msgstr "1 m"
+
+msgid "30s"
+msgstr "30 s"
+
+msgid "5m"
+msgstr "5 m"
+
+msgid "A cover grid or a list with artwork"
+msgstr "Mreža naslovnica ili popis sa slikama"
+
+msgid "A home for your next chapter."
+msgstr "Mjesto za vaše sljedeće poglavlje."
+
+msgid "A quiet counter and progress line when the controls are hidden"
+msgstr "Diskretan brojač i traka napretka kad su kontrole skrivene"
+
+msgid "A tall cached page is stored as strips so scrolling decodes only the rows on screen. Strips use the cache format and quality, and need disk caching and cache compression. New pages only."
+msgstr "Visoka stranica u predmemoriji pohranjuje se u trakama, pa se pri pomicanju dekodiraju samo retci na zaslonu. Trake koriste format i kvalitetu predmemorije te zahtijevaju predmemoriranje na disku i kompresiju predmemorije. Samo za nove stranice."
+
+msgid "AUTO-SYNC"
+msgstr "AUTOMATSKI"
+
+msgid "AVIF"
+msgstr "AVIF"
+
+msgid "AVIF quality"
+msgstr "AVIF kvaliteta"
+
+msgid "About"
+msgstr "O aplikaciji"
+
+msgid "Accent"
+msgstr "Naglasak"
+
+msgid "Accent color, backgrounds and card styling"
+msgstr "Boja naglaska, pozadine i stil kartica"
+
+msgid "Accent, background and shapes go back to their defaults."
+msgstr "Naglasak, pozadina i oblici vraćaju se na zadane vrijednosti."
+
+msgid "Accept"
+msgstr "Prihvatite"
+
+msgid "Add"
+msgstr "Dodajte"
+
+msgid "Add a device by its endpoint ID"
+msgstr "Dodajte uređaj prema ID-u krajnje točke"
+
+msgid "Add category"
+msgstr "Dodajte kategoriju"
+
+msgid "Add number"
+msgstr "Dodajte broj"
+
+msgid "Add pinned source"
+msgstr "Dodajte prikvačeni izvor"
+
+msgid "Add profile"
+msgstr "Dodaj profil"
+
+msgid "Add to library"
+msgstr "Dodajte u biblioteku"
+
+msgid "Adjust selection"
+msgstr "Prilagodite odabir"
+
+msgid "All"
+msgstr "Sve"
+
+msgid "All enabled"
+msgstr "Svi omogućeni"
+
+msgid "All enabled sources"
+msgstr "Svi omogućeni izvori"
+
+msgid "All profiles, their data and settings, addon packages and this device's settings."
+msgstr "Svi profili, njihovi podaci i postavke, paketi dodataka i postavke ovog uređaja."
+
+msgid "All series"
+msgstr "Sve serije"
+
+msgid "All sources"
+msgstr "Svi izvori"
+
+msgid "All unread"
+msgstr "Sve nepročitano"
+
+msgid "Allow remote control"
+msgstr "Dopustite daljinsko upravljanje"
+
+msgid "Amber"
+msgstr "Jantarna"
+
+msgid "Animations"
+msgstr "Animacije"
+
+msgid "Animations and motion options"
+msgstr "Animacije i opcije kretanja"
+
+msgid "Applies on this device"
+msgstr "Vrijedi na ovom uređaju"
+
+msgid "Apply limits"
+msgstr "Primijenite ograničenja"
+
+msgid "Artwork and memory"
+msgstr "Slike i memorija"
+
+msgid "Artwork cache"
+msgstr "Predmemorija slika"
+
+msgid "Artwork disk-cache limit"
+msgstr "Ograničenje diskovne predmemorije slika"
+
+msgid "Artwork has its own budget, so viewed chapter pages cannot evict library covers. Covers can be downloaded again; downloads, imports and library data stay when you clear them."
+msgstr "Slike imaju vlastito ograničenje, pa pregledane stranice poglavlja ne mogu istisnuti naslovnice iz biblioteke. Naslovnice se mogu ponovno preuzeti; preuzimanja, uvozi i podaci biblioteke ostaju kad ih očistite."
+
+msgid "Ascending"
+msgstr "Uzlazno"
+
+msgid "Ask"
+msgstr "Pitaj"
+
+msgid "Ask before accepting devices"
+msgstr "Pitajte prije prihvaćanja uređaja"
+
+msgid "Auto"
+msgstr "Auto"
+
+msgid "Auto-delete read chapters"
+msgstr "Automatsko brisanje pročitanih poglavlja"
+
+msgid "Auto-delete read chapters and excluded categories"
+msgstr "Automatsko brisanje pročitanih poglavlja i izuzete kategorije"
+
+msgid "Auto-sync while the app is running"
+msgstr "Automatska sinkronizacija dok je aplikacija pokrenuta"
+
+msgid "Automatic"
+msgstr "Automatski"
+
+msgid "Available when using bottom navigation."
+msgstr "Dostupno pri upotrebi donje navigacijske trake."
+
+msgid "Back"
+msgstr "Natrag"
+
+msgid "Back to automatic"
+msgstr "Vratite na automatski"
+
+msgid "Back to sources"
+msgstr "Natrag na izvore"
+
+msgid "Background"
+msgstr "Pozadina"
+
+msgid "Background sync"
+msgstr "Sinkronizacija u pozadini"
+
+msgid "Backup and import"
+msgstr "Sigurnosna kopija i uvoz"
+
+msgid "Behaviour"
+msgstr "Ponašanje"
+
+msgid "Beside each chapter in Updates"
+msgstr "Uz svako poglavlje u Ažuriranjima"
+
+msgid "Best-effort sync while the app is closed. Android schedules it and may delay it — often every 15–60 min, longer in deep Doze."
+msgstr "Sinkronizacija prema mogućnostima dok je aplikacija zatvorena. Android je zakazuje i može je odgoditi — obično svakih 15–60 min, dulje u dubokom Dozeu."
+
+msgid "Black"
+msgstr "Crna"
+
+msgid "Blue"
+msgstr "Plava"
+
+msgid "Bookmark"
+msgstr "Označite"
+
+msgid "Bookmark chapter"
+msgstr "Označite poglavlje"
+
+msgid "Bookmarked"
+msgstr "Označeno"
+
+msgid "Both"
+msgstr "Oboje"
+
+msgid "Brightness"
+msgstr "Svjetlina"
+
+msgid "Browse"
+msgstr "Pregledaj"
+
+msgid "Browse grid columns"
+msgstr "Stupci mreže u Pregledavanju"
+
+msgid "Browse options"
+msgstr "Opcije pregledavanja"
+
+msgid "Buttons"
+msgstr "Gumbi"
+
+msgid "Buttons, chips and icon buttons"
+msgstr "Gumbi, oznake i gumbi s ikonama"
+
+msgid "By size"
+msgstr "Po veličini"
+
+msgid "By title"
+msgstr "Po naslovu"
+
+msgid "CURRENT PROFILE · LOCAL INVENTORY"
+msgstr "TRENUTAČNI PROFIL · LOKALNI PODACI"
+
+msgid "Cache"
+msgstr "Predmemorija"
+
+msgid "Cache compression"
+msgstr "Kompresija predmemorije"
+
+msgid "Cache format"
+msgstr "Format predmemorije"
+
+msgid "Cache quality"
+msgstr "Kvaliteta predmemorije"
+
+msgid "Cached copy when there is one, otherwise the source"
+msgstr "Kopija iz predmemorije ako postoji, inače izvor"
+
+msgid "Cancel"
+msgstr "Odustanite"
+
+msgid "Cancel download"
+msgstr "Otkaži preuzimanje"
+
+msgid "Cancelled"
+msgstr "Otkazano"
+
+msgid "Cards"
+msgstr "Kartice"
+
+msgid "Catalogue layout"
+msgstr "Raspored kataloga"
+
+msgid "Catalogue switches sync with this addon. Source permissions and credentials stay on this device."
+msgstr "Prekidači kataloga sinkroniziraju se s ovim dodatkom. Dopuštenja i pristupni podaci izvora ostaju na ovom uređaju."
+
+msgid "Catalogues"
+msgstr "Katalozi"
+
+msgid "Categories"
+msgstr "Kategorije"
+
+msgid "Categories for {}"
+msgstr "Kategorije za {}"
+
+msgid "Ch. {}"
+msgstr "Pogl. {}"
+
+msgid "Change"
+msgstr "Promijenite"
+
+msgid "Change source"
+msgstr "Promijenite izvor"
+
+msgid "Change status"
+msgstr "Promijeni status"
+
+msgid "Changes sync to your paired devices. Choose a separate value to keep future changes on this device."
+msgstr "Promjene se sinkroniziraju s vašim uparenim uređajima. Odaberite zasebnu vrijednost kako bi buduće promjene ostale na ovom uređaju."
+
+msgid "Chapter"
+msgstr "Poglavlje"
+
+msgid "Chapter cache"
+msgstr "Predmemorija poglavlja"
+
+msgid "Chapter cache usage"
+msgstr "Iskorištenost predmemorije poglavlja"
+
+msgid "Chapter disk-cache limit"
+msgstr "Ograničenje diskovne predmemorije poglavlja"
+
+msgid "Chapter number or title"
+msgstr "Broj ili naslov poglavlja"
+
+msgid "Chapter options"
+msgstr "Opcije poglavlja"
+
+msgid "Chapter order: ascending"
+msgstr "Redoslijed poglavlja: uzlazno"
+
+msgid "Chapter order: descending"
+msgstr "Redoslijed poglavlja: silazno"
+
+msgid "Chapter page"
+msgstr "Stranica poglavlja"
+
+msgid "Chapter pages and artwork"
+msgstr "Stranice poglavlja i slike"
+
+msgid "Chapter pages, artwork and storage limits"
+msgstr "Stranice poglavlja, slike i ograničenja pohrane"
+
+msgid "Chapter progress"
+msgstr "Napredak poglavlja"
+
+msgid "Chapter resolution"
+msgstr "Razlučivost poglavlja"
+
+msgid "Chapter transition"
+msgstr "Prijelaz poglavlja"
+
+msgid "Chapters"
+msgstr "Poglavlja"
+
+msgid "Chapters you read appear here."
+msgstr "Poglavlja koja čitate pojavit će se ovdje."
+
+msgid "Check automatically"
+msgstr "Provjeravaj automatski"
+
+msgid "Check for updates"
+msgstr "Provjeri ažuriranja"
+
+msgid "Check now"
+msgstr "Provjeri sada"
+
+msgid "Checking library…"
+msgstr "Provjera biblioteke…"
+
+msgid "Checking sources…"
+msgstr "Provjera izvora…"
+
+msgid "Checking {0} titles… {1} / {0}"
+msgstr "Provjera naslova ({0})… {1} / {0}"
+
+msgid "Checking…"
+msgstr "Provjera…"
+
+msgid "Choose a CBZ or ZIP archive"
+msgstr "Odaberite CBZ ili ZIP arhivu"
+
+msgid "Choose a backup file, decide where each profile goes, and review every change before it is applied. Older metadata backups still import. The last three imports can be undone."
+msgstr "Odaberite datoteku sigurnosne kopije, odlučite kamo ide svaki profil i pregledajte svaku promjenu prije primjene. Starije sigurnosne kopije metapodataka i dalje se mogu uvesti. Posljednja tri uvoza mogu se poništiti."
+
+msgid "Choose a folder of chapter pages"
+msgstr "Odaberite mapu sa stranicama poglavlja"
+
+msgid "Choose a profile to continue."
+msgstr "Odaberite profil za nastavak."
+
+msgid "Choose another file"
+msgstr "Odaberite drugu datoteku"
+
+msgid "Choose backup file"
+msgstr "Odaberite sigurnosnu kopiju"
+
+msgid "Choose chapter"
+msgstr "Odaberite poglavlje"
+
+msgid "Choose presentation"
+msgstr "Odaberite prikaz"
+
+msgid "Cleanup policy"
+msgstr "Pravila čišćenja"
+
+msgid "Clear"
+msgstr "Očistite"
+
+msgid "Clear all"
+msgstr "Poništite sve"
+
+msgid "Clear all chapter positions"
+msgstr "Obrišite sve pozicije u poglavljima"
+
+msgid "Clear all history?"
+msgstr "Obrisati cijelu povijest?"
+
+msgid "Clear all positions"
+msgstr "Obrišite sve pozicije"
+
+msgid "Clear artwork cache"
+msgstr "Očistite predmemoriju slika"
+
+msgid "Clear cache"
+msgstr "Očisti predmemoriju"
+
+msgid "Clear chapter cache"
+msgstr "Očistite predmemoriju poglavlja"
+
+msgid "Clear every saved reading position for this title?"
+msgstr "Obrisati sve spremljene pozicije čitanja za ovaj naslov?"
+
+msgid "Clear history"
+msgstr "Obrišite povijest"
+
+msgid "Clear progress"
+msgstr "Obrišite napredak"
+
+msgid "Clear search"
+msgstr "Očisti pretragu"
+
+msgid "Clear selection"
+msgstr "Poništite odabir"
+
+msgid "Clear thumbnails"
+msgstr "Obrišite sličice"
+
+msgid "Close"
+msgstr "Zatvori"
+
+msgid "Close chapter search"
+msgstr "Zatvorite pretraživanje poglavlja"
+
+msgid "Close history search"
+msgstr "Zatvorite pretragu povijesti"
+
+msgid "Close inspector"
+msgstr "Zatvorite pregled"
+
+msgid "Close library search"
+msgstr "Zatvorite pretragu biblioteke"
+
+msgid "Close reader settings"
+msgstr "Zatvorite postavke čitača"
+
+msgid "Close selection"
+msgstr "Zatvorite odabir"
+
+msgid "Collapse chapters"
+msgstr "Sažmite poglavlja"
+
+msgid "Collapse reader settings"
+msgstr "Sažmite postavke čitača"
+
+msgid "Color"
+msgstr "Boja"
+
+msgid "Color filter"
+msgstr "Filtar boje"
+
+msgid "Colour"
+msgstr "Boja"
+
+msgid "Compact spacing"
+msgstr "Zbijeni razmaci"
+
+msgid "Completed"
+msgstr "Završeno"
+
+msgid "Compress cached images"
+msgstr "Komprimirajte slike u predmemoriji"
+
+msgid "Compress chapter downloads"
+msgstr "Komprimirajte preuzeta poglavlja"
+
+msgid "Compress images"
+msgstr "Komprimiraj slike"
+
+msgid "Compress new cached images"
+msgstr "Komprimirajte nove slike u predmemoriji"
+
+msgid "Compress new chapter downloads"
+msgstr "Komprimirajte nova preuzeta poglavlja"
+
+msgid "Configure"
+msgstr "Konfigurirajte"
+
+msgid "Confirm remove"
+msgstr "Potvrdite uklanjanje"
+
+msgid "Continue"
+msgstr "Nastavite"
+
+msgid "Continue chapter {}"
+msgstr "Nastavite poglavlje {}"
+
+msgid "Convert"
+msgstr "Pretvorite"
+
+msgid "Convert simple saves"
+msgstr "Pretvorite jednostavna spremanja"
+
+msgid "Cool"
+msgstr "Hladno"
+
+msgid "Copy"
+msgstr "Kopirajte"
+
+msgid "Copy code"
+msgstr "Kopirajte kod"
+
+msgid "Copy image to clipboard"
+msgstr "Kopirajte sliku u međuspremnik"
+
+msgid "Copy link"
+msgstr "Kopirajte URL"
+
+msgid "Copy screencap"
+msgstr "Kopirajte snimku zaslona"
+
+msgid "Copy screencap (simple)"
+msgstr "Kopirajte snimku zaslona (jednostavno)"
+
+msgid "Could not check for updates. Try again later."
+msgstr "Nije moguće provjeriti ažuriranja. Pokušajte ponovno kasnije."
+
+msgid "Couldn't reach {}"
+msgstr "Nedostupno: {}"
+
+msgid "Cover"
+msgstr "Naslovnica"
+
+msgid "Covers and details ease in as they arrive"
+msgstr "Naslovnice i pojedinosti postupno se pojavljuju kako stižu"
+
+msgid "Covers, lists and panels"
+msgstr "Naslovnice, popisi i ploče"
+
+msgid "Crates and components in this build"
+msgstr "Paketi i komponente u ovoj verziji"
+
+msgid "Create a category, then assign it from your library."
+msgstr "Izradite kategoriju, a zatim je dodijelite iz biblioteke."
+
+msgid "Create an invite to add another device"
+msgstr "Izradite pozivnicu za dodavanje drugog uređaja"
+
+msgid "Create categories in More → Categories."
+msgstr "Izradite kategorije u Više → Kategorije."
+
+msgid "Create categories in Settings → Categories, then select them here."
+msgstr "Izradite kategorije u Postavkama → Kategorije, a zatim ih odaberite ovdje."
+
+msgid "Create invite"
+msgstr "Nova pozivnica"
+
+msgid "Crop borders"
+msgstr "Obrežite rubove"
+
+msgid "Cross-device sync"
+msgstr "Sinkronizacija između uređaja"
+
+msgid "Current"
+msgstr "Trenutni"
+
+msgid "Current image"
+msgstr "Trenutačna slika"
+
+msgid "Current page"
+msgstr "Trenutačna stranica"
+
+msgid "Current profile"
+msgstr "Trenutni profil"
+
+msgid "Current profile: {}"
+msgstr "Trenutni profil: {}"
+
+msgid "Custom"
+msgstr "Prilagođeno"
+
+msgid "Custom brightness"
+msgstr "Prilagođena svjetlina"
+
+msgid "Cyan"
+msgstr "Cijan"
+
+msgid "DOWNLOAD"
+msgstr "PREUZIMANJE"
+
+msgid "Dark"
+msgstr "Tamno"
+
+msgid "Data"
+msgstr "Podaci"
+
+msgid "Decoded-image budget"
+msgstr "Memorija za dekodirane slike"
+
+msgid "Decoder memory (MiB)"
+msgstr "Memorija dekodera (MiB)"
+
+msgid "Decoder memory in MiB"
+msgstr "Memorija dekodera u MiB"
+
+msgid "Decrease cache quality"
+msgstr "Smanjite kvalitetu predmemorije"
+
+msgid "Decrease decoded-image budget"
+msgstr "Smanjite memoriju za dekodirane slike"
+
+msgid "Decrease download quality"
+msgstr "Smanjite kvalitetu preuzimanja"
+
+msgid "Decrease value"
+msgstr "Smanjite vrijednost"
+
+msgid "Default"
+msgstr "Zadano"
+
+msgid "Default 128 MiB"
+msgstr "Zadano 128 MiB"
+
+msgid "Default 16,384 pixels"
+msgstr "Zadano 16.384 piksela"
+
+msgid "Default 32 MiB"
+msgstr "Zadano 32 MiB"
+
+msgid "Default 65,536 pixels"
+msgstr "Zadano 65.536 piksela"
+
+msgid "Delete"
+msgstr "Izbrišite"
+
+msgid "Delete a download once you finish it or mark it read"
+msgstr "Izbrišite preuzimanje kad ga dovršite ili označite kao pročitano"
+
+msgid "Delete cancelled download"
+msgstr "Izbrišite otkazano preuzimanje"
+
+msgid "Delete download"
+msgstr "Izbrišite preuzimanje"
+
+msgid "Delete downloads"
+msgstr "Izbrišite preuzimanja"
+
+msgid "Delete downloads? {}"
+msgstr "Izbrisati preuzimanja? {}"
+
+msgid "Delete profile"
+msgstr "Izbrišite profil"
+
+msgid "Delete profile: {}"
+msgstr "Izbriši profil: {}"
+
+msgid "Delete read downloads"
+msgstr "Izbrišite pročitana preuzimanja"
+
+msgid "Delete recovery copies"
+msgstr "Izbriši kopije za oporavak"
+
+msgid "Delete the downloads of read chapters from this device? Bookmarked chapters keep theirs."
+msgstr "Izbrisati preuzimanja pročitanih poglavlja s ovog uređaja? Označena poglavlja zadržavaju svoja."
+
+msgid "Delete the downloads of the selected chapters from this device?"
+msgstr "Izbrisati preuzimanja odabranih poglavlja s ovog uređaja?"
+
+msgid "Delete this downloaded chapter from this device?"
+msgstr "Izbrisati ovo preuzeto poglavlje s ovog uređaja?"
+
+msgid "Delete this profile? Its library, history and settings are removed on every paired device. Downloaded chapter files are kept."
+msgstr "Izbrisati ovaj profil? Njegova biblioteka, povijest i postavke uklanjaju se sa svih uparenih uređaja. Datoteke preuzetih poglavlja zadržavaju se."
+
+msgid "Delete {}"
+msgstr "Izbrišite {}"
+
+msgid "Deletes its library, history and settings on every paired device."
+msgstr "Briše njegovu biblioteku, povijest i postavke na svim uparenim uređajima."
+
+msgid "Deny"
+msgstr "Odbijte"
+
+msgid "Descending"
+msgstr "Silazno"
+
+msgid "Deselect chapter"
+msgstr "Poništite odabir poglavlja"
+
+msgid "Desktop webtoon width"
+msgstr "Širina webtoona na računalu"
+
+msgid "Development builds do not check automatically."
+msgstr "Razvojne verzije ne provjeravaju ažuriranja automatski."
+
+msgid "Device name"
+msgstr "Naziv uređaja"
+
+msgid "Device pixels or the chapter's own"
+msgstr "Pikseli uređaja ili izvorni pikseli poglavlja"
+
+msgid "Device resolution"
+msgstr "Razlučivost uređaja"
+
+msgid "Disabled"
+msgstr "Onemogućeno"
+
+msgid "Discard"
+msgstr "Odbacite"
+
+msgid "Disk caching"
+msgstr "Predmemorija na disku"
+
+msgid "Display"
+msgstr "Prikaz"
+
+msgid "Do nothing"
+msgstr "Bez radnje"
+
+msgid "Done"
+msgstr "Gotovo"
+
+msgid "Double tap to zoom"
+msgstr "Dvaput dodirnite za zumiranje"
+
+msgid "Download"
+msgstr "Preuzmite"
+
+msgid "Download all"
+msgstr "Preuzmite sve"
+
+msgid "Download all unread"
+msgstr "Preuzmite sve nepročitano"
+
+msgid "Download compression"
+msgstr "Kompresija preuzimanja"
+
+msgid "Download failed, retry"
+msgstr "Preuzimanje nije uspjelo, pokušajte ponovno"
+
+msgid "Download format"
+msgstr "Format preuzimanja"
+
+msgid "Download next 5"
+msgstr "Preuzmite sljedećih 5"
+
+msgid "Download progress"
+msgstr "Napredak preuzimanja"
+
+msgid "Download quality"
+msgstr "Kvaliteta preuzimanja"
+
+msgid "Download queue"
+msgstr "Red preuzimanja"
+
+msgid "Downloaded"
+msgstr "Preuzeto"
+
+msgid "Downloaded, chapter options"
+msgstr "Preuzeto, opcije poglavlja"
+
+msgid "Downloading"
+msgstr "Preuzimanje"
+
+msgid "Downloading update"
+msgstr "Preuzimanje ažuriranja"
+
+msgid "Downloading {}%, pause"
+msgstr "Preuzimanje {} %, pauzirajte"
+
+msgid "Downloads"
+msgstr "Preuzimanja"
+
+msgid "Dropped"
+msgstr "Odustalo se"
+
+msgid "EXACT PIXELS"
+msgstr "TOČNI PIKSELI"
+
+msgid "EXPERIENCE"
+msgstr "ISKUSTVO"
+
+msgid "Each chapter image"
+msgstr "Svaka slika poglavlja"
+
+msgid "Edge"
+msgstr "Rub"
+
+msgid "Edit"
+msgstr "Uredi"
+
+msgid "Edit categories"
+msgstr "Uredite kategorije"
+
+msgid "Effects"
+msgstr "Efekti"
+
+msgid "Enable / disable"
+msgstr "Omogućite / onemogućite"
+
+msgid "Enable cross-device sync"
+msgstr "Omogućite sinkronizaciju između uređaja"
+
+msgid "Enable disk caching and compression to adjust format and quality."
+msgstr "Omogućite predmemoriranje na disku i kompresiju za promjenu formata i kvalitete."
+
+msgid "Endpoint ID"
+msgstr "ID krajnje točke"
+
+msgid "Everything"
+msgstr "Sve"
+
+msgid "Excluded categories"
+msgstr "Izuzete kategorije"
+
+msgid "Expand chapters"
+msgstr "Proširite poglavlja"
+
+msgid "Expand reader settings"
+msgstr "Proširite postavke čitača"
+
+msgid "Experience"
+msgstr "Iskustvo"
+
+msgid "Explain reading states"
+msgstr "Objasnite stanja čitanja"
+
+msgid "Explain watched states"
+msgstr "Objasnite statuse gledanja"
+
+msgid "Explicit compression choices sync with this addon when sync is enabled. Global compression follows the effective Cache settings on each device; storage budgets always stay local."
+msgstr "Izričiti odabiri kompresije sinkroniziraju se s ovim dodatkom kad je sinkronizacija omogućena. Opća kompresija prati važeće postavke predmemorije na svakom uređaju; ograničenja pohrane uvijek ostaju lokalna."
+
+msgid "Export"
+msgstr "Izvoz"
+
+msgid "Export backup"
+msgstr "Izvezite sigurnosnu kopiju"
+
+msgid "Extend into cutout"
+msgstr "Proširite u izrez zaslona"
+
+msgid "Extension options"
+msgstr "Opcije dodatka"
+
+msgid "Extension settings"
+msgstr "Postavke dodatka"
+
+msgid "Extensions"
+msgstr "Dodaci"
+
+msgid "Fade in loaded content"
+msgstr "Postupno prikaži učitani sadržaj"
+
+msgid "Failed"
+msgstr "Neuspjelo"
+
+msgid "Fast scroller"
+msgstr "Brzo pomicanje"
+
+msgid "File already exists: {}"
+msgstr "Datoteka već postoji: {}"
+
+msgid "File conflicts"
+msgstr "Sukobi datoteka"
+
+msgid "File size (MiB)"
+msgstr "Veličina datoteke (MiB)"
+
+msgid "File size in MiB"
+msgstr "Veličina datoteke u MiB"
+
+msgid "File size, dimensions and decoder memory"
+msgstr "Veličina datoteke, dimenzije i memorija dekodera"
+
+msgid "Files"
+msgstr "Datoteke"
+
+msgid "Filter color"
+msgstr "Boja filtra"
+
+msgid "Filters"
+msgstr "Filtri"
+
+msgid "Filters, {} on"
+msgstr "Filtri, uključeno: {}"
+
+msgid "Find a saved title or chapter"
+msgstr "Pronađite spremljeni naslov ili poglavlje"
+
+msgid "Find a saved title or episode"
+msgstr "Pronađite spremljeni naslov ili epizodu"
+
+msgid "Fit"
+msgstr "Prilagodi"
+
+msgid "Flash on page change"
+msgstr "Bljesak pri promjeni stranice"
+
+msgid "Follow global Cache settings for this addon. Turn off to choose whether and how its cached images and chapter downloads are compressed."
+msgstr "Slijedite opće postavke predmemorije za ovaj dodatak. Isključite kako biste odabrali hoće li se i kako komprimirati njegove slike u predmemoriji i preuzeta poglavlja."
+
+msgid "For e-ink screens"
+msgstr "Za e-ink zaslone"
+
+msgid "Format"
+msgstr "Format"
+
+msgid "Free"
+msgstr "Slobodno"
+
+msgid "Fullscreen"
+msgstr "Cijeli zaslon"
+
+msgid "Gallery"
+msgstr "Galerija"
+
+msgid "GitHub is limiting requests. Try again later."
+msgstr "GitHub ograničava zahtjeve. Pokušajte ponovno kasnije."
+
+msgid "Global default: {0}"
+msgstr "Globalna zadana vrijednost: {0}"
+
+msgid "Grayscale"
+msgstr "Sivi tonovi"
+
+msgid "Green"
+msgstr "Zelena"
+
+msgid "Grid"
+msgstr "Mreža"
+
+msgid "Grid view"
+msgstr "Mrežni prikaz"
+
+msgid "Groups"
+msgstr "Grupe"
+
+msgid "Height"
+msgstr "Visina"
+
+msgid "Height (pixels)"
+msgstr "Visina (pikseli)"
+
+msgid "Height in pixels"
+msgstr "Visina u pikselima"
+
+msgid "Hide chapter explanations"
+msgstr "Sakrijte objašnjenja poglavlja"
+
+msgid "Hide episode explanations"
+msgstr "Sakrijte objašnjenja epizoda"
+
+msgid "Hide system bars"
+msgstr "Sakrijte sistemske trake"
+
+msgid "Hide “Pick up” shelf"
+msgstr "Sakrijte policu „Nastavak”"
+
+msgid "Higher keeps more detail and uses more space"
+msgstr "Viša vrijednost čuva više detalja i zauzima više prostora"
+
+msgid "Higher keeps more detail in larger files"
+msgstr "Viša vrijednost čuva više detalja u većim datotekama"
+
+msgid "History"
+msgstr "Povijest"
+
+msgid "History options"
+msgstr "Opcije povijesti"
+
+msgid "History view"
+msgstr "Prikaz povijesti"
+
+msgid "Hold to unpin"
+msgstr "Držite za otkvačivanje"
+
+msgid "Horizontal"
+msgstr "Vodoravno"
+
+msgid "Hover and press effects"
+msgstr "Efekti prelaska i pritiska"
+
+msgid "How often to check for changes while the app is open or a download is active."
+msgstr "Koliko često provjeravati promjene dok je aplikacija otvorena ili je preuzimanje aktivno."
+
+msgid "Image actions"
+msgstr "Radnje sa slikom"
+
+msgid "Image compression"
+msgstr "Kompresija slika"
+
+msgid "Image limits"
+msgstr "Ograničenja slika"
+
+msgid "Image {0} of {1}"
+msgstr "Slika {0} od {1}"
+
+msgid "Image {}"
+msgstr "Slika {}"
+
+msgid "Images"
+msgstr "Slike"
+
+msgid "Import"
+msgstr "Uvoz"
+
+msgid "Import a local chapter"
+msgstr "Uvezite lokalno poglavlje"
+
+msgid "Import an image folder"
+msgstr "Uvezite mapu sa slikama"
+
+msgid "Import chapter archives and image folders"
+msgstr "Uvezite arhive poglavlja i mape sa slikama"
+
+msgid "Import reviewed changes"
+msgstr "Uvezi pregledane promjene"
+
+msgid "Imported changes, including deletions, sync to your paired devices. The file's addon credentials are applied as they are."
+msgstr "Uvezene promjene, uključujući brisanja, sinkroniziraju se s vašim uparenim uređajima. Pristupni podaci dodataka iz datoteke primjenjuju se onakvi kakvi jesu."
+
+msgid "Imported chapters are read from this device and appear in your library."
+msgstr "Uvezena poglavlja čitaju se s ovog uređaja i pojavljuju se u vašoj biblioteci."
+
+msgid "In library"
+msgstr "U biblioteci"
+
+msgid "Increase cache quality"
+msgstr "Povećajte kvalitetu predmemorije"
+
+msgid "Increase decoded-image budget"
+msgstr "Povećajte memoriju za dekodirane slike"
+
+msgid "Increase download quality"
+msgstr "Povećajte kvalitetu preuzimanja"
+
+msgid "Increase value"
+msgstr "Povećajte vrijednost"
+
+msgid "Information about Nova Reader"
+msgstr "Informacije o aplikaciji Nova Reader"
+
+msgid "Inspect stored data, pending local application and chapter reading states. Read only; available even while sync is off."
+msgstr "Pregledajte pohranjene podatke, ono što čeka lokalnu primjenu i stanja čitanja poglavlja. Samo za čitanje; dostupno i kad je sinkronizacija isključena."
+
+msgid "Inspect stored data, pending local application and the actions behind an episode's watched state. Read only; available even while sync is off."
+msgstr "Pregledajte spremljene podatke, promjene koje čekaju primjenu i razloge statusa epizode. Pregled je dostupan i kad je sinkronizacija isključena."
+
+msgid "Install"
+msgstr "Instaliraj"
+
+msgid "Install a source in Browse, or import a local chapter in More."
+msgstr "Instalirajte izvor u Pregledavanju ili uvezite lokalno poglavlje u Više."
+
+msgid "Install addon from file"
+msgstr "Instalirajte dodatak iz datoteke"
+
+msgid "Install an extension to add a source."
+msgstr "Instalirajte dodatak kako biste dodali izvor."
+
+msgid "Install, browse and configure source addons"
+msgstr "Instalirajte, pregledajte i konfigurirajte dodatke izvora"
+
+msgid "Installed"
+msgstr "Instalirano"
+
+msgid "Intensity"
+msgstr "Intenzitet"
+
+msgid "Interface language"
+msgstr "Jezik sučelja"
+
+msgid "Invert colors"
+msgstr "Obrnite boje"
+
+msgid "Invert tap zones"
+msgstr "Obrnite zone dodira"
+
+msgid "Invite {}"
+msgstr "Pozivnica {}"
+
+msgid "JPEG"
+msgstr "JPEG"
+
+msgid "JPEG XL"
+msgstr "JPEG XL"
+
+msgid "JPEG XL (lossless)"
+msgstr "JPEG XL (bez gubitaka)"
+
+msgid "JPEG XL (lossy)"
+msgstr "JPEG XL (s gubicima)"
+
+msgid "JPEG XL lossless"
+msgstr "JPEG XL bez gubitaka"
+
+msgid "JPEG XL quality"
+msgstr "Kvaliteta JPEG XL"
+
+msgid "JPEG quality"
+msgstr "JPEG kvaliteta"
+
+msgid "Join"
+msgstr "Pridružite se"
+
+msgid "Join with an invite code"
+msgstr "Pridružite se s kodom pozivnice"
+
+msgid "Keep JPEG data when no resize is needed"
+msgstr "Zadržite JPEG podatke kad promjena veličine nije potrebna"
+
+msgid "Keep PNG and WebP pixels exact"
+msgstr "Zadržite točne piksele PNG-a i WebP-a"
+
+msgid "Keep at least one profile."
+msgstr "Zadržite barem jedan profil."
+
+msgid "Keep current theme"
+msgstr "Zadrži trenutnu temu"
+
+msgid "Keep downloads for titles in any selected category. Exclusions apply only on this device."
+msgstr "Zadržite preuzimanja za naslove u bilo kojoj odabranoj kategoriji. Izuzeća vrijede samo na ovom uređaju."
+
+msgid "Keep file as is"
+msgstr "Zadržite datoteku kakva jest"
+
+msgid "Keep override and edit setting"
+msgstr "Zadrži nadjačavanje i uredi postavku"
+
+msgid "Keep screen awake"
+msgstr "Zaslon uvijek uključen"
+
+msgid "Keep viewed pages and artwork on this device"
+msgstr "Zadržite pregledane stranice i slike na ovom uređaju"
+
+msgid "Keep your library, reading progress, history and settings in step across your devices. Direct, end-to-end encrypted connections — no account or server."
+msgstr "Držite biblioteku, napredak čitanja, povijest i postavke usklađenima na svim svojim uređajima. Izravne veze šifrirane od kraja do kraja — bez računa i poslužitelja."
+
+msgid "Keep your library, watch history, addons and settings in step across your devices. Direct, end-to-end encrypted connections — no account or server."
+msgstr "Držite biblioteku, povijest gledanja, dodatke i postavke usklađenima na svim svojim uređajima. Izravne veze šifrirane od kraja do kraja — bez računa i poslužitelja."
+
+msgid "Kindle"
+msgstr "Kindle"
+
+msgid "L-shaped"
+msgstr "U obliku slova L"
+
+msgid "LIBRARY AND SOURCES"
+msgstr "BIBLIOTEKA I IZVORI"
+
+msgid "LICENSE TEXTS"
+msgstr "TEKSTOVI LICENCI"
+
+msgid "LOCAL INVENTORY"
+msgstr "LOKALNI PODACI"
+
+msgid "Landscape"
+msgstr "Položeno"
+
+msgid "Language"
+msgstr "Jezik"
+
+msgid "Language, library and browse layouts"
+msgstr "Jezik i rasporedi biblioteke i pregledavanja"
+
+msgid "Large thumbnails"
+msgstr "Velike sličice"
+
+msgid "Larger thumbnails"
+msgstr "Veće sličice"
+
+msgid "Last read"
+msgstr "Posljednje čitano"
+
+msgid "Last used"
+msgstr "Posljednje korišteno"
+
+msgid "Last used: {}"
+msgstr "Posljednje korišteno: {}"
+
+msgid "Later"
+msgstr "Kasnije"
+
+msgid "Latest"
+msgstr "Najnovije"
+
+msgid "Latest chapter"
+msgstr "Najnovije poglavlje"
+
+msgid "Latest from {}"
+msgstr "Najnovije: {}"
+
+msgid "Layout"
+msgstr "Raspored"
+
+msgid "Left to right"
+msgstr "Slijeva nadesno"
+
+msgid "Let paired devices view playback, start streams and control this device. Turning this off keeps normal sync working. Applies only to this device."
+msgstr "Dopustite uparenim uređajima pregled reprodukcije, pokretanje prijenosa i upravljanje ovim uređajem. Isključivanje ne utječe na redovitu sinkronizaciju. Vrijedi samo za ovaj uređaj."
+
+msgid "Library"
+msgstr "Biblioteka"
+
+msgid "Library and browse layouts"
+msgstr "Rasporedi biblioteke i pregledavanja"
+
+msgid "Library and reading"
+msgstr "Biblioteka i čitanje"
+
+msgid "Library and sources"
+msgstr "Biblioteka i izvori"
+
+msgid "Library grid columns"
+msgstr "Stupci mreže biblioteke"
+
+msgid "Library layout"
+msgstr "Raspored zbirke"
+
+msgid "Library, categories, progress, history and bookmarks."
+msgstr "Biblioteka, kategorije, napredak, povijest i oznake."
+
+msgid "Licenses"
+msgstr "Licence"
+
+msgid "Lime"
+msgstr "Limeta"
+
+msgid "Limits for each chapter image, including local imports. Larger limits allow larger images and use more memory. All five limits must be met. These settings apply on this device."
+msgstr "Ograničenja za svaku sliku poglavlja, uključujući lokalne uvoze. Veća ograničenja dopuštaju veće slike i troše više memorije. Slika mora zadovoljiti svih pet ograničenja. Ove postavke vrijede na ovom uređaju."
+
+msgid "List"
+msgstr "Popis"
+
+msgid "List view"
+msgstr "Prikaz popisa"
+
+msgid "Loading image inventory"
+msgstr "Učitavanje popisa slika"
+
+msgid "Loading image inventory…"
+msgstr "Učitavanje popisa slika…"
+
+msgid "Loading pages…"
+msgstr "Učitavanje stranica…"
+
+msgid "Loading page…"
+msgstr "Učitavanje stranice…"
+
+msgid "Loading preview"
+msgstr "Učitavanje pregleda"
+
+msgid "Loading titles"
+msgstr "Učitavanje naslova"
+
+msgid "Loading…"
+msgstr "Učitavanje…"
+
+msgid "Local chapters"
+msgstr "Lokalna poglavlja"
+
+msgid "Local imports are always kept. Applies to future read actions on this device."
+msgstr "Lokalni uvozi uvijek se zadržavaju. Vrijedi za poglavlja koja ubuduće pročitate na ovom uređaju."
+
+msgid "Local network discovery"
+msgstr "Otkrivanje lokalne mreže"
+
+msgid "Locked landscape"
+msgstr "Zaključano položeno"
+
+msgid "Locked portrait"
+msgstr "Zaključano uspravno"
+
+msgid "Long press page actions"
+msgstr "Radnje stranice dugim pritiskom"
+
+msgid "Long strip with gaps"
+msgstr "Duga traka s razmacima"
+
+msgid "Longest side of new artwork. Pages keep theirs"
+msgstr "Najdulja strana novih slika. Stranice zadržavaju svoju"
+
+msgid "Look and feel"
+msgstr "Izgled i dojam"
+
+msgid "Lossless encoding for lossless download inputs"
+msgstr "Kodiranje bez gubitaka za preuzete izvore bez gubitaka"
+
+msgid "Lossless encoding for lossless inputs"
+msgstr "Kodiranje bez gubitaka za izvore bez gubitaka"
+
+msgid "Losslessly transcode JPEG"
+msgstr "Pretvori JPEG bez gubitaka"
+
+msgid "Losslessly transcode cache JPEG"
+msgstr "Pretvorite JPEG u predmemoriji bez gubitaka"
+
+msgid "Losslessly transcode download JPEG"
+msgstr "Pretvorite preuzeti JPEG bez gubitaka"
+
+msgid "Made before each import so you can undo it."
+msgstr "Izrađuju se prije svakog uvoza kako biste ga mogli poništiti."
+
+msgid "Manage profiles"
+msgstr "Upravljanje profilima"
+
+msgid "Mark all read"
+msgstr "Označite sve kao pročitano"
+
+msgid "Mark all unread"
+msgstr "Označite sve kao nepročitano"
+
+msgid "Mark as Plan to read"
+msgstr "Označite za pročitati"
+
+msgid "Mark as completed"
+msgstr "Označi kao dovršeno"
+
+msgid "Mark as read"
+msgstr "Označite kao pročitano"
+
+msgid "Mark as reading"
+msgstr "Označite kao „Čitam”"
+
+msgid "Mark as unread"
+msgstr "Označite kao nepročitano"
+
+msgid "Mark dropped"
+msgstr "Označite kao odbačeno"
+
+msgid "Mark every chapter of this title as read?"
+msgstr "Označiti sva poglavlja ovog naslova kao pročitana?"
+
+msgid "Mark every chapter of this title as unread?"
+msgstr "Označiti sva poglavlja ovog naslova kao nepročitana?"
+
+msgid "Mark on hold"
+msgstr "Stavite na čekanje"
+
+msgid "Mark previous as read"
+msgstr "Označite prethodna kao pročitana"
+
+msgid "Mark read"
+msgstr "Označite pročitanim"
+
+msgid "Mark {} read"
+msgstr "Označite {} kao pročitano"
+
+msgid "Match code: {}"
+msgstr "Kod za podudaranje: {}"
+
+msgid "Medium thumbnails"
+msgstr "Srednje sličice"
+
+msgid "Megapixel limit"
+msgstr "Ograničenje megapiksela"
+
+msgid "Megapixels"
+msgstr "Megapikseli"
+
+msgid "Memory"
+msgstr "Memorija"
+
+msgid "Memory for artwork on screen"
+msgstr "Memorija za slike na zaslonu"
+
+msgid "Menu"
+msgstr "Izbornik"
+
+msgid "Metadata"
+msgstr "Metapodaci"
+
+msgid "Missing records are added and conflicting local values are kept. Newer reading progress wins."
+msgstr "Zapisi koji nedostaju dodaju se, a lokalne vrijednosti pri sukobu zadržavaju se. Prednost ima noviji napredak čitanja."
+
+msgid "More"
+msgstr "Više"
+
+msgid "More actions for {}"
+msgstr "Više radnji za {}"
+
+msgid "Move down"
+msgstr "Pomaknite dolje"
+
+msgid "Move earlier"
+msgstr "Pomaknite ranije"
+
+msgid "Move later"
+msgstr "Pomaknite kasnije"
+
+msgid "Move to end"
+msgstr "Pomaknite na kraj"
+
+msgid "Move up"
+msgstr "Pomaknite gore"
+
+msgid "NOVA READER"
+msgstr "NOVA READER"
+
+msgid "Name"
+msgstr "Naziv"
+
+msgid "Navigation"
+msgstr "Navigacija"
+
+msgid "Needs attention"
+msgstr "Zahtijeva pažnju"
+
+msgid "New"
+msgstr "Novo"
+
+msgid "New cached images only; existing files stay unchanged and unsupported images keep their original encoding."
+msgstr "Samo nove slike u predmemoriji; postojeće datoteke ostaju nepromijenjene, a nepodržane slike zadržavaju izvorno kodiranje."
+
+msgid "New category"
+msgstr "Nova kategorija"
+
+msgid "New profile"
+msgstr "Novi profil"
+
+msgid "Next"
+msgstr "Sljedeće"
+
+msgid "Next 5 chapters"
+msgstr "Sljedećih 5 poglavlja"
+
+msgid "Next chapter"
+msgstr "Sljedeće poglavlje"
+
+msgid "Night"
+msgstr "Noćno"
+
+msgid "No bookmarked chapters"
+msgstr "Nema označenih poglavlja"
+
+msgid "No chapters yet"
+msgstr "Još nema poglavlja"
+
+msgid "No downloaded chapters"
+msgstr "Nema preuzetih poglavlja"
+
+msgid "No enabled sources to search."
+msgstr "Nema omogućenih izvora za pretraživanje."
+
+msgid "No matches"
+msgstr "Nema rezultata"
+
+msgid "No matching chapters. Try another search or show all chapters."
+msgstr "Nema odgovarajućih poglavlja. Pokušajte s drugom pretragom ili prikažite sva poglavlja."
+
+msgid "No matching saved chapter states."
+msgstr "Nema odgovarajućih spremljenih stanja poglavlja."
+
+msgid "No matching saved episode states."
+msgstr "Nema odgovarajućih spremljenih statusa epizoda."
+
+msgid "No peers yet. Add another device to start syncing."
+msgstr "Još nema uparenih uređaja. Dodajte drugi uređaj da sinkronizacija započne."
+
+msgid "No profile"
+msgstr "Nema profila"
+
+msgid "No results on {}"
+msgstr "{}: nema rezultata"
+
+msgid "No sources visible. Check extension settings and adult-source visibility."
+msgstr "Nema vidljivih izvora. Provjerite postavke dodataka i vidljivost izvora za odrasle."
+
+msgid "No sync records stored yet. Local changes appear here after they are saved."
+msgstr "Još nema zapisa sinkronizacije. Lokalne promjene pojavljuju se nakon spremanja."
+
+msgid "No synced value has been received yet. A separate value starts with the current value on this device."
+msgstr "Sinkronizirana vrijednost još nije primljena. Zasebna vrijednost počinje trenutačnom vrijednošću na ovom uređaju."
+
+msgid "No synced value is available yet. Switching back restores the value saved when you started this override."
+msgstr "Sinkronizirana vrijednost još nije dostupna. Povratak vraća vrijednost spremljenu kad ste uključili nadjačavanje."
+
+msgid "No titles match"
+msgstr "Nijedan naslov ne odgovara"
+
+msgid "No unread chapters"
+msgstr "Nema nepročitanih poglavlja"
+
+msgid "No updates yet"
+msgstr "Još nema ažuriranja"
+
+msgid "None"
+msgstr "Bez"
+
+msgid "Not set"
+msgstr "Nije postavljeno"
+
+msgid "Nothing found"
+msgstr "Ništa nije pronađeno"
+
+msgid "Nothing here"
+msgstr "Ovdje nema ničega"
+
+msgid "Nothing here yet"
+msgstr "Ovdje još nema ničega"
+
+msgid "Nothing read yet"
+msgstr "Još ništa niste pročitali"
+
+msgid "Nova Reader"
+msgstr "Nova Reader"
+
+msgid "Nova Reader checks GitHub for new releases once a day."
+msgstr "Nova Reader jednom dnevno provjerava ima li novih izdanja na GitHubu."
+
+msgid "Nova Reader is a source-based manga and webtoon reader."
+msgstr "Nova Reader je čitač mangi i webtoona koji se temelji na izvorima."
+
+msgid "Nova Reader is licensed under GPL-3.0-or-later."
+msgstr "Nova Reader licenciran je pod GPL-3.0-or-later."
+
+msgid "Nova Reader is licensed under GPL-3.0-or-later. This page lists the Rust crates used by this build, Reader's workspace crates, bundled components, and their license texts."
+msgstr "Nova Reader licenciran je pod GPL-3.0-or-later. Ova stranica navodi Rust pakete korištene u ovoj verziji, pakete radnog prostora Readera, uključene komponente i tekstove njihovih licenci."
+
+msgid "Nova Reader {}"
+msgstr "Nova Reader {}"
+
+msgid "Nova Reader {} is installed"
+msgstr "Nova Reader {} je instaliran"
+
+msgid "Nova Reader {} is ready"
+msgstr "Nova Reader {} je spreman"
+
+msgid "OUTPUT"
+msgstr "IZLAZ"
+
+msgid "Off makes every change instant"
+msgstr "Isključeno čini svaku promjenu trenutnom"
+
+msgid "Older viewed chapters go first"
+msgstr "Prvo se uklanjaju ranije pregledana poglavlja"
+
+msgid "On hold"
+msgstr "Na čekanju"
+
+msgid "One more step"
+msgstr "Još jedan korak"
+
+msgid "One-tap save and copy in the reader menu"
+msgstr "Spremanje i kopiranje jednim dodirom u izborniku čitača"
+
+msgid "Online chapters fetch the page from the source"
+msgstr "Mrežna poglavlja preuzimaju stranicu iz izvora"
+
+msgid "Open inspector"
+msgstr "Otvorite pregled"
+
+msgid "Open release page"
+msgstr "Otvori stranicu izdanja"
+
+msgid "Open series details: {}"
+msgstr "Otvorite pojedinosti serije: {}"
+
+msgid "Open settings"
+msgstr "Otvori postavke"
+
+msgid "Open source"
+msgstr "Otvori izvorni kod"
+
+msgid "Open the last profile on startup"
+msgstr "Pri pokretanju otvori zadnji profil"
+
+msgid "Open this title as"
+msgstr "Otvorite ovaj naslov kao"
+
+msgid "Open {} with this search"
+msgstr "Otvorite {} s ovom pretragom"
+
+msgid "Open-source components and license texts"
+msgstr "Komponente otvorenog koda i tekstovi licenci"
+
+msgid "Options"
+msgstr "Opcije"
+
+msgid "Orange"
+msgstr "Narančasta"
+
+msgid "Organize your library"
+msgstr "Organizirajte svoju biblioteku"
+
+msgid "Orientation"
+msgstr "Orijentacija"
+
+msgid "Original"
+msgstr "Izvorna veličina"
+
+msgid "Original file"
+msgstr "Izvorna datoteka"
+
+msgid "Original pages, downloads and imports stay"
+msgstr "Izvorne stranice, preuzimanja i uvozi ostaju"
+
+msgid "Output quality"
+msgstr "Izlazna kvaliteta"
+
+msgid "Overrides system brightness while reading"
+msgstr "Nadjačava svjetlinu sustava tijekom čitanja"
+
+msgid "Overview options"
+msgstr "Opcije pregleda"
+
+msgid "Overwrite"
+msgstr "Prepišite"
+
+msgid "PAIRING"
+msgstr "UPARIVANJE"
+
+msgid "PEERS"
+msgstr "UPARENI UREĐAJI"
+
+msgid "PNG (lossless)"
+msgstr "PNG (bez gubitaka)"
+
+msgid "Page"
+msgstr "Stranica"
+
+msgid "Page animations"
+msgstr "Animacije stranica"
+
+msgid "Page as it is"
+msgstr "Stranica kakva jest"
+
+msgid "Page layout"
+msgstr "Raspored stranica"
+
+msgid "Page number while reading"
+msgstr "Broj stranice tijekom čitanja"
+
+msgid "Page transitions"
+msgstr "Prijelazi stranica"
+
+msgid "Page {0} of {1}"
+msgstr "Stranica {0} od {1}"
+
+msgid "Page {}"
+msgstr "Stranica {}"
+
+msgid "Page {} image"
+msgstr "Slika stranice {}"
+
+msgid "Paged"
+msgstr "Po stranicama"
+
+msgid "Pages"
+msgstr "Stranice"
+
+msgid "Paired devices, reading progress and shared settings"
+msgstr "Upareni uređaji, napredak čitanja i zajedničke postavke"
+
+msgid "Pairing request"
+msgstr "Zahtjev za uparivanje"
+
+msgid "Paper"
+msgstr "Papir"
+
+msgid "Pause"
+msgstr "Pauzirajte"
+
+msgid "Pause all"
+msgstr "Pauzirajte sve"
+
+msgid "Pause download"
+msgstr "Pauzirajte preuzimanje"
+
+msgid "Paused"
+msgstr "Pauzirano"
+
+msgid "Paused {}%, resume"
+msgstr "Pauzirano {}%, nastavite"
+
+msgid "Per-image decoded pixel and working-buffer allowance. This is separate from the artwork cache budget and is not a cap on total app memory."
+msgstr "Dopušteni broj dekodiranih piksela i radni međuspremnik po slici. To je odvojeno od proračuna predmemorije slika i nije ograničenje ukupne memorije aplikacije."
+
+msgid "Pick up where you left off"
+msgstr "Nastavite gdje ste stali"
+
+msgid "Pictures/Nova Reader, or a folder per series"
+msgstr "Pictures/Nova Reader ili mapa za svaku seriju"
+
+msgid "Pill"
+msgstr "Kapsula"
+
+msgid "Pin source"
+msgstr "Prikvačite izvor"
+
+msgid "Pin sources to search them here, or search all enabled sources."
+msgstr "Prikvačite izvore da biste ih pretraživali ovdje ili pretražite sve omogućene izvore."
+
+msgid "Pin {}"
+msgstr "Prikvačite {}"
+
+msgid "Pinned"
+msgstr "Prikvačeno"
+
+msgid "Pinned sources"
+msgstr "Prikvačeni izvori"
+
+msgid "Plan to read"
+msgstr "Za pročitati"
+
+msgid "Pop the picked navigation icon"
+msgstr "Povećajte odabranu navigacijsku ikonu"
+
+msgid "Popular"
+msgstr "Popularno"
+
+msgid "Portrait"
+msgstr "Uspravno"
+
+msgid "Poster resolution"
+msgstr "Razlučivost plakata"
+
+msgid "Prefer cached copy"
+msgstr "Prednost kopiji iz predmemorije"
+
+msgid "Preparing chapter…"
+msgstr "Priprema poglavlja…"
+
+msgid "Preparing image…"
+msgstr "Priprema slike…"
+
+msgid "Preparing selection…"
+msgstr "Priprema odabira…"
+
+msgid "Presentation"
+msgstr "Prikaz"
+
+msgid "Preview"
+msgstr "Pregled"
+
+msgid "Preview ready"
+msgstr "Pregled je spreman"
+
+msgid "Preview unavailable"
+msgstr "Pregled nije dostupan"
+
+msgid "Previous"
+msgstr "Prethodno"
+
+msgid "Previous chapter"
+msgstr "Prethodno poglavlje"
+
+msgid "Probe the local network for direct connections (UPnP, LAN discovery). Turn off on faulty Wi-Fi that chokes on multicast traffic."
+msgstr "Ispituje lokalnu mrežu radi izravnih veza (UPnP, otkrivanje LAN-a). Isključite na neispravnom Wi-Fi-ju koji se guši na multicast prometu."
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Profile data"
+msgstr "Podaci profila"
+
+msgid "Profile name"
+msgstr "Naziv profila"
+
+msgid "Profiles"
+msgstr "Profili"
+
+msgid "Profiles sync across your paired devices. Each device chooses its own active profile."
+msgstr "Profili se sinkroniziraju među vašim uparenim uređajima. Svaki uređaj bira vlastiti aktivni profil."
+
+msgid "Purple"
+msgstr "Ljubičasta"
+
+msgid "Quality"
+msgstr "Kvaliteta"
+
+msgid "Queue"
+msgstr "Red"
+
+msgid "Queue {}"
+msgstr "Dodajte u red: {}"
+
+msgid "Queued"
+msgstr "U redu"
+
+msgid "Queued, cancel"
+msgstr "U redu, otkažite"
+
+msgid "Re-encodes new chapter pages at their original dimensions before saving. Existing downloads stay unchanged; unsupported images keep their original encoding."
+msgstr "Ponovno kodira nove stranice poglavlja u izvornim dimenzijama prije spremanja. Postojeća preuzimanja ostaju nepromijenjena; nepodržane slike zadržavaju izvorno kodiranje."
+
+msgid "Read"
+msgstr "Pročitano"
+
+msgid "Read / unread"
+msgstr "Pročitano / nepročitano"
+
+msgid "Read more"
+msgstr "Pročitaj više"
+
+msgid "Read spreads as two pages"
+msgstr "Dvostranice čitajte kao dvije stranice"
+
+msgid "Read your saved chapters"
+msgstr "Čitajte spremljena poglavlja"
+
+msgid "Reader"
+msgstr "Čitač"
+
+msgid "Reader settings"
+msgstr "Postavke čitača"
+
+msgid "Reader settings sections"
+msgstr "Odjeljci postavki čitača"
+
+msgid "Reading"
+msgstr "Čitanje"
+
+msgid "Reading defaults, navigation and image adjustments"
+msgstr "Zadane postavke čitanja, navigacija i prilagodbe slike"
+
+msgid "Reading mode"
+msgstr "Način čitanja"
+
+msgid "Reading progress"
+msgstr "Napredak čitanja"
+
+msgid "Ready to install"
+msgstr "Spremno za instalaciju"
+
+msgid "Recent sessions"
+msgstr "Nedavna gledanja"
+
+msgid "Recently added"
+msgstr "Nedavno dodano"
+
+msgid "Records that are not in the backup are deleted from the selected data. Deletions sync to your other devices."
+msgstr "Zapisi koji nisu u sigurnosnoj kopiji brišu se iz odabranih podataka. Brisanja se sinkroniziraju s vašim drugim uređajima."
+
+msgid "Recovery"
+msgstr "Oporavak"
+
+msgid "Red"
+msgstr "Crveno"
+
+msgid "Refresh"
+msgstr "Osvježite"
+
+msgid "Refresh details"
+msgstr "Osvježite pojedinosti"
+
+msgid "Refresh inspector"
+msgstr "Osvježite pregled"
+
+msgid "Refresh library"
+msgstr "Osvježite biblioteku"
+
+msgid "Refresh your library to check for new chapters."
+msgstr "Osvježite biblioteku da biste provjerili ima li novih poglavlja."
+
+msgid "Refreshing…"
+msgstr "Osvježavanje…"
+
+msgid "Remember as default for simple save"
+msgstr "Zapamti kao zadano za brzo spremanje"
+
+msgid "Remove"
+msgstr "Uklonite"
+
+msgid "Remove addon"
+msgstr "Uklonite dodatak"
+
+msgid "Remove bookmark"
+msgstr "Uklonite oznaku"
+
+msgid "Remove device?"
+msgstr "Ukloniti uređaj?"
+
+msgid "Remove empty space around pages"
+msgstr "Uklonite prazan prostor oko stranica"
+
+msgid "Remove filter {}"
+msgstr "Ukloni filtar {}"
+
+msgid "Remove from history"
+msgstr "Uklonite iz povijesti"
+
+msgid "Remove from library"
+msgstr "Uklonite iz biblioteke"
+
+msgid "Remove session"
+msgstr "Uklonite sesiju"
+
+msgid "Remove session from history"
+msgstr "Uklonite sesiju iz povijesti"
+
+msgid "Remove this title from your library?"
+msgstr "Ukloniti ovaj naslov iz biblioteke?"
+
+msgid "Rename profile"
+msgstr "Preimenuj profil"
+
+msgid "Rename profile: {}"
+msgstr "Preimenuj profil: {}"
+
+msgid "Reorder download. Control+Up moves earlier; Control+Down moves later."
+msgstr "Promijenite redoslijed preuzimanja. Control+strelica gore pomiče ranije; Control+strelica dolje pomiče kasnije."
+
+msgid "Replace selected data"
+msgstr "Zamijenite odabrane podatke"
+
+msgid "Reset"
+msgstr "Poništi"
+
+msgid "Reset layout and orientation"
+msgstr "Poništite raspored i orijentaciju"
+
+msgid "Resize selection bottom"
+msgstr "Promijenite veličinu odabira: dolje"
+
+msgid "Resize selection bottom left"
+msgstr "Promijenite veličinu odabira: dolje lijevo"
+
+msgid "Resize selection bottom right"
+msgstr "Promijenite veličinu odabira: dolje desno"
+
+msgid "Resize selection left"
+msgstr "Promijenite veličinu odabira: lijevo"
+
+msgid "Resize selection right"
+msgstr "Promijenite veličinu odabira: desno"
+
+msgid "Resize selection top"
+msgstr "Promijenite veličinu odabira: gore"
+
+msgid "Resize selection top left"
+msgstr "Promijenite veličinu odabira: gore lijevo"
+
+msgid "Resize selection top right"
+msgstr "Promijenite veličinu odabira: gore desno"
+
+msgid "Restart now"
+msgstr "Ponovno pokreni sada"
+
+msgid "Restart to finish"
+msgstr "Ponovno pokrenite za dovršetak"
+
+msgid "Restore defaults"
+msgstr "Vrati zadano"
+
+msgid "Restore theme defaults"
+msgstr "Vratite zadanu temu"
+
+msgid "Results"
+msgstr "Rezultati"
+
+msgid "Resume"
+msgstr "Nastavite"
+
+msgid "Resume all"
+msgstr "Nastavite sve"
+
+msgid "Resume download"
+msgstr "Nastavite preuzimanje"
+
+msgid "Retry"
+msgstr "Pokušaj ponovno"
+
+msgid "Retry download"
+msgstr "Ponovite preuzimanje"
+
+msgid "Retry opening chapter"
+msgstr "Ponovno otvorite poglavlje"
+
+msgid "Retry {}"
+msgstr "Ponovite: {}"
+
+msgid "Reverse portrait"
+msgstr "Obrnuto uspravno"
+
+msgid "Reverse rotation"
+msgstr "Obrnuto zakretanje"
+
+msgid "Review"
+msgstr "Pregledajte"
+
+msgid "Review again"
+msgstr "Ponovno pregledajte"
+
+msgid "Review changes"
+msgstr "Pregledajte promjene"
+
+msgid "Right and left"
+msgstr "Desno i lijevo"
+
+msgid "Right to left"
+msgstr "Zdesna nalijevo"
+
+msgid "Rose"
+msgstr "Ružičasta"
+
+msgid "Rotate wide pages"
+msgstr "Zakrenite široke stranice"
+
+msgid "Rounded"
+msgstr "Zaobljeno"
+
+msgid "Row image"
+msgstr "Slika retka"
+
+msgid "SMALLER FILES"
+msgstr "MANJE DATOTEKE"
+
+msgid "SOURCE"
+msgstr "IZVOR"
+
+msgid "SOURCE CODE"
+msgstr "IZVORNI KOD"
+
+msgid "STORAGE AND DATA"
+msgstr "POHRANA I PODACI"
+
+msgid "SYNC INSPECTOR"
+msgstr "PREGLED SINKRONIZACIJE"
+
+msgid "Save"
+msgstr "Spremi"
+
+msgid "Save a tall downloaded page as separate strips so scrolling decodes only the rows on screen. Strips use the download format and quality. Needs download compression. New downloads only; saved chapters are never rewritten, and older versions of Reader cannot open split pages."
+msgstr "Spremite visoku preuzetu stranicu kao zasebne trake kako bi se pri pomicanju dekodirali samo redovi na zaslonu. Trake koriste format i kvalitetu preuzimanja. Potrebna je kompresija preuzimanja. Samo za nova preuzimanja; spremljena poglavlja nikad se ne prepisuju, a starije verzije Readera ne mogu otvoriti podijeljene stranice."
+
+msgid "Save image"
+msgstr "Spremite sliku"
+
+msgid "Save image (simple)"
+msgstr "Spremite sliku (brzo)"
+
+msgid "Save image…"
+msgstr "Spremite sliku…"
+
+msgid "Save name"
+msgstr "Spremite naziv"
+
+msgid "Save screencap (simple)"
+msgstr "Spremite snimku (brzo)"
+
+msgid "Save screencap…"
+msgstr "Spremite snimku…"
+
+msgid "Save your profiles and this device's data as one file. Addon credentials are saved in plain text, so keep the file private. Sync identity, paired devices and caches are never included."
+msgstr "Spremite svoje profile i podatke ovog uređaja u jednu datoteku. Vjerodajnice dodataka spremaju se kao običan tekst, stoga datoteku čuvajte privatnom. Identitet sinkronizacije, upareni uređaji i predmemorije nikad nisu uključeni."
+
+msgid "Save, share, copy"
+msgstr "Spremanje, dijeljenje, kopiranje"
+
+msgid "Saved image source, image format, quality and save folders"
+msgstr "Izvor spremljene slike, format slike, kvaliteta i mape za spremanje"
+
+msgid "Saved images"
+msgstr "Spremljene slike"
+
+msgid "Saved. Enter a new secret to replace it"
+msgstr "Spremljeno. Unesite novi tajni ključ da biste ga zamijenili"
+
+msgid "Scan QR code"
+msgstr "Skenirajte QR kod"
+
+msgid "Screen"
+msgstr "Zaslon"
+
+msgid "Screen orientation"
+msgstr "Orijentacija zaslona"
+
+msgid "Screencap"
+msgstr "Snimka"
+
+msgid "Screencap preview"
+msgstr "Pregled snimke"
+
+msgid "Screencap resolution"
+msgstr "Razlučivost snimke"
+
+msgid "Screencap selection editor"
+msgstr "Uređivač odabira snimke"
+
+msgid "Screenshot folder"
+msgstr "Mapa snimki zaslona"
+
+msgid "Screenshot format"
+msgstr "Format snimke zaslona"
+
+msgid "Screenshots & saved images"
+msgstr "Snimke zaslona i spremljene slike"
+
+msgid "Search all sources"
+msgstr "Pretražite sve izvore"
+
+msgid "Search chapters"
+msgstr "Pretražite poglavlja"
+
+msgid "Search history"
+msgstr "Povijest pretraživanja"
+
+msgid "Search in"
+msgstr "Pretraži u"
+
+msgid "Search library"
+msgstr "Pretraži biblioteku"
+
+msgid "Search scope"
+msgstr "Opseg pretraživanja"
+
+msgid "Search scope: {}"
+msgstr "Opseg pretrage: {}"
+
+msgid "Search settings"
+msgstr "Pretraži postavke"
+
+msgid "Search titles"
+msgstr "Pretražite naslove"
+
+msgid "Search titles or chapters"
+msgstr "Pretražite naslove ili poglavlja"
+
+msgid "Search {}"
+msgstr "Pretražite {}"
+
+msgid "See all"
+msgstr "Prikaži sve"
+
+msgid "See what’s new"
+msgstr "Pogledajte što je novo"
+
+msgid "See-through navigation bar"
+msgstr "Prozirna navigacijska traka"
+
+msgid "Select all"
+msgstr "Odaberite sve"
+
+msgid "Select all chapters"
+msgstr "Odaberite sva poglavlja"
+
+msgid "Select chapter"
+msgstr "Odaberite poglavlje"
+
+msgid "Select chapters"
+msgstr "Odaberite poglavlja"
+
+msgid "Select screencap"
+msgstr "Odaberite snimku"
+
+msgid "Selected chapters"
+msgstr "Odabrana poglavlja"
+
+msgid "Separate libraries, history and settings"
+msgstr "Odvojene biblioteke, povijest i postavke"
+
+msgid "Sepia"
+msgstr "Sepija"
+
+msgid "Series folders"
+msgstr "Mape po serijama"
+
+msgid "Session cards"
+msgstr "Kartice sesija"
+
+msgid "Settings"
+msgstr "Postavke"
+
+msgid "Settings and addons"
+msgstr "Postavke i dodaci"
+
+msgid "Settings, addon configuration and credentials, and addon packages."
+msgstr "Postavke, konfiguracija i vjerodajnice dodataka te paketi dodataka."
+
+msgid "Shape"
+msgstr "Oblik"
+
+msgid "Share this with a peer so it can add this device."
+msgstr "Podijelite ovo s drugim uređajem kako bi mogao dodati ovaj uređaj."
+
+msgid "Shorter pages are saved whole"
+msgstr "Kraće stranice spremaju se cijele"
+
+msgid "Shorter pages are stored whole"
+msgstr "Kraće stranice pohranjuju se cijele"
+
+msgid "Show a confirmation prompt with a match code instead of trusting an invite automatically."
+msgstr "Prikažite potvrdu s kodom za podudaranje umjesto automatskog prihvaćanja pozivnice."
+
+msgid "Show adult sources"
+msgstr "Prikažite izvore za odrasle"
+
+msgid "Show chapters"
+msgstr "Prikažite poglavlja"
+
+msgid "Show content behind the bottom bar"
+msgstr "Prikažite sadržaj iza donje trake"
+
+msgid "Show less"
+msgstr "Prikaži manje"
+
+msgid "Show results"
+msgstr "Prikažite rezultate"
+
+msgid "Show simple image actions"
+msgstr "Prikažite brze radnje sa slikom"
+
+msgid "Show {n} title"
+msgid_plural "Show {n} titles"
+msgstr[0] "Prikaži {n} naslov"
+msgstr[1] "Prikaži {n} naslova"
+msgstr[2] "Prikaži {n} naslova"
+
+msgid "Show {} more"
+msgstr "Prikažite još {}"
+
+msgid "Show “Pick up” shelf"
+msgstr "Prikažite policu „Nastavak”"
+
+msgid "Side padding"
+msgstr "Bočni razmak"
+
+msgid "Simple image actions add Save image (simple), Save screencap (simple) and Copy screencap (simple) to the reader menu. They act at once with these settings; Save image… and Save screencap… let you choose first."
+msgstr "Brze radnje sa slikom dodaju Spremite sliku (brzo), Spremite snimku (brzo) i Kopirajte snimku (brzo) u izbornik čitača. Izvršavaju se odmah s ovim postavkama; Spremite sliku… i Spremite snimku… omogućuju da najprije odaberete."
+
+msgid "Simple save image source"
+msgstr "Izvor slike za brzo spremanje"
+
+msgid "Skip this version"
+msgstr "Preskoči ovu verziju"
+
+msgid "Slide and fade between pages"
+msgstr "Klizanje i postupno pojavljivanje između stranica"
+
+msgid "Small thumbnails"
+msgstr "Male sličice"
+
+msgid "Smaller decodes less; larger compresses better"
+msgstr "Manje znači manje dekodiranja; veće bolju kompresiju"
+
+msgid "Smaller thumbnails"
+msgstr "Manje sličice"
+
+msgid "Soft"
+msgstr "Meko"
+
+msgid "Sort by"
+msgstr "Sortiraj po"
+
+msgid "Sort downloads"
+msgstr "Sortirajte preuzimanja"
+
+msgid "Sort library"
+msgstr "Sortiraj biblioteku"
+
+msgid "Sort: {0}, {1}"
+msgstr "Sortiranje: {0}, {1}"
+
+msgid "Source options"
+msgstr "Opcije izvora"
+
+msgid "Source settings"
+msgstr "Postavke izvora"
+
+msgid "Sources"
+msgstr "Izvori"
+
+msgid "Split pages taller than"
+msgstr "Podijelite stranice više od"
+
+msgid "Split tall cached pages into strips"
+msgstr "Podijelite visoke stranice u predmemoriji na trake"
+
+msgid "Split tall downloaded pages into strips"
+msgstr "Podijelite visoke preuzete stranice na trake"
+
+msgid "Split tall pages into strips"
+msgstr "Podijelite visoke stranice na trake"
+
+msgid "Split wide pages"
+msgstr "Podijelite široke stranice"
+
+msgid "Square"
+msgstr "Ravno"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Stays on this device"
+msgstr "Ostaje na ovom uređaju"
+
+msgid "Storage and data"
+msgstr "Pohrana i podaci"
+
+msgid "Stored records are this device's sync state. A completed exchange snapshot is a local watermark, not proof that another device applied every record. Newer records may need another exchange; their delivery is unknown. Pending application means records still need to be applied here."
+msgstr "Spremljeni zapisi predstavljaju stanje sinkronizacije ovog uređaja. Snimka dovršene razmjene lokalna je granica, a ne potvrda da je drugi uređaj primijenio sve zapise. Noviji zapisi možda trebaju novu razmjenu; njihova dostava nije poznata. Promjene na čekanju još treba primijeniti ovdje."
+
+msgid "Strip height"
+msgstr "Visina trake"
+
+msgid "Switch"
+msgstr "Prebacite"
+
+msgid "Switch to this profile"
+msgstr "Prebacite se na ovaj profil"
+
+msgid "Switching back replaces this device’s value with the synced value shown above."
+msgstr "Povratak zamjenjuje vrijednost ovog uređaja sinkroniziranom vrijednošću prikazanom iznad."
+
+msgid "Sync"
+msgstr "Sinkronizacija"
+
+msgid "Sync now"
+msgstr "Sinkronizirajte sada"
+
+msgid "Sync status"
+msgstr "Status sinkronizacije"
+
+msgid "Synced"
+msgstr "Sinkronizirano"
+
+msgid "Synced value"
+msgstr "Sinkronizirana vrijednost"
+
+msgid "Synced with this addon"
+msgstr "Sinkronizirano s ovim dodatkom"
+
+msgid "Syncs for this series. Orientation stays on this device."
+msgstr "Sinkronizira se za ovu seriju. Orijentacija ostaje na ovom uređaju."
+
+msgid "System"
+msgstr "Sustav"
+
+msgid "THIS DEVICE"
+msgstr "OVAJ UREĐAJ"
+
+msgid "Tab bar bounce"
+msgstr "Odskakivanje trake kartica"
+
+msgid "Tall downloaded pages"
+msgstr "Visoke preuzete stranice"
+
+msgid "Tall pages"
+msgstr "Visoke stranice"
+
+msgid "Tap once to include, twice to exclude where a filter allows it."
+msgstr "Dodirnite jednom za uključivanje, dvaput za isključivanje kada filtar to dopušta."
+
+msgid "Tap zones"
+msgstr "Zone dodira"
+
+msgid "Teal"
+msgstr "Tirkizna"
+
+msgid "Text fields save when you press Enter. Secrets are stored on this device and are never synced. A full backup saves them in plain text."
+msgstr "Tekstna polja spremaju se kad pritisnete Enter. Tajni podaci pohranjuju se na ovom uređaju i nikad se ne sinkroniziraju. Potpuna sigurnosna kopija sprema ih kao običan tekst."
+
+msgid "The fewest columns in My Library"
+msgstr "Najmanji broj stupaca u Mojoj biblioteci"
+
+msgid "The fewest columns when browsing a source"
+msgstr "Najmanji broj stupaca pri pregledavanju izvora"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "This device"
+msgstr "Ovaj uređaj"
+
+msgid "This device (overridden)"
+msgstr "Ovaj uređaj (iznimka)"
+
+msgid "This device uses a separate value. Changes here won’t affect your other devices."
+msgstr "Ovaj uređaj koristi zasebnu vrijednost. Promjene ovdje neće utjecati na vaše druge uređaje."
+
+msgid "This is the current profile on this device."
+msgstr "Ovo je trenutni profil na ovom uređaju."
+
+msgid "This series"
+msgstr "Ova serija"
+
+msgid "This setting always syncs. Changes apply to your paired devices."
+msgstr "Ova se postavka uvijek sinkronizira. Promjene se primjenjuju na vaše uparene uređaje."
+
+msgid "This setting is saved only on this device. Changes won’t affect your other devices."
+msgstr "Ova se postavka sprema samo na ovom uređaju. Promjene neće utjecati na vaše druge uređaje."
+
+msgid "This source has no browse filters."
+msgstr "Ovaj izvor nema filtre za pregledavanje."
+
+msgid "This version cannot use the synced value. Update the app before switching back. You can keep using your separate value."
+msgstr "Ova verzija ne može koristiti sinkroniziranu vrijednost. Ažurirajte aplikaciju prije povratka. Možete nastaviti koristiti zasebnu vrijednost."
+
+msgid "Thumbnail cache"
+msgstr "Predmemorija sličica"
+
+msgid "Thumbnail size"
+msgstr "Veličina sličica"
+
+msgid "Thumbnails share the chapter disk-cache limit. Downloaded chapters and local imports are never removed by the cache."
+msgstr "Sličice dijele ograničenje predmemorije poglavlja na disku. Predmemorija nikad ne uklanja preuzeta poglavlja ni lokalne uvoze."
+
+msgid "Tighter gaps between covers and rows"
+msgstr "Manji razmaci između naslovnica i redaka"
+
+msgid "Timeline"
+msgstr "Vremenska crta"
+
+msgid "Tinted"
+msgstr "Obojena"
+
+msgid "Title"
+msgstr "Naslov"
+
+msgid "Title actions"
+msgstr "Radnje za naslov"
+
+msgid "Title options"
+msgstr "Opcije naslova"
+
+msgid "Toggle reader controls"
+msgstr "Prikažite ili sakrijte kontrole čitača"
+
+msgid "Top section"
+msgstr "Gornji dio"
+
+msgid "Top section preview; one page"
+msgstr "Pregled gornjeg dijela; jedna stranica"
+
+msgid "True black"
+msgstr "Prava crna"
+
+msgid "Try a different search or category."
+msgstr "Pokušajte s drugom pretragom ili kategorijom."
+
+msgid "Try a different search."
+msgstr "Pokušajte s drugom pretragom."
+
+msgid "Try again"
+msgstr "Pokušaj ponovno"
+
+msgid "Try again later"
+msgstr "Pokušajte kasnije"
+
+msgid "Try another search, filter or source."
+msgstr "Pokušajte s drugom pretragom, filtrom ili izvorom."
+
+msgid "Try fewer filters, or a different search or category."
+msgstr "Pokušajte s manje filtara ili drugim pretraživanjem ili kategorijom."
+
+msgid "Try refreshing or choosing another source."
+msgstr "Pokušajte osvježiti ili odabrati drugi izvor."
+
+msgid "Turn on Animations to change these."
+msgstr "Uključi Animacije da bi ovo promijenio."
+
+msgid "Turn spreads to fill the screen"
+msgstr "Zakrenite dvostranice da ispune zaslon"
+
+msgid "Unbookmark"
+msgstr "Uklonite oznaku"
+
+msgid "Understand this device's sync state"
+msgstr "Pregledajte stanje sinkronizacije ovog uređaja"
+
+msgid "Undo last import"
+msgstr "Poništi posljednji uvoz"
+
+msgid "Undo reviewed changes"
+msgstr "Poništite pregledane promjene"
+
+msgid "Unpin source"
+msgstr "Otkvačite izvor"
+
+msgid "Unpin {}"
+msgstr "Otkvačite {}"
+
+msgid "Unread"
+msgstr "Nepročitano"
+
+msgid "Unread chapters"
+msgstr "Nepročitana poglavlja"
+
+msgid "Up next"
+msgstr "Sljedeća"
+
+msgid "Up to 80 most recently changed matching chapters. Details describe saved reading state, not a full event history."
+msgstr "Do 80 nedavno promijenjenih odgovarajućih poglavlja. Pojedinosti opisuju spremljeno stanje čitanja, a ne cijelu povijest događaja."
+
+msgid "Up to 80 most recently changed matching episodes. Action clocks show milliseconds, logical counter and device tie-break ID. They describe the winning registers, not a full event history."
+msgstr "Do 80 posljednjih promijenjenih odgovarajućih epizoda. Satovi radnji prikazuju milisekunde, logički brojač i ID uređaja za razrješenje izjednačenja. Opisuju prevladavajuće registre, a ne cijelu povijest događaja."
+
+msgid "Up to date"
+msgstr "Ažurno"
+
+msgid "Update checks are disabled in this build."
+msgstr "Provjera ažuriranja onemogućena je u ovoj verziji aplikacije."
+
+msgid "Update didn’t finish"
+msgstr "Ažuriranje nije dovršeno"
+
+msgid "Update from the release page"
+msgstr "Ažurirajte sa stranice izdanja"
+
+msgid "Update now"
+msgstr "Ažuriraj sada"
+
+msgid "Updates"
+msgstr "Ažuriranja"
+
+msgid "Updates options"
+msgstr "Opcije ažuriranja"
+
+msgid "Updating downloads…"
+msgstr "Ažuriranje preuzimanja…"
+
+msgid "Use backup for conflicts"
+msgstr "Pri sukobu koristi sigurnosnu kopiju"
+
+msgid "Use default"
+msgstr "Koristite zadano"
+
+msgid "Use device override"
+msgstr "Koristi nadjačavanje uređaja"
+
+msgid "Use global compression settings"
+msgstr "Koristite globalne postavke kompresije"
+
+msgid "Use profile: {}"
+msgstr "Koristi profil: {}"
+
+msgid "Use synced value"
+msgstr "Koristi sinkroniziranu vrijednost"
+
+msgid "Use the screenshot format below"
+msgstr "Koristite format snimke zaslona u nastavku"
+
+msgid "Used for screencaps, converted saves and split pages. Lossless formats keep every pixel; lossy formats use the quality setting."
+msgstr "Koristi se za snimke, pretvorena spremanja i podijeljene stranice. Formati bez gubitaka čuvaju svaki piksel; formati s gubicima koriste postavku kvalitete."
+
+msgid "Value on this device"
+msgstr "Vrijednost na ovom uređaju"
+
+msgid "Version"
+msgstr "Verzija"
+
+msgid "Vertical"
+msgstr "Okomito"
+
+msgid "View"
+msgstr "Prikažite"
+
+msgid "Waiting for preview"
+msgstr "Čekanje pregleda"
+
+msgid "Warm"
+msgstr "Toplo"
+
+msgid "WebP"
+msgstr "WebP"
+
+msgid "WebP (lossless)"
+msgstr "WebP (bez gubitaka)"
+
+msgid "WebP (lossy)"
+msgstr "WebP (s gubicima)"
+
+msgid "WebP lossless"
+msgstr "WebP bez gubitaka"
+
+msgid "WebP quality"
+msgstr "WebP kvaliteta"
+
+msgid "Webtoon"
+msgstr "Webtoon"
+
+msgid "Webtoon always fits the page width."
+msgstr "Webtoon se uvijek prilagođava širini stranice."
+
+msgid "What’s new"
+msgstr "Što je novo"
+
+msgid "When a capture file already exists"
+msgstr "Kada datoteka snimke već postoji"
+
+msgid "Which animations"
+msgstr "Koje animacije"
+
+msgid "White"
+msgstr "Bijela"
+
+msgid "Who's reading?"
+msgstr "Tko čita?"
+
+msgid "Width"
+msgstr "Širina"
+
+msgid "Width (pixels)"
+msgstr "Širina (pikseli)"
+
+msgid "Width in pixels"
+msgstr "Širina u pikselima"
+
+msgid "Width × height in millions. Default 32 MP"
+msgstr "Širina × visina u milijunima. Zadano 32 MP"
+
+msgid "With gaps"
+msgstr "S razmacima"
+
+msgid "YOUR READING"
+msgstr "VAŠE ČITANJE"
+
+msgid "You have {}"
+msgstr "Imate {}"
+
+msgid "Your library"
+msgstr "Vaša biblioteka"
+
+msgid "Your next story starts here"
+msgstr "Vaša sljedeća priča počinje ovdje"
+
+msgid "Your queue is clear. New chapter downloads will appear here."
+msgstr "Red je prazan. Nova preuzimanja poglavlja pojavit će se ovdje."
+
+msgid "Your saved chapters will appear here. Download a chapter from its series page to read offline."
+msgstr "Ovdje će se pojaviti vaša spremljena poglavlja. Preuzmite poglavlje sa stranice serije za čitanje bez mreže."
+
+msgid "ascending"
+msgstr "uzlazno"
+
+msgid "collapsed"
+msgstr "sažeto"
+
+msgid "descending"
+msgstr "silazno"
+
+msgid "excluded"
+msgstr "isključeno"
+
+msgid "expanded"
+msgstr "prošireno"
+
+msgid "included"
+msgstr "uključeno"
+
+msgid "paste invite code"
+msgstr "zalijepite kod pozivnice"
+
+msgid "peer endpoint id"
+msgstr "ID krajnje točke drugog uređaja"
+
+msgid "unread"
+msgstr "nepročitano"
+
+msgid "{0}, {1} disabled"
+msgstr "{0}, onemogućeno: {1}"
+
+msgid "{0}, {1} titles"
+msgstr "{0}, naslova: {1}"
+
+msgid "{n} chapter"
+msgid_plural "{n} chapters"
+msgstr[0] "{n} poglavlje"
+msgstr[1] "{n} poglavlja"
+msgstr[2] "{n} poglavlja"
+
+msgid "{n} image"
+msgid_plural "{n} images"
+msgstr[0] "{n} slika"
+msgstr[1] "{n} slike"
+msgstr[2] "{n} slika"
+
+msgid "{n} match"
+msgid_plural "{n} matches"
+msgstr[0] "{n} podudaranje"
+msgstr[1] "{n} podudaranja"
+msgstr[2] "{n} podudaranja"
+
+msgid "{n} more genre"
+msgid_plural "{n} more genres"
+msgstr[0] "Još {n} žanr"
+msgstr[1] "Još {n} žanra"
+msgstr[2] "Još {n} žanrova"
+
+msgid "{n} page"
+msgid_plural "{n} pages"
+msgstr[0] "{n} stranica"
+msgstr[1] "{n} stranice"
+msgstr[2] "{n} stranica"
+
+msgid "{} / {} pages"
+msgstr "{} / {} stranica"
+
+msgid "{} enabled"
+msgstr "Omogućeno: {}"
+
+msgid "{} new chapters"
+msgstr "Novih poglavlja: {}"
+
+msgid "{} of {} read"
+msgstr "Pročitano {} od {}"
+
+msgid "{} options"
+msgstr "Opcije za {}"
+
+msgid "{} pinned"
+msgstr "Prikvačeno: {}"
+
+msgid "{} results"
+msgstr "Rezultata: {}"
+
+msgid "{} selected"
+msgstr "Odabrano: {}"
+
+msgid "{} sources"
+msgstr "Izvora: {}"
+
+msgid "{} unread"
+msgstr "Nepročitano: {}"
+
+msgid "{} wants to sync with this device."
+msgstr "{} se želi sinkronizirati s ovim uređajem."
+
+msgid "{} will be removed from sync on every paired device."
+msgstr "{} bit će uklonjen iz sinkronizacije na svakom uparenom uređaju."

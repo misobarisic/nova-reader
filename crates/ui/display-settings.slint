@@ -1,25 +1,67 @@
-// Nova's Display library-grid settings and shared segmented controls.
-import { SettingsCard } from "@NovaUiBase/settings-controls.slint";
-import { Segmented } from "@NovaUiBase/settings-controls.slint";
-import { SettingsRow } from "settings-row.slint";
+// Settings → Display: the interface language, then library and browse layouts in the More menu's grouped
+// look (kit `look-rows`). Setting keys stay `reader:appearance/<field>`.
+import { SettingsGroup, SettingsSegmentRow } from "@NovaUiBase/look-rows.slint";
 import { Appearance } from "@NovaUiShared";
 export component DisplaySettings inherits VerticalLayout {
     in property <bool> interactive;
-    spacing: 16px; alignment: start;
-    SettingsCard { SettingsRow { setting-key: "reader:appearance/library_list_view";
-        row-title: @tr("Library layout"); row-desc: @tr("Choose a poster grid or a list with artwork.");
-        Segmented { enabled: root.interactive; labels: [@tr("Grid"),@tr("List")]; current-index: Appearance.library-list-view ? 1 : 0; picked(i) => { Appearance.setting-changed("library_list_view",i); } }
-    } }
-    SettingsCard { SettingsRow { setting-key: "reader:appearance/library_min_cols";
-        row-title: @tr("Library grid columns"); row-desc: @tr("Minimum columns in My Library. Applies automatically.");
-        Segmented { enabled: root.interactive; labels: ["2","3","4","5","6"]; current-index: Appearance.library-min-cols - 2; picked(i) => { Appearance.setting-changed("library_min_cols",i + 2); } }
-    } }
-    SettingsCard { SettingsRow { setting-key: "reader:appearance/row_image";
-        row-title: @tr("Row image"); row-desc: @tr("Show the series cover or the chapter's first page beside chapters in Updates.");
-        Segmented { enabled: root.interactive; labels: [@tr("Cover"),@tr("Chapter page")]; current-index: Appearance.row-image; picked(i) => { Appearance.setting-changed("row_image",i); } }
-    } }
-    SettingsCard { SettingsRow { setting-key: "reader:appearance/browse_min_cols";
-        row-title: @tr("Browse grid columns"); row-desc: @tr("Minimum columns when browsing a source.");
-        Segmented { enabled: root.interactive; labels: ["2","3","4","5","6"]; current-index: Appearance.browse-min-cols - 2; picked(i) => { Appearance.setting-changed("browse_min_cols",i + 2); } }
-    } }
+    spacing: 24px; alignment: start;
+    // Language names are written in the language itself, so they are not
+    // translated (as in Nova's Settings → Display). Applied on this device only.
+    SettingsGroup {
+        label: @tr("Language");
+        SettingsSegmentRow {
+            setting-key: "reader:appearance/language";
+            title: @tr("Interface language");
+            subtitle: @tr("Applies on this device");
+            labels: ["English", "Hrvatski"];
+            enabled: root.interactive;
+            current-index: Appearance.language;
+            picked(i) => { Appearance.setting-changed("language", i); }
+        }
+    }
+    SettingsGroup {
+        label: @tr("Library");
+        SettingsSegmentRow {
+            setting-key: "reader:appearance/library_list_view";
+            title: @tr("Library layout");
+            subtitle: @tr("A cover grid or a list with artwork");
+            labels: [@tr("Grid"), @tr("List")];
+            enabled: root.interactive;
+            current-index: Appearance.library-list-view ? 1 : 0;
+            picked(i) => { Appearance.setting-changed("library_list_view", i); }
+        }
+        SettingsSegmentRow {
+            setting-key: "reader:appearance/library_min_cols";
+            title: @tr("Library grid columns");
+            subtitle: @tr("The fewest columns in My Library");
+            labels: ["2", "3", "4", "5", "6"];
+            enabled: root.interactive;
+            current-index: Appearance.library-min-cols - 2;
+            picked(i) => { Appearance.setting-changed("library_min_cols", i + 2); }
+        }
+    }
+    SettingsGroup {
+        label: @tr("Updates");
+        SettingsSegmentRow {
+            setting-key: "reader:appearance/row_image";
+            title: @tr("Row image");
+            subtitle: @tr("Beside each chapter in Updates");
+            labels: [@tr("Cover"), @tr("Chapter page")];
+            enabled: root.interactive;
+            current-index: Appearance.row-image;
+            picked(i) => { Appearance.setting-changed("row_image", i); }
+        }
+    }
+    SettingsGroup {
+        label: @tr("Browse");
+        SettingsSegmentRow {
+            setting-key: "reader:appearance/browse_min_cols";
+            title: @tr("Browse grid columns");
+            subtitle: @tr("The fewest columns when browsing a source");
+            labels: ["2", "3", "4", "5", "6"];
+            enabled: root.interactive;
+            current-index: Appearance.browse-min-cols - 2;
+            picked(i) => { Appearance.setting-changed("browse_min_cols", i + 2); }
+        }
+    }
 }
