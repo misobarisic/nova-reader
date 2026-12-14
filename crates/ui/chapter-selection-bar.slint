@@ -56,8 +56,8 @@ export component ChapterSelectionBar inherits Rectangle {
         y: root.height - root.safe-bottom - 12px - self.height
             + (1 - root.slide) * (self.height + 12px + root.safe-bottom);
         background: Theme.current.popup;
-        border-radius: 16px; border-width: 1px; border-color: Theme.current.border_soft;
-        drop-shadow-offset-y: 8px; drop-shadow-blur: 24px; drop-shadow-color: #00000070;
+        border-radius: 18px; border-width: 1px; border-color: Theme.current.border_soft;
+        drop-shadow-offset-y: 8px; drop-shadow-blur: 24px; drop-shadow-color: Theme.current.scrim_shadow;
         accessible-role: groupbox; accessible-label: @tr("Selected chapters");
         TouchArea { enabled: root.shown; }
         HorizontalLayout {
@@ -69,7 +69,7 @@ export component ChapterSelectionBar inherits Rectangle {
             selected-count := Text {
                 horizontal-stretch: 1; min-width: 0px;
                 text: @tr("{} selected", root.count);
-                color: Theme.current.text_bright; font-size: 14px; font-weight: 600;
+                color: Theme.current.text_bright; font-size: 15px; font-weight: 700;
                 vertical-alignment: center; overflow: elide;
             }
             BarButton {
@@ -84,6 +84,7 @@ export component ChapterSelectionBar inherits Rectangle {
                 label: @tr("Download"); glyph: "download"; live: root.shown;
                 activated => { root.action("download"); }
             }
+            Rectangle { width: 1px; background: Theme.current.border_soft; }
             BarButton {
                 label: @tr("Delete downloads"); glyph: "delete"; danger: true; live: root.shown;
                 activated => { root.action("delete-downloads"); }

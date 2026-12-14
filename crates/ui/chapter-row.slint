@@ -1,6 +1,6 @@
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 // Compact chapter list requested from the Mihon reference; Nova Kit controls.
-import { Theme, Cinema, SettingsStyle } from "@NovaUiShared";
+import { Theme, Cinema, SettingsStyle, Anim } from "@NovaUiShared";
 import { ItemRow } from "@NovaUiShared";
 import { DownloadRing } from "download-controls.slint";
 import { CinemaIconButton } from "cinema-controls.slint";
@@ -14,14 +14,16 @@ export component ChapterRow inherits Rectangle {
     callback select-requested;
     callback toggled;
     function activate() { if root.selecting { root.toggled(); } else { root.picked(); } }
-    // Cinema: unread rows carry an accent dot and a bright title, read rows
-    // go quiet. The number column and the title stay aligned whether or not a
-    // row has a dot, a status or progress. Rows sit in one raised group.
+    // The chapter Continue opens: an "Up next" badge (filled, text-safe).
+    in property <bool> up-next;
+    // Read rows dim as a whole so unread chapters stand out; the number
+    // column and the title stay aligned whatever badges a row carries.
     height: 68px; min-width: 0px;
     background: touch.feedback-active ? Cinema.hover-wash : transparent;
+    animate background { duration: Anim.hover_fast; }
     border-radius: 0px;
     accessible-role: button; accessible-label: root.chapter.title;
-    accessible-description: (root.chapter.is-new ? @tr("New") + " · " : "") + (root.chapter.read ? @tr("Read") : @tr("Unread"))
+    accessible-description: (root.up-next ? @tr("Up next") + " · " : "") + (root.chapter.is-new ? @tr("New") + " · " : "") + (root.chapter.read ? @tr("Read") : @tr("Unread"))
         + (root.chapter.status != "" ? " · " + root.chapter.status : "")
         + (root.chapter.chapter-meta != "" ? " · " + root.chapter.chapter-meta : "");
     accessible-checkable: root.selecting; accessible-checked: root.chapter.selected;
@@ -29,13 +31,14 @@ export component ChapterRow inherits Rectangle {
     // Plain trailing targets: the 44px download ring, 8px of air, then the
     // 48px chapter options button against the row's edge.
     private property <length> trailing: root.chapter.local-import ? 48px : 100px;
-    private property <length> text-x: 62px;
+    private property <length> text-x: 50px;
+    private property <float> quiet: root.chapter.read && !root.chapter.selected ? 0.6 : 1;
     // While selecting, the number column becomes the row's checkbox.
     if root.selecting: Rectangle {
-        x: 9px; y: (root.height - 20px) / 2; width: 20px; height: 20px; border-radius: 5px;
+        x: 12px; y: (root.height - 20px) / 2; width: 20px; height: 20px; border-radius: 5px;
         border-width: 2px;
-        border-color: root.chapter.selected ? Theme.current.accent : Theme.current.text_muted;
-        background: root.chapter.selected ? Theme.current.accent : transparent;
+        border-color: root.chapter.selected ? Theme.current.primary_button : Theme.current.text_muted;
+        background: root.chapter.selected ? Theme.current.primary_button : transparent;
         if root.chapter.selected: Path {
             width: 100%; height: 100%; viewbox-width: 20; viewbox-height: 20;
             fill: transparent; stroke: Theme.current.on_accent; stroke-width: 2px;
@@ -44,17 +47,11 @@ export component ChapterRow inherits Rectangle {
     }
     chapter-number := Text {
         visible: !root.selecting;
-        x: 0px; y: 0px; width: 38px; height: 100%;
-        text: root.chapter.number;
-        color: root.chapter.read ? Theme.current.text_hint : Theme.current.text_bright;
-        font-size: 15px; font-weight: root.chapter.read ? 400 : 700;
+        x: 0px; y: 0px; width: 44px; height: 100%;
+        text: root.chapter.number; opacity: root.quiet;
+        color: root.up-next ? Theme.current.accent_soft : Theme.current.text_bright;
+        font-size: 15px; font-weight: root.chapter.read ? 500 : 700;
         horizontal-alignment: center; vertical-alignment: center; overflow: elide;
-    }
-    // Unread: an accent dot before the title (read rows keep its space).
-    if !root.chapter.read: unread-dot := Rectangle {
-        x: 46px; y: (root.height - self.height) / 2; width: 8px; height: 8px; border-radius: 4px;
-        background: Theme.current.accent;
-        accessible-role: none;
     }
     VerticalLayout {
         x: root.text-x; y: 0px; width: max(1px, root.width - root.text-x - root.trailing - 4px); height: 100%;
@@ -69,19 +66,35 @@ export component ChapterRow inherits Rectangle {
                 accessible-role: none;
             }
             chapter-title := Text {
-                horizontal-stretch: 1; min-width: 0px;
+                horizontal-stretch: 1; min-width: 0px; opacity: root.quiet;
                 text: root.chapter.short-title != "" ? root.chapter.short-title : root.chapter.title;
-                color: root.chapter.read ? Theme.current.text_muted : Theme.current.text_bright;
-                font-size: 15px; font-weight: root.chapter.read ? 400 : 500; overflow: elide;
+                color: Theme.current.text_bright;
+                font-size: 15px; font-weight: root.chapter.read ? 400 : 600; overflow: elide;
+                vertical-alignment: center;
+            }
+            if root.up-next: VerticalLayout {
+                alignment: center; horizontal-stretch: 0;
+                Rectangle {
+                    height: 20px; width: up-next-label.preferred-width + 14px; border-radius: 10px;
+                    background: Theme.current.primary_button;
+                    accessible-role: none;
+                    up-next-label := Text { x: 7px; text: @tr("Up next"); color: Theme.current.on_accent; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+                }
+            }
+            if root.chapter.is-new && !root.up-next: VerticalLayout {
+                alignment: center; horizontal-stretch: 0;
+                Rectangle {
+                    height: 20px; width: new-label.preferred-width + 14px; border-radius: 10px;
+                    border-width: 1px; border-color: Theme.current.accent_soft;
+                    accessible-role: none;
+                    new-label := Text { x: 7px; text: @tr("New"); color: Theme.current.accent_soft; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+                }
             }
         }
-        HorizontalLayout {
-            spacing: 0px;
-            // New since the last visit (the dot now means unread).
-            if root.chapter.is-new: Text {
-                text: @tr("New") + (root.chapter.status != "" || root.chapter.chapter-meta != "" ? " · " : "");
-                color: Theme.current.accent_soft; font-size: 12px; font-weight: 600;
-            }
+        // No details line at all when there is nothing to say, so the title
+        // centres in the row instead of sitting over an empty line.
+        if root.chapter.status != "" || root.chapter.chapter-meta != "": HorizontalLayout {
+            spacing: 0px; opacity: root.quiet;
             if root.chapter.status != "": Text {
                 text: root.chapter.status;
                 color: root.chapter.status-danger ? Theme.current.text_destructive : Theme.current.accent_soft;
@@ -90,16 +103,16 @@ export component ChapterRow inherits Rectangle {
             if root.chapter.status != "" && root.chapter.chapter-meta != "": Text {
                 text: " · "; color: Theme.current.text_muted; font-size: 12px;
             }
-            chapter-metadata := Text {
+            Text {
                 horizontal-stretch: 1; min-width: 0px;
-                text: root.chapter.chapter-meta; color: Theme.current.text_muted;
+                text: root.chapter.chapter-meta; color: Theme.current.text_secondary;
                 font-size: 12px; overflow: elide;
             }
         }
-        if root.chapter.read-fraction > 0: Rectangle {
+        if root.chapter.read-fraction > 0 && !root.chapter.read: Rectangle {
             height: 7px;
             reading-progress := Rectangle {
-                x: 0px; y: 4px; width: parent.width * 0.7; height: 3px; border-radius: 1.5px;
+                x: 0px; y: 4px; width: min(parent.width, 160px); height: 3px; border-radius: 1.5px;
                 background: Theme.current.progress_track_overlay;
                 accessible-role: progress-indicator; accessible-label: @tr("Reading progress");
                 accessible-value: Math.round(root.chapter.read-fraction * 100) + "%";

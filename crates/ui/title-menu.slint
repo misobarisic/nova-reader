@@ -70,6 +70,8 @@ export component TitleMenu inherits Rectangle {
     // Category ticks keep the menu open for more.
     callback category-toggled(string);
     callback closed;
+    // The page it opens on (1: Download, from the hero's download button).
+    in property <int> start-page: 0;
     private property <int> page: 0;
     private property <bool> shown: false;
     private property <bool> motion: Anim.enabled && Anim.player;
@@ -86,7 +88,7 @@ export component TitleMenu inherits Rectangle {
     changed motion => {
         root.scale-progress = root.shown ? 1 : 0; root.fade-progress = root.shown ? 1 : 0; root.content-fade = 1;
     }
-    init => { reveal.start(); }
+    init => { root.page = root.start-page; reveal.start(); }
     reveal := Timer {
         interval: 1ms; running: false;
         triggered => { self.stop(); root.shown = true; root.scale-progress = 1; root.fade-progress = 1; scope.focus(); }

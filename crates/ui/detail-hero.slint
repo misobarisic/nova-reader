@@ -4,7 +4,8 @@ import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 // Cinema language: one solid primary action, a neutral secondary, outlined
 // genre chips that wrap, and the reading status as a pill.
 import { Theme, Cinema, Anim, SettingsStyle } from "@NovaUiShared";
-import { IcPlay, IcAdd, IcCheck } from "@NovaUiBase/icons.slint";
+import { IcPlay, IcAdd, IcCheck, IcDownload } from "@NovaUiBase/icons.slint";
+import { FadeInImage } from "@NovaUiBase/fade-image.slint";
 import { TitleArtwork } from "title-artwork.slint";
 import { CinemaFocusRing } from "cinema-controls.slint";
 
@@ -19,6 +20,8 @@ export component HeroAction inherits Rectangle {
     in property <bool> saved;
     in property <bool> narrow;
     in property <bool> enabled: true;
+    // A neutral icon-only action: "download" draws the download glyph.
+    in property <string> icon-kind;
     callback clicked;
     private property <string> shown: root.primary ? root.label : root.text;
     private property <color> ink: root.primary ? Theme.current.on_accent : root.saved ? Theme.current.accent_soft : Theme.current.text_primary;
@@ -40,8 +43,9 @@ export component HeroAction inherits Rectangle {
         Rectangle {
             width: 20px; horizontal-stretch: 0;
             if root.primary: IcPlay { y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: root.ink; }
-            if !root.primary && !root.saved: IcAdd { y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: root.ink; }
-            if !root.primary && root.saved: IcCheck { y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: root.ink; }
+            if root.icon-kind == "download": IcDownload { y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: root.ink; }
+            if !root.primary && root.icon-kind == "" && !root.saved: IcAdd { y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: root.ink; }
+            if !root.primary && root.icon-kind == "" && root.saved: IcCheck { y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: root.ink; }
         }
         if root.shown != "": Text {
             text: root.shown; color: root.primary ? root.ink : Theme.current.text_primary;
@@ -97,6 +101,29 @@ component StatusPill inherits Rectangle {
     }
 }
 
+// A "+N" chip that unfolds the genres folded away after two lines.
+component MoreGenresChip inherits Rectangle {
+    in property <int> count;
+    callback clicked;
+    height: 32px;
+    width: more-label.preferred-width + 24px;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    border-width: 1px; border-color: scope.has-focus && SettingsStyle.keyboard-mode ? Theme.current.focus_ring : Cinema.line-strong;
+    background: touch.feedback-active ? Theme.current.control_hover : transparent;
+    animate background { duration: Anim.hover_fast; }
+    accessible-role: button; accessible-label: @tr("{n} more genre" | "{n} more genres" % root.count);
+    accessible-action-default => { root.clicked(); }
+    more-label := Text {
+        x: 12px; text: "+" + root.count; color: Theme.current.text_primary; font-size: Cinema.fs-meta; font-weight: 600;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    scope := FocusScope {
+        key-pressed(e) => { if e.text == Key.Return || e.text == " " { if !e.repeat { root.clicked(); } return accept; } return reject; }
+    }
+    touch := ControlTouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
 export component DetailHero inherits Rectangle {
     min-width: 0px;
     in property <length> viewport-width;
@@ -112,44 +139,54 @@ export component DetailHero inherits Rectangle {
     // library) and its pill colour (see `StatusPill`).
     in property <string> reading-status;
     in property <int> reading-status-kind;
+    in property <int> chapter-count;
     in property <[string]> genres;
     in property <image> poster;
     // A few-pixel copy of the poster (`src/artwork.rs`); scaled up smoothly
-    // it is a blurred colour wash behind the desktop hero.
+    // it is a blurred colour wash behind the hero.
     in property <image> backdrop;
     in property <bool> in-library;
     in property <bool> narrow;
     in property <bool> can-resume: true;
+    in property <bool> can-download: true;
     in property <length> scroll-y;
     callback resume;
     callback toggle-library;
+    callback download(length, length);
     callback request-artwork;
     in-out property <bool> expanded: false;
+    in-out property <bool> genres-expanded: false;
+    // Where the hero's actions end, for the sticky bar that takes over once
+    // they scroll away.
+    out property <length> actions-bottom: root.narrow
+        ? actions-narrow-slot.absolute-position.y - root.absolute-position.y + actions-narrow-slot.height
+        : actions-wide-slot.absolute-position.y - root.absolute-position.y + actions-wide-slot.height;
     private property <length> gutter: root.narrow ? 20px : 64px;
     // Three lines of synopsis while collapsed.
     private property <length> collapsed-height: root.narrow ? 66px : 72px;
     private property <int> genres-per-row: root.narrow ? 3 : 5;
+    // Two lines of genres, the last slot a "+N" chip when some are folded.
+    private property <bool> genres-folded: !root.genres-expanded && root.genres.length > 2 * root.genres-per-row;
+    private property <int> genres-shown: root.genres-folded ? 2 * root.genres-per-row - 1 : root.genres.length;
+    private property <int> genre-slots: root.genres-shown + (root.genres-folded ? 1 : 0);
     private property <length> overview-width: max(1px, root.viewport-width - 2 * root.gutter - root.safe-left - root.safe-right);
-    // Desktop: the whole cover as a card beside the text, at its own shape
-    // (covers are tall; stretching one across the width only showed a blurry
-    // middle strip).
-    private property <length> card-width: root.viewport-width >= 1200px ? 200px : 160px;
-    private property <float> cover-aspect: root.poster.width > 0 ? Math.clamp(root.poster.height / root.poster.width, 1.2, 1.9) : 1.5;
+    // Desktop: the whole cover as a card beside the text, at its own shape.
+    // Phones: a 96×144 cover beside the title over the blurred wash.
+    private property <length> card-width: root.narrow ? 96px : root.viewport-width >= 1200px ? 200px : 160px;
+    private property <float> cover-aspect: root.narrow ? 1.5 : root.poster.width > 0 ? Math.clamp(root.poster.height / root.poster.width, 1.2, 1.9) : 1.5;
     private property <length> card-height: root.card-width * root.cover-aspect;
     private property <length> text-width: root.narrow ? root.overview-width : min(760px, root.overview-width - root.card-width - 48px);
-    private property <length> backdrop-height: (root.narrow ? 560px : root.card-height + 260px) + root.safe-top;
+    private property <length> top-pad: (root.narrow ? 72px : 72px) + root.safe-top;
+    private property <length> backdrop-height: root.top-pad + root.card-height + (root.narrow ? 200px : 260px);
+    private property <string> chapters-text: root.chapter-count > 0 ? @tr("{n} chapter" | "{n} chapters" % root.chapter-count) : "";
     height: body.preferred-height;
     Rectangle {
         x: 0px; y: 0px; width: root.width; height: min(root.height, root.backdrop-height + 60px); clip: true;
         background: Theme.current.artwork_backdrop;
-        if root.narrow && root.poster.width > 0: Image {
-            y: max(-56px, min(0px, root.scroll-y * 0.12));
-            source: root.poster; image-fit: cover; width: 100%; height: root.backdrop-height;
-        }
-        if !root.narrow && root.backdrop.width > 0: Image {
+        if root.backdrop.width > 0: FadeInImage {
             y: max(-80px, min(0px, root.scroll-y * 0.12));
             source: root.backdrop; image-fit: cover; image-rendering: smooth;
-            width: 100%; height: root.backdrop-height; opacity: 0.7;
+            width: 100%; height: root.backdrop-height; opacity: root.narrow ? 0.85 : 0.7;
         }
         Image { source: Theme.detail_bottom_scrim; width: 100%; height: root.backdrop-height + 60px; image-fit: fill; }
         if !root.narrow: Image { source: Theme.detail_side_scrim; width: 100%; height: root.backdrop-height + 60px; image-fit: fill; }
@@ -157,114 +194,136 @@ export component DetailHero inherits Rectangle {
     body := VerticalLayout {
         width: root.width;
         padding-left: root.gutter + root.safe-left; padding-right: root.gutter + root.safe-right;
-        padding-top: (root.narrow ? 250px : 72px) + root.safe-top; padding-bottom: 16px;
+        padding-top: root.top-pad; padding-bottom: 16px;
         spacing: root.narrow ? 14px : 16px; alignment: start;
         HorizontalLayout {
-            spacing: 48px;
-            if !root.narrow: VerticalLayout {
-                alignment: start; horizontal-stretch: 0;
+            spacing: root.narrow ? 16px : 48px;
+            VerticalLayout {
+                alignment: root.narrow ? end : start; horizontal-stretch: 0;
                 cover-card := Rectangle {
                     width: root.card-width; height: root.card-height;
-                    border-radius: Theme.card_corner_radius; clip: true;
+                    border-radius: root.narrow ? Math.min(Theme.card_corner_radius, 10px) : Theme.card_corner_radius; clip: true;
                     background: Theme.current.home_artwork_placeholder;
-                    drop-shadow-offset-y: 12px; drop-shadow-blur: 36px; drop-shadow-color: Theme.current.scrim_shadow;
-                    if root.poster.width > 0: Image { width: 100%; height: 100%; source: root.poster; image-fit: cover; }
+                    drop-shadow-offset-y: root.narrow ? 6px : 12px; drop-shadow-blur: root.narrow ? 18px : 36px; drop-shadow-color: Theme.current.scrim_shadow;
+                    FadeInImage { width: 100%; height: 100%; source: root.poster; image-fit: cover; }
                 }
             }
             VerticalLayout {
-                width: root.text-width; horizontal-stretch: 0;
-                spacing: root.narrow ? 14px : 16px; alignment: start;
+                width: root.narrow ? max(1px, root.overview-width - root.card-width - 16px) : root.text-width;
+                horizontal-stretch: root.narrow ? 1 : 0;
+                spacing: root.narrow ? 8px : 16px; alignment: root.narrow ? end : start;
                 padding-top: root.narrow ? 0px : 12px;
                 // No logo source exists yet, so reserving its height only leaves a gap.
-                TitleArtwork { title: root.title; reserve-logo-space: false; width: 100%; logo-height: root.narrow ? 88px : 136px; font-size: root.narrow ? Cinema.fs-display-s : root.width >= 1200px ? Cinema.fs-hero : 44px; max-lines: 3; }
-                // Author · source name, then the library status pill.
-                HorizontalLayout {
+                TitleArtwork { title: root.title; reserve-logo-space: false; width: 100%; logo-height: root.narrow ? 72px : 136px; font-size: root.narrow ? 24px : root.width >= 1200px ? Cinema.fs-hero : 44px; max-lines: 3; }
+                // Author · source name.
+                if root.metadata != "": Text {
+                    text: root.metadata; color: Theme.current.text_secondary;
+                    font-size: root.narrow ? 14px : 16px; min-width: 0px; overflow: elide;
+                }
+                // The library status pill, then the chapter count.
+                if root.reading-status != "" || root.chapters-text != "": HorizontalLayout {
                     spacing: 8px; alignment: start;
-                    if root.metadata != "": Text {
-                        text: root.metadata; color: Theme.current.text_secondary;
-                        font-size: root.narrow ? 14px : 16px; min-width: 0px; overflow: elide;
-                        vertical-alignment: center;
-                    }
-                    if root.metadata != "" && root.reading-status != "": Text {
-                        text: "·"; color: Theme.current.text_muted; font-size: root.narrow ? 14px : 16px; vertical-alignment: center;
-                        accessible-role: none;
-                    }
                     if root.reading-status != "": VerticalLayout {
                         alignment: center;
                         StatusPill { text: root.reading-status; kind: root.reading-status-kind; }
                     }
-                }
-                // Phones: the actions come straight after the title and meta.
-                if root.narrow: hero-actions-narrow := HorizontalLayout {
-                    spacing: 12px;
-                    HeroAction { horizontal-stretch: 1; min-width: 0px; primary: true; narrow: true; enabled: root.can-resume; label: root.action-label; clicked => { root.resume(); } }
-                    HeroAction { horizontal-stretch: 0; narrow: true; saved: root.in-library; label: root.in-library ? @tr("Remove from library") : @tr("Add to library"); clicked => { root.toggle-library(); } }
-                }
-                if root.description != "": synopsis := Rectangle {
-                    property <bool> expandable: measure.preferred-height > root.collapsed-height;
-                    property <length> text-height: root.expanded || !self.expandable ? measure.preferred-height + 1px : root.collapsed-height;
-                    height: synopsis-clip.height + (self.expandable ? 26px : 0px);
-                    measure := Text { width: root.text-width; text: root.description; font-size: root.narrow ? 15px : 16px; wrap: word-wrap; visible: false; }
-                    synopsis-clip := Rectangle {
-                        x: 0px; y: 0px; width: 100%; height: synopsis.text-height; clip: true;
-                        animate height { duration: Anim.transition_slide; easing: ease-in-out; }
-                        Text { text: root.description; width: 100%; height: 100%; color: Theme.current.text_secondary; font-size: root.narrow ? 15px : 16px; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
-                    }
-                    // A visible More/Less; the whole synopsis is its target.
-                    if synopsis.expandable: Text {
-                        x: 0px; y: synopsis-clip.height + 6px; height: 20px;
-                        text: root.expanded ? @tr("Less") : @tr("More");
-                        font-size: Cinema.fs-body; font-weight: 600; color: Theme.current.text_primary;
-                        vertical-alignment: center;
-                        accessible-role: none;
-                    }
-                    TouchArea {
-                        enabled: synopsis.expandable;
-                        mouse-cursor: pointer;
-                        accessible-role: button; accessible-label: root.expanded ? @tr("Show less") : @tr("Read more");
-                        accessible-action-default => { if self.enabled { root.expanded = !root.expanded; } }
-                        // Copied from Nova detail.slint hero_description_touch,
-                        // b69a1e5765ecc65ac3b00acdfe2f16e2f46a5dda.
-                        property <bool> dragged: false;
-                        pointer-event(ev) => {
-                            if (ev.kind == PointerEventKind.down) { self.dragged = false; }
-                        }
-                        moved => {
-                            if (Math.abs(self.mouse-x - self.pressed-x) + Math.abs(self.mouse-y - self.pressed-y) > 12px) {
-                                self.dragged = true;
-                            }
-                        }
-                        clicked => {
-                            if (!self.dragged) {
-                                root.expanded = !root.expanded;
-                            }
-                        }
-                    }
-                    synopsis-focus := FocusScope {
-                        enabled: synopsis.expandable;
-                        focus-on-click: false;
-                        key-pressed(e) => { if e.text == Key.Return || e.text == " " { if !e.repeat { root.expanded = !root.expanded; } return accept; } return reject; }
+                    if root.chapters-text != "": Text {
+                        text: root.chapters-text; color: Theme.current.text_muted;
+                        font-size: Cinema.fs-meta; min-width: 0px; overflow: elide; vertical-alignment: center;
                     }
                 }
-                // Genres wrap as outlined chips at their natural width.
-                if root.genres.length > 0: VerticalLayout {
-                    spacing: 8px;
-                    for line in Math.ceil(root.genres.length / root.genres-per-row): HorizontalLayout {
-                        spacing: 8px; alignment: start;
-                        for slot in Math.min(root.genres-per-row, root.genres.length - line * root.genres-per-row): GenreChip {
-                            text: root.genres[line * root.genres-per-row + slot];
-                        }
+                // Desktop: the actions follow the meta.
+                actions-wide-slot := VerticalLayout {
+                    visible: !root.narrow;
+                    height: root.narrow ? 0px : self.preferred-height;
+                    padding-top: root.narrow ? 0px : 4px;
+                    if !root.narrow: HorizontalLayout {
+                        spacing: 12px; alignment: start;
+                        HeroAction { min-width: 280px; max-width: 380px; primary: true; narrow: false; enabled: root.can-resume; label: root.action-label; clicked => { root.resume(); } }
+                        HeroAction { narrow: false; saved: root.in-library; text: root.in-library ? @tr("In library") : @tr("Add to library"); label: root.in-library ? @tr("Remove from library") : @tr("Add to library"); clicked => { root.toggle-library(); } }
+                        wide-download := HeroAction { narrow: false; icon-kind: "download"; enabled: root.can-download; label: @tr("Download"); clicked => { root.download(self.absolute-position.x + self.width, self.absolute-position.y + self.height); } }
                     }
-                }
-                // Desktop keeps the primary button button-sized rather than
-                // stretching it across the text column.
-                if !root.narrow: hero-actions := HorizontalLayout {
-                    spacing: 12px; alignment: start;
-                    HeroAction { min-width: 280px; max-width: 380px; primary: true; narrow: false; enabled: root.can-resume; label: root.action-label; clicked => { root.resume(); } }
-                    HeroAction { narrow: false; saved: root.in-library; text: root.in-library ? @tr("In library") : @tr("Add to library"); label: root.in-library ? @tr("Remove from library") : @tr("Add to library"); clicked => { root.toggle-library(); } }
                 }
             }
             if !root.narrow: Rectangle { horizontal-stretch: 1; }
+        }
+        // Phones: one primary action across, then the neutral library and
+        // download buttons.
+        actions-narrow-slot := HorizontalLayout {
+            visible: root.narrow;
+            height: root.narrow ? self.preferred-height : 0px;
+            spacing: 10px;
+            if root.narrow: HeroAction { horizontal-stretch: 1; min-width: 0px; primary: true; narrow: true; enabled: root.can-resume; label: root.action-label; clicked => { root.resume(); } }
+            if root.narrow: HeroAction { horizontal-stretch: 0; narrow: true; saved: root.in-library; label: root.in-library ? @tr("Remove from library") : @tr("Add to library"); clicked => { root.toggle-library(); } }
+            if root.narrow: HeroAction { horizontal-stretch: 0; narrow: true; icon-kind: "download"; enabled: root.can-download; label: @tr("Download"); clicked => { root.download(self.absolute-position.x + self.width, self.absolute-position.y + self.height); } }
+        }
+        if root.description != "": synopsis := Rectangle {
+            property <bool> expandable: measure.preferred-height > root.collapsed-height;
+            property <length> text-height: root.expanded || !self.expandable ? measure.preferred-height + 1px : root.collapsed-height;
+            property <length> width-for-text: root.narrow ? root.overview-width : min(760px, root.overview-width);
+            height: synopsis-clip.height + (self.expandable ? 26px : 0px);
+            measure := Text { width: synopsis.width-for-text; text: root.description; font-size: root.narrow ? 15px : 16px; wrap: word-wrap; visible: false; }
+            synopsis-clip := Rectangle {
+                x: 0px; y: 0px; width: synopsis.width-for-text; height: synopsis.text-height; clip: true;
+                animate height { duration: Anim.transition_slide; easing: ease-out; }
+                Text { text: root.description; width: 100%; height: 100%; color: Theme.current.text_secondary; font-size: root.narrow ? 15px : 16px; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
+            }
+            // A visible See all / Show less; the whole synopsis is its target.
+            if synopsis.expandable: Text {
+                x: 0px; y: synopsis-clip.height + 6px; height: 20px;
+                text: root.expanded ? @tr("Show less") : @tr("See all");
+                font-size: Cinema.fs-body; font-weight: 600; color: Theme.current.text_primary;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            TouchArea {
+                enabled: synopsis.expandable;
+                mouse-cursor: pointer;
+                accessible-role: button; accessible-label: root.expanded ? @tr("Show less") : @tr("Read more");
+                accessible-action-default => { if self.enabled { root.expanded = !root.expanded; } }
+                // Copied from Nova detail.slint hero_description_touch,
+                // b69a1e5765ecc65ac3b00acdfe2f16e2f46a5dda.
+                property <bool> dragged: false;
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down) { self.dragged = false; }
+                }
+                moved => {
+                    if (Math.abs(self.mouse-x - self.pressed-x) + Math.abs(self.mouse-y - self.pressed-y) > 12px) {
+                        self.dragged = true;
+                    }
+                }
+                clicked => {
+                    if (!self.dragged) {
+                        root.expanded = !root.expanded;
+                    }
+                }
+            }
+            synopsis-focus := FocusScope {
+                enabled: synopsis.expandable;
+                focus-on-click: false;
+                key-pressed(e) => { if e.text == Key.Return || e.text == " " { if !e.repeat { root.expanded = !root.expanded; } return accept; } return reject; }
+            }
+        }
+        // Genres wrap as outlined chips at their natural width; two lines,
+        // then a "+N" chip that unfolds the rest.
+        if root.genres.length > 0: VerticalLayout {
+            spacing: 8px;
+            for line in Math.ceil(root.genre-slots / root.genres-per-row): HorizontalLayout {
+                spacing: 8px; alignment: start;
+                for slot in Math.min(root.genres-per-row, root.genre-slots - line * root.genres-per-row): Rectangle {
+                    private property <int> index: line * root.genres-per-row + slot;
+                    min-width: 0px; horizontal-stretch: 0;
+                    preferred-width: self.index < root.genres-shown ? chip.preferred-width : more.width;
+                    max-width: self.index < root.genres-shown ? chip.max-width : more.width;
+                    height: 32px;
+                    chip := GenreChip { width: parent.width; visible: parent.index < root.genres-shown; text: parent.index < root.genres-shown ? root.genres[parent.index] : ""; }
+                    more := MoreGenresChip {
+                        visible: parent.index >= root.genres-shown;
+                        count: root.genres.length - root.genres-shown;
+                        clicked => { root.genres-expanded = true; }
+                    }
+                }
+            }
         }
     }
     // Retry a cold poster load for a few seconds, then stop polling.
