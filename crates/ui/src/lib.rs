@@ -10,10 +10,10 @@ pub use generated::*;
 pub use nova_reader_ui_shared::{
     Appearance, BackupBridge, BackupMapping, BackupOption, BrowseBridge, CaptureSettings,
     DownloadCleanupSettings, EntryCategoryRow, ExtensionRow, FilterGroup, FilterPill,
-    ImageLimitSettings, ImageStorageSettings, ItemRow, LibraryBridge, PageMenuItem,
-    ReaderSyncSettings, SearchSection, SettingRow, SettingSyncInfo, SettingsPages, SheetItem,
-    ShelfEntry, SourceRow, SyncContent, SyncInspectorRow, SyncInvite, SyncPeer, ThemePalette,
-    TimelineBridge, TimelineEntry,
+    ImageLimitSettings, ImageStorageSettings, ItemRow, LibraryBridge, LibraryFilterOption,
+    LibraryFilterSection, PageMenuItem, ReaderSyncSettings, SearchSection, SettingRow,
+    SettingSyncInfo, SettingsPages, SheetItem, ShelfEntry, SourceRow, SyncContent,
+    SyncInspectorRow, SyncInvite, SyncPeer, ThemePalette, TimelineBridge, TimelineEntry,
 };
 // One sync-badge global for the window and every page; Rust keeps the name
 // Reader used before the split. (Renaming a library global inside `.slint`

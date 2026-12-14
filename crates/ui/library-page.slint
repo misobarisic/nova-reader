@@ -6,11 +6,12 @@ import { Theme, Cinema, SettingsStyle, Anim } from "@NovaUiShared";
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 import { LibraryScroll } from "@NovaUiBase/library-scroll.slint";
 import { Spinner } from "std-widgets.slint";
-import { ItemRow } from "@NovaUiShared";
+import { ItemRow, LibraryFilterOption, LibraryFilterSection } from "@NovaUiShared";
 import { Appearance } from "@NovaUiShared";
 import { SeriesGrid, LibraryViewSwitch } from "library-cards.slint";
 import { LibrarySearchReveal } from "library-search.slint";
 import { CinemaIconButton, CinemaChip, CinemaFocusRing } from "cinema-controls.slint";
+import { LibraryFilterButton, LibraryActiveFilters, LibraryFilterSheet } from "library-filters.slint";
 
 struct SortChoice { label: string, code: int }
 
@@ -54,8 +55,12 @@ component LibrarySortMenu inherits Rectangle {
     in property <bool> descending;
     in property <length> anchor-x;
     in property <length> anchor-y;
+    // Phones move the grid/list switch in here; wider windows keep it in the header.
+    in property <bool> show-view: false;
+    in property <bool> list-view;
     callback picked-sort(int);
     callback picked-direction(bool);
+    callback picked-view(bool);
     callback closed;
     private property <[SortChoice]> choices: [
         { label: @tr("Last read"), code: 3 },
@@ -73,8 +78,10 @@ component LibrarySortMenu inherits Rectangle {
     animate scale-progress { duration: root.motion ? (root.shown ? Anim.player_fade : Anim.player_fast) : 0ms; easing: cubic-bezier(0.2, 0.85, 0.3, 1); }
     animate fade-progress { duration: root.motion ? Anim.player_fast : 0ms; easing: ease-out; }
     changed motion => { root.scale-progress = root.shown ? 1 : 0; root.fade-progress = root.shown ? 1 : 0; }
-    // Keyboard selection over the five sorts and two directions.
+    // Keyboard selection over the five sorts, two directions and, on phones,
+    // the two views.
     private property <int> focus-index: 0;
+    private property <int> entries: root.show-view ? 9 : 7;
     init => { reveal.start(); }
     reveal := Timer {
         interval: 1ms; running: false;
@@ -91,7 +98,8 @@ component LibrarySortMenu inherits Rectangle {
     }
     function activate(index: int) {
         if index < 5 { root.picked-sort(root.choices[index].code); }
-        else { root.picked-direction(index == 5); }
+        else if index < 7 { root.picked-direction(index == 5); }
+        else { root.picked-view(index == 8); }
         root.dismiss();
     }
     key := FocusScope {
@@ -100,7 +108,7 @@ component LibrarySortMenu inherits Rectangle {
             if e.text == Key.Escape || e.text == Key.Back { root.dismiss(); return accept; }
             if e.text == Key.DownArrow || e.text == Key.UpArrow {
                 SettingsStyle.keyboard-mode = true;
-                root.focus-index = Math.mod(root.focus-index + (e.text == Key.UpArrow ? 6 : 1), 7);
+                root.focus-index = Math.mod(root.focus-index + (e.text == Key.UpArrow ? root.entries - 1 : 1), root.entries);
                 return accept;
             }
             if (e.text == Key.Return || e.text == " ") && !e.repeat { root.activate(root.focus-index); return accept; }
@@ -145,6 +153,21 @@ component LibrarySortMenu inherits Rectangle {
                     label: @tr("Ascending"); checked: !root.descending;
                     focused: root.focus-index == 6 && key.has-focus; live: root.shown;
                     activated => { root.activate(6); }
+                }
+                if root.show-view: Rectangle { height: 9px; Rectangle { y: 4px; height: 1px; background: Theme.current.border_medium; } }
+                if root.show-view: Text {
+                    text: @tr("View"); color: Theme.current.text_muted; font-size: 12px; font-weight: 600;
+                    height: 28px; vertical-alignment: center;
+                }
+                if root.show-view: SortMenuItem {
+                    label: @tr("Grid"); checked: !root.list-view;
+                    focused: root.focus-index == 7 && key.has-focus; live: root.shown;
+                    activated => { root.activate(7); }
+                }
+                if root.show-view: SortMenuItem {
+                    label: @tr("List"); checked: root.list-view;
+                    focused: root.focus-index == 8 && key.has-focus; live: root.shown;
+                    activated => { root.activate(8); }
                 }
             }
         }
@@ -198,6 +221,10 @@ export component LibraryPage inherits Rectangle {
     in property <int> restore-index: -1;
     in property <float> restore-fraction;
     in property <int> restore-serial;
+    // Filters on top of category, search and sort; see library-filters.slint.
+    in property <[LibraryFilterSection]> filter-sections;
+    in property <[LibraryFilterOption]> active-filters;
+    in-out property <bool> filters-open;
     callback category-selected(int);
     callback sort-changed();
     callback search(string);
@@ -210,6 +237,8 @@ export component LibraryPage inherits Rectangle {
     callback viewport-changed(string,float,float);
     callback checkpoint();
     callback refresh();
+    callback filter-toggled(int, string);
+    callback filters-cleared();
 
     background: Theme.current.artwork_canvas;
     clip: true;
@@ -233,6 +262,28 @@ export component LibraryPage inherits Rectangle {
         Appearance.setting-changed("library_sort_reversed", reversed ? 1 : 0);
         root.sort-changed();
     }
+    private property <length> filters-x;
+    private property <length> filters-y;
+    function place-filters() {
+        // Wider windows hang the panel from the button's lower-right corner.
+        root.filters-x = filter-button.absolute-position.x - root.absolute-position.x + filter-button.width;
+        root.filters-y = filter-button.absolute-position.y - root.absolute-position.y + filter-button.height;
+    }
+    function open-filters() {
+        root.place-filters();
+        root.filters-open = true;
+    }
+    // The sheet can also open from the bridge (restored or keyboard state),
+    // so measure the button whenever it opens, not only on a tap.
+    changed filters-open => { if root.filters-open { root.place-filters(); } }
+    function toggle-filter(section: int, key: string) {
+        root.remember-position();
+        root.filter-toggled(section, key);
+    }
+    function clear-filters() {
+        root.remember-position();
+        root.filters-cleared();
+    }
     function open-sort-menu() {
         // The menu grows from the button's lower-right corner (the button
         // sits at the end of the title row).
@@ -250,7 +301,7 @@ export component LibraryPage inherits Rectangle {
     private property <length> header-shift: max(0px, root.hero-span + root.scroll-y);
     private property <length> header-cover: library-header.height + root.header-shift;
     private property <length> grid-top: root.hero-span + library-header.height + 8px;
-    private property <bool> filtered: root.query != "" || root.category-index != 0;
+    private property <bool> filtered: root.query != "" || root.category-index != 0 || root.active-filters.length > 0;
     private property <bool> restoring: true;
     private property <int> restore-pass: 0;
     private property <int> pending-index: -1;
@@ -458,6 +509,11 @@ export component LibraryPage inherits Rectangle {
                         icon: root.search-open ? @image-url("../../assets/icons/navigation/close.svg") : @image-url("../../assets/icons/navigation/search.svg");
                         clicked => { root.toggle-search(); }
                     }
+                    filter-button := LibraryFilterButton {
+                        y: 4px;
+                        count: root.active-filters.length; open: root.filters-open;
+                        clicked => { root.open-filters(); }
+                    }
                     // Sort opens its menu; the glyph shows the direction.
                     sort-button := Rectangle {
                         width: Cinema.touch; height: Cinema.touch; y: 4px;
@@ -482,8 +538,9 @@ export component LibraryPage inherits Rectangle {
                         }
                     }
                     // Grid and list stay a separate, always visible switch
-                    // beside Sort (34px tall, centred in the 56px row).
-                    Rectangle {
+                    // beside Sort on wider windows (34px tall, centred in the
+                    // 56px row); phones find it in the Sort menu.
+                    if !root.narrow: Rectangle {
                         width: 80px; height: 56px;
                         LibraryViewSwitch { y: 11px; list-view: root.list-view; picked(list) => { root.remember-position(); Appearance.setting-changed("library_list_view", list ? 1 : 0); } }
                     }
@@ -532,7 +589,7 @@ export component LibraryPage inherits Rectangle {
                         }
                         // A search or category with no matches is not an empty library.
                         Text { min-width: 0px; text: root.filtered ? @tr("No titles match") : @tr("Your next story starts here"); color: Theme.current.text_primary; font-size: Cinema.fs-section; font-weight: 700; wrap: word-wrap; horizontal-alignment: center; }
-                        Text { min-width: 0px; text: root.filtered ? @tr("Try a different search or category.") : @tr("Install a source in Browse, or import a local chapter in More."); color: Theme.current.text_secondary; wrap: word-wrap; horizontal-alignment: center; }
+                        Text { min-width: 0px; text: root.active-filters.length > 0 ? @tr("Try fewer filters, or a different search or category.") : root.filtered ? @tr("Try a different search or category.") : @tr("Install a source in Browse, or import a local chapter in More."); color: Theme.current.text_secondary; wrap: word-wrap; horizontal-alignment: center; }
                     }
                 }
             }
@@ -546,7 +603,7 @@ export component LibraryPage inherits Rectangle {
             TouchArea {}
             library-controls := Rectangle {
                 width: 100%;
-                height: library-search.height + library-filter.height;
+                height: library-search.height + library-filter.height + active-filters-row.height;
                 library-search := LibrarySearchReveal {
                     x: 0px; y: root.narrow ? library-filter.height : 0px;
                     width: 100%; open: root.search-open; query <=> root.query;
@@ -588,8 +645,22 @@ export component LibraryPage inherits Rectangle {
                     Rectangle {
                         y: parent.height - 1px; width: 100%; height: 1px;
                         background: Cinema.line;
-                        visible: root.header-shift == 0px && root.scroll-y < -root.hero-span;
+                        visible: root.header-shift == 0px && root.scroll-y < -root.hero-span && root.active-filters.length == 0;
                     }
+                }
+                // One chip per active filter (× removes it), then Clear all.
+                active-filters-row := LibraryActiveFilters {
+                    y: library-search.height + library-filter.height;
+                    width: 100%;
+                    filters: root.active-filters;
+                    removed(section, key) => { root.toggle-filter(section, key); }
+                    cleared => { root.clear-filters(); }
+                }
+                // With chips, the pinned hairline moves under them.
+                if root.active-filters.length > 0: Rectangle {
+                    y: parent.height - 1px; width: 100%; height: 1px;
+                    background: Cinema.line;
+                    visible: root.header-shift == 0px && root.scroll-y < -root.hero-span;
                 }
             }
         }
@@ -598,8 +669,20 @@ export component LibraryPage inherits Rectangle {
         width: root.width; height: root.height;
         sort: root.sort; descending: root.descending;
         anchor-x: root.sort-menu-x; anchor-y: root.sort-menu-y;
+        show-view: root.narrow; list-view: root.list-view;
         picked-sort(code) => { root.pick-sort(code); }
         picked-direction(descending) => { root.pick-direction(descending); }
+        picked-view(list) => { root.remember-position(); Appearance.setting-changed("library_list_view", list ? 1 : 0); }
         closed => { root.sort-menu-open = false; sort-key.focus(); }
+    }
+    if root.filters-open: LibraryFilterSheet {
+        width: root.width; height: root.height;
+        sections: root.filter-sections; shown: root.items.length;
+        sheet: root.narrow;
+        anchor-x: root.filters-x; anchor-y: root.filters-y;
+        bottom-inset: root.bottom-padding;
+        toggled(section, key) => { root.toggle-filter(section, key); }
+        reset => { root.clear-filters(); }
+        closed => { root.filters-open = false; filter-button.focus-control(); }
     }
 }

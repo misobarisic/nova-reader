@@ -1,0 +1,387 @@
+// Library filters: the header's Filters button, the active-filter chips under
+// the category lane and the filter sheet (a bottom sheet on phones, a panel
+// under the button on wider windows, like the sort menu). Picks apply at
+// once; the sheet's one action closes it and says how many titles are left.
+import { Theme, Cinema, SettingsStyle, Anim } from "@NovaUiShared";
+import { LibraryFilterOption, LibraryFilterSection } from "@NovaUiShared";
+import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
+import { CinemaFocusRing } from "cinema-controls.slint";
+
+// Three falling lines: "narrow the list".
+component FilterGlyph inherits Path {
+    viewbox-width: 24; viewbox-height: 24; fill: transparent; stroke-width: 2px;
+    stroke-line-cap: round;
+    commands: "M4 6h16M7 12h10M10 18h4";
+}
+
+// The header's Filters button: the selection wash while any filter is on,
+// with the count in a small accent badge.
+export component LibraryFilterButton inherits Rectangle {
+    in property <int> count;
+    in property <bool> open;
+    callback clicked();
+    public function focus-control() { key.focus(); }
+    width: Cinema.touch; height: Cinema.touch;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    background: root.open || root.count > 0 ? Theme.current.selection_wash
+        : touch.pressed ? Cinema.press-wash : touch.has-hover ? Cinema.hover-wash : transparent;
+    animate background { duration: Anim.hover_fast; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: root.count > 0 ? @tr("Filters, {} on", root.count) : @tr("Filters");
+    accessible-action-default => { root.clicked(); }
+    FilterGlyph {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: 22px; height: 22px;
+        stroke: root.count > 0 ? Theme.current.accent_soft : Theme.current.text_secondary;
+    }
+    if root.count > 0: Rectangle {
+        x: parent.width - self.width - 3px; y: 3px;
+        width: max(18px, badge-text.preferred-width + 10px); height: 18px;
+        border-radius: 9px;
+        background: Theme.current.primary_button;
+        badge-text := Text {
+            text: root.count; color: Theme.current.on_accent;
+            font-size: 11px; font-weight: 700;
+            horizontal-alignment: center; vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    key := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") && !e.repeat { SettingsStyle.keyboard-mode = true; root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    touch := ControlTouchArea { mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.clicked(); } }
+    CinemaFocusRing {
+        visible-focus: key.has-focus && SettingsStyle.keyboard-mode; radius: parent.border-radius;
+        target-width: parent.width; target-height: parent.height;
+    }
+}
+
+// One active filter under the category lane; the whole chip removes it.
+component ActiveFilterChip inherits Rectangle {
+    in property <string> label;
+    callback removed();
+    height: 34px;
+    width: chip-label.preferred-width + 14px + 6px + 16px + 8px;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    background: touch.pressed || touch.has-hover ? Theme.current.selection_fill : Theme.current.selection_wash;
+    animate background { duration: Anim.hover_fast; easing: ease-out; }
+    border-width: 1px; border-color: Theme.current.accent.with-alpha(0.55);
+    accessible-role: button;
+    accessible-label: @tr("Remove filter {}", root.label);
+    accessible-action-default => { root.removed(); }
+    chip-label := Text {
+        x: 14px; height: 100%;
+        text: root.label; color: Theme.current.text_bright;
+        font-size: 13px; font-weight: 600; vertical-alignment: center;
+        accessible-role: none;
+    }
+    Path {
+        x: parent.width - 8px - 16px; y: (parent.height - 16px) / 2; width: 16px; height: 16px;
+        viewbox-width: 24; viewbox-height: 24; fill: transparent; stroke-width: 2.2px; stroke-line-cap: round;
+        stroke: Theme.current.accent_soft; commands: "M7 7l10 10M17 7L7 17";
+    }
+    key := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " " || e.text == Key.Delete || e.text == Key.Backspace) && !e.repeat {
+                SettingsStyle.keyboard-mode = true; root.removed(); return accept;
+            }
+            return reject;
+        }
+    }
+    touch := ControlTouchArea { mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.removed(); } }
+    CinemaFocusRing {
+        visible-focus: key.has-focus && SettingsStyle.keyboard-mode; radius: parent.border-radius;
+        target-width: parent.width; target-height: parent.height;
+    }
+}
+
+// Quiet text action in the accent ink ("Clear all", "Reset").
+component FilterTextAction inherits Rectangle {
+    in property <string> label;
+    in property <length> font-size: 13px;
+    in property <bool> focused: false;
+    callback clicked();
+    width: action-text.preferred-width + 20px;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    background: touch.pressed ? Cinema.press-wash : touch.has-hover ? Cinema.hover-wash : transparent;
+    animate background { duration: Anim.hover_fast; easing: ease-out; }
+    accessible-role: button; accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    action-text := Text {
+        text: root.label; color: Theme.current.accent_soft;
+        font-size: root.font-size; font-weight: 600;
+        horizontal-alignment: center; vertical-alignment: center;
+        accessible-role: none;
+    }
+    key := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") && !e.repeat { SettingsStyle.keyboard-mode = true; root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    touch := ControlTouchArea { mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.clicked(); } }
+    CinemaFocusRing {
+        visible-focus: (key.has-focus || root.focused) && SettingsStyle.keyboard-mode; radius: parent.border-radius;
+        target-width: parent.width; target-height: parent.height;
+    }
+}
+
+// The row under the category lane: one chip per active filter, then Clear all.
+// Wraps onto more lines when the filters outgrow the width.
+export component LibraryActiveFilters inherits Rectangle {
+    in property <[LibraryFilterOption]> filters;
+    callback removed(int, string);
+    callback cleared();
+    height: root.filters.length > 0 ? chip-flow.preferred-height + 12px : 0px;
+    visible: root.filters.length > 0;
+    chip-flow := FlexboxLayout {
+        y: 12px; width: root.width; height: self.preferred-height;
+        spacing: 8px;
+        for filter in root.filters: ActiveFilterChip {
+            label: filter.label;
+            removed => { root.removed(filter.section, filter.key); }
+        }
+        FilterTextAction {
+            height: 34px; label: @tr("Clear all");
+            clicked => { root.cleared(); }
+        }
+    }
+}
+
+// One sheet choice: a 40px pill with its title count. Selected = the accent
+// wash, an accent edge and bright text; never a check mark.
+component FilterChoiceChip inherits Rectangle {
+    in property <string> label;
+    in property <int> count;
+    in property <bool> selected;
+    in property <bool> focused;
+    callback picked();
+    height: 40px;
+    width: choice-label.preferred-width + 6px + choice-count.preferred-width + 28px;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    background: root.selected ? Theme.current.selection_wash
+        : touch.pressed ? Theme.current.control_hover : touch.has-hover ? Theme.current.control_hover : Theme.current.control;
+    border-width: 1px;
+    border-color: root.selected ? Theme.current.accent.with-alpha(0.6) : Cinema.line;
+    animate background, border-color { duration: Anim.hover_fast; easing: ease-out; }
+    // A choice that matches nothing here stays pickable but recedes.
+    opacity: root.count == 0 && !root.selected ? 0.55 : 1;
+    accessible-role: button;
+    accessible-label: @tr("{0}, {1} titles", root.label, root.count);
+    accessible-checkable: true; accessible-checked: root.selected;
+    accessible-action-default => { root.picked(); }
+    choice-label := Text {
+        x: 14px; height: 100%;
+        text: root.label; font-size: 14px; font-weight: 600;
+        color: root.selected ? Theme.current.text_bright : Theme.current.text_primary;
+        vertical-alignment: center; accessible-role: none;
+    }
+    choice-count := Text {
+        x: choice-label.x + choice-label.preferred-width + 6px; height: 100%;
+        text: root.count; font-size: 12px; font-weight: 600;
+        color: root.selected ? Theme.current.accent_soft : Theme.current.text_muted;
+        vertical-alignment: center; accessible-role: none;
+    }
+    touch := ControlTouchArea { mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.picked(); } }
+    CinemaFocusRing {
+        visible-focus: root.focused && SettingsStyle.keyboard-mode; radius: parent.border-radius;
+        target-width: parent.width; target-height: parent.height;
+    }
+}
+
+// The sheet. Mount it while open; it slides up (phones) or grows from the
+// button (wider windows) and plays its exit before `closed`. Keys: arrows
+// move between Reset, the choices and the action; Return picks; Escape and
+// Back close.
+export component LibraryFilterSheet inherits Rectangle {
+    in property <[LibraryFilterSection]> sections;
+    // Titles the current filters leave, for the action.
+    in property <int> shown;
+    // Bottom sheet instead of the anchored panel.
+    in property <bool> sheet: true;
+    // Page coordinates of the Filters button's lower-right corner.
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+    in property <length> bottom-inset;
+    callback toggled(int, string);
+    callback reset();
+    callback closed();
+    public function dismiss() {
+        if !root.revealed { return; }
+        root.revealed = false;
+        finish.start();
+    }
+
+    private property <bool> motion: Anim.enabled && Anim.transitions;
+    private property <bool> revealed: false;
+    private property <float> progress: root.revealed ? 1 : 0;
+    // Arrives in ~280ms, leaves quicker.
+    animate progress { duration: root.motion ? (root.revealed ? 280ms : 180ms) : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    init => { arm.start(); }
+    arm := Timer { interval: 1ms; running: false; triggered => { self.stop(); root.revealed = true; key.focus(); } }
+    finish := Timer { interval: root.motion ? 180ms : 1ms; running: false; triggered => { self.stop(); root.closed(); } }
+
+    // Keyboard position: row -1 is Reset, rows 0.. the sections, the last
+    // row the action; `column` is the choice within a section.
+    private property <int> key-row: 0;
+    private property <int> key-column: 0;
+    private property <int> last-row: root.sections.length;
+    function clamp-column() {
+        if root.key-row >= 0 && root.key-row < root.sections.length {
+            root.key-column = Math.clamp(root.key-column, 0, max(0, root.sections[root.key-row].options.length - 1));
+        }
+    }
+    function activate() {
+        if root.key-row < 0 { root.reset(); }
+        else if root.key-row >= root.last-row { root.dismiss(); }
+        else if root.key-column < root.sections[root.key-row].options.length {
+            let option = root.sections[root.key-row].options[root.key-column];
+            root.toggled(option.section, option.key);
+        }
+    }
+
+    private property <length> panel-w: root.sheet ? Math.min(640px, root.width - 16px) : Math.min(400px, root.width - 24px);
+    private property <length> header-h: (root.sheet ? 14px : 0px) + 56px;
+    private property <length> footer-h: 76px;
+    private property <length> popup-top: root.anchor-y + 4px;
+    private property <length> max-panel-h: root.sheet
+        ? root.height - root.bottom-inset - 8px - 72px
+        : max(240px, root.height - root.popup-top - 16px);
+    private property <length> panel-h: Math.min(root.max-panel-h, root.header-h + body.preferred-height + root.footer-h);
+
+    key := FocusScope {
+        key-pressed(e) => {
+            if !root.revealed { return accept; }
+            if e.text == Key.Escape || e.text == Key.Back { root.dismiss(); return accept; }
+            if e.text == Key.DownArrow || e.text == Key.UpArrow {
+                SettingsStyle.keyboard-mode = true;
+                root.key-row = Math.clamp(root.key-row + (e.text == Key.UpArrow ? -1 : 1), -1, root.last-row);
+                root.clamp-column();
+                return accept;
+            }
+            if e.text == Key.LeftArrow || e.text == Key.RightArrow {
+                SettingsStyle.keyboard-mode = true;
+                root.key-column += e.text == Key.LeftArrow ? -1 : 1;
+                root.clamp-column();
+                return accept;
+            }
+            if (e.text == Key.Return || e.text == " ") && !e.repeat { SettingsStyle.keyboard-mode = true; root.activate(); return accept; }
+            return reject;
+        }
+
+        // Phones dim the library; the anchored panel leaves it as is.
+        Rectangle {
+            background: Theme.current.scrim_shadow;
+            opacity: root.sheet ? root.progress : 0;
+        }
+        TouchArea { enabled: root.revealed; clicked => { root.dismiss(); } scroll-event(e) => { accept } }
+
+        panel := Rectangle {
+            width: root.panel-w; height: root.panel-h;
+            x: root.sheet ? (root.width - self.width) / 2
+                : Math.clamp(root.anchor-x - self.width, 12px, max(12px, root.width - self.width - 12px));
+            y: root.sheet
+                ? root.height - root.bottom-inset - 8px - self.height + (1 - root.progress) * (self.height + 16px)
+                : root.popup-top;
+            background: Theme.current.popup;
+            border-radius: 24px;
+            border-width: 1px; border-color: Cinema.line;
+            drop-shadow-offset-y: 8px; drop-shadow-blur: 24px; drop-shadow-color: Theme.current.scrim_shadow;
+            clip: true;
+            opacity: root.sheet ? 1 : root.progress;
+            transform-scale: root.sheet ? 1 : 0.6 + 0.4 * root.progress;
+            transform-origin: { x: Math.clamp(root.anchor-x - self.x, 0px, self.width), y: 0px };
+            accessible-role: groupbox;
+            accessible-label: @tr("Filters");
+            // Taps on the panel never reach the backdrop.
+            TouchArea {}
+
+            if root.sheet: Rectangle {
+                x: (parent.width - 40px) / 2; y: 10px;
+                width: 40px; height: 4px; border-radius: 2px;
+                background: Cinema.line-strong;
+            }
+            HorizontalLayout {
+                y: root.sheet ? 14px : 4px; height: 52px;
+                padding-left: 20px; padding-right: 8px; padding-top: 4px; padding-bottom: 4px;
+                Text {
+                    text: @tr("Filters"); horizontal-stretch: 1;
+                    font-size: 20px; font-weight: 800; color: Theme.current.text_bright;
+                    vertical-alignment: center;
+                }
+                FilterTextAction {
+                    label: @tr("Reset"); font-size: 15px;
+                    focused: root.key-row == -1 && key.has-focus;
+                    clicked => { root.reset(); }
+                }
+            }
+
+            scroll := Flickable {
+                y: root.header-h;
+                width: 100%; height: root.panel-h - root.header-h - root.footer-h;
+                content-height: body.preferred-height;
+                interactive: self.content-height > self.height;
+                body := VerticalLayout {
+                    width: scroll.width;
+                    padding-left: 20px; padding-right: 20px; padding-bottom: 12px;
+                    spacing: 0px; alignment: start;
+                    for section[r] in root.sections: VerticalLayout {
+                        padding-top: 12px; padding-bottom: 4px; spacing: 10px;
+                        Text {
+                            text: section.title; color: Theme.current.text_muted;
+                            font-size: 13px; font-weight: 600;
+                        }
+                        FlexboxLayout {
+                            spacing: 8px;
+                            for option[c] in section.options: FilterChoiceChip {
+                                label: option.label; count: option.count; selected: option.selected;
+                                focused: root.key-row == r && root.key-column == c && key.has-focus;
+                                picked => {
+                                    root.key-row = r; root.key-column = c;
+                                    root.toggled(option.section, option.key);
+                                }
+                                changed focused => {
+                                    // Keep the keyboard's choice in view.
+                                    if self.focused {
+                                        let top = self.absolute-position.y - scroll.absolute-position.y;
+                                        if top < 0px { scroll.content-y -= top - 8px; }
+                                        else if top + self.height > scroll.height { scroll.content-y -= top + self.height - scroll.height + 8px; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                y: root.panel-h - root.footer-h;
+                width: 100%; height: 1px;
+                background: Cinema.line;
+            }
+            show-button := Rectangle {
+                x: 12px; y: root.panel-h - root.footer-h + 12px;
+                width: parent.width - 24px; height: 52px;
+                border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+                background: show-touch.pressed ? Theme.current.accent_pressed : show-touch.has-hover ? Theme.current.accent_hover : Theme.current.primary_button;
+                animate background { duration: Anim.hover_fast; easing: ease-out; }
+                accessible-role: button;
+                accessible-label: show-text.text;
+                accessible-action-default => { root.dismiss(); }
+                show-text := Text {
+                    text: @tr("Show {n} title" | "Show {n} titles" % root.shown);
+                    color: Theme.current.on_accent; font-size: 16px; font-weight: 700;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+                show-touch := ControlTouchArea { mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.dismiss(); } }
+                CinemaFocusRing {
+                    visible-focus: root.key-row >= root.last-row && key.has-focus && SettingsStyle.keyboard-mode;
+                    radius: parent.border-radius; target-width: parent.width; target-height: parent.height;
+                }
+            }
+        }
+    }
+}

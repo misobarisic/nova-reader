@@ -1,6 +1,24 @@
 import { ItemRow } from "media-models.slint";
 import { ShelfEntry } from "timeline-bridge.slint";
 
+// One choice in the Library filter sheet, or one active filter chip.
+// `section` is 0 Show, 1 Status, 2 Source, 3 Genre; `key` is stable across
+// languages; `count` is the titles in the current category it would match.
+export struct LibraryFilterOption {
+    section: int,
+    key: string,
+    label: string,
+    count: int,
+    selected: bool,
+}
+
+// A titled group of filter choices. Sections without data are left out.
+export struct LibraryFilterSection {
+    section: int,
+    title: string,
+    options: [LibraryFilterOption],
+}
+
 // The library page's contract. `LibraryHost` and `LibraryBindings` in the
 // window bind backend state here once; the separately compiled page binds
 // its own properties to the same global.
@@ -29,6 +47,12 @@ export global LibraryBridge {
     in-out property <int> restore-index: -1;
     in-out property <float> restore-fraction;
     in-out property <int> restore-serial;
+    // Library filters: the sheet's sections, the active ones in sheet order
+    // (one chip each under the category lane) and whether the sheet is open.
+    // Back closes the sheet before anything else on the Library.
+    in-out property <[LibraryFilterSection]> filter-sections;
+    in-out property <[LibraryFilterOption]> active-filters;
+    in-out property <bool> filters-open;
     callback category-selected(int);
     callback sort-changed();
     callback search(string);
@@ -44,4 +68,7 @@ export global LibraryBridge {
     callback refresh();
     // Set by the page factory: records the scroll anchor of the mounted page.
     callback remember-position();
+    // Turn one filter choice on or off; clear every filter.
+    callback filter-toggled(int, string);
+    callback filters-cleared();
 }

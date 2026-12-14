@@ -424,6 +424,7 @@ pub(super) fn filter_for(
 pub(super) struct Projection {
     pub rows: Vec<Series>,
     pub items: Vec<SeriesFields>,
+    pub filters: FilterSheet,
 }
 
 pub(super) fn project(
@@ -434,6 +435,7 @@ pub(super) fn project(
     sort_code: i32,
     reversed: bool,
     download_states: &BTreeMap<ChapterId, reader_downloads::JobStatus>,
+    filters: &Filters,
 ) -> Projection {
     let counts = series_chapter_counts(&snapshot.chapters, &snapshot.progress);
     let buckets = buckets(snapshot, &counts);
@@ -441,7 +443,7 @@ pub(super) fn project(
         snapshot.series.iter().map(|s| (&s.id, s)).collect();
     let library_by_id: HashMap<&SeriesId, &reader_domain::LibraryEntry> =
         snapshot.library.iter().map(|l| (&l.series, l)).collect();
-    let mut rows: Vec<Series> = snapshot
+    let rows: Vec<Series> = snapshot
         .library
         .iter()
         .filter(|l| {
@@ -452,6 +454,7 @@ pub(super) fn project(
         .filter(|s| query.is_empty() || s.title.to_lowercase().contains(query))
         .cloned()
         .collect();
+    let (mut rows, sheet) = apply_filters(snapshot, rows, filters, &counts, download_states);
     sort(&mut rows, sort_code, reversed, snapshot, &counts);
     let mut downloaded: HashMap<&SeriesId, usize> = HashMap::new();
     for (chapter, status) in download_states {
@@ -475,12 +478,16 @@ pub(super) fn project(
         chapter_ids: &chapter_ids,
     };
     let items = rows.iter().map(|s| series_fields(&context, s)).collect();
-    Projection { rows, items }
+    Projection {
+        rows,
+        items,
+        filters: sheet,
+    }
 }
 
-/// Library's Refresh. The page's other callbacks
+/// Library's Refresh and filters. The page's other callbacks
 /// reach the window through `page_factories.rs`.
-pub(super) fn wire(ui: &AppWindow) {
+pub(super) fn wire(app: &Arc<Controller>, ui: &AppWindow) {
     let bridge = ui.global::<nova_reader_ui::LibraryBridge>();
     let weak = ui.as_weak();
     bridge.on_refresh(move || {
@@ -488,4 +495,448 @@ pub(super) fn wire(ui: &AppWindow) {
             ui.invoke_browse("refresh".into());
         }
     });
+    let owner = Arc::downgrade(app);
+    let weak = ui.as_weak();
+    bridge.on_filter_toggled(move |section, key| {
+        if let (Some(app), Some(ui)) = (owner.upgrade(), weak.upgrade()) {
+            app.change_library_filters(&ui, |filters| filters.toggle(section, key.as_str()));
+        }
+    });
+    let owner = Arc::downgrade(app);
+    let weak = ui.as_weak();
+    bridge.on_filters_cleared(move || {
+        if let (Some(app), Some(ui)) = (owner.upgrade(), weak.upgrade()) {
+            app.change_library_filters(&ui, Filters::clear);
+        }
+    });
+}
+
+// ------------------------------------------------------------------ filters
+
+/// Filter sections, in sheet order.
+pub(super) const SHOW: i32 = 0;
+pub(super) const STATUS: i32 = 1;
+pub(super) const SOURCE: i32 = 2;
+pub(super) const GENRE: i32 = 3;
+const SHOW_CHOICES: [(&str, &str); 5] = [
+    ("unread", "Unread"),
+    ("downloaded", "Downloaded"),
+    ("new", "New chapters"),
+    ("bookmarked", "Bookmarked"),
+    ("local", "Local"),
+];
+const STATUS_CHOICES: [(&str, PublicationStatus, &str); 4] = [
+    ("ongoing", PublicationStatus::Ongoing, "Ongoing"),
+    ("completed", PublicationStatus::Completed, "Completed"),
+    ("hiatus", PublicationStatus::OnHiatus, "On hiatus"),
+    ("cancelled", PublicationStatus::Cancelled, "Cancelled"),
+];
+/// The most common genres only: a long tail of one-title tags is noise.
+const MAX_GENRES: usize = 40;
+const MAX_KEYS: usize = 256;
+const MAX_KEY_BYTES: usize = 512;
+const LOCAL_SOURCE: &str = "local";
+
+/// The Library's filters: AND across sections, OR within one. Device-local,
+/// kept with the last category in `library_navigation` and never synced.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct Filters {
+    show: BTreeSet<String>,
+    status: BTreeSet<String>,
+    source: BTreeSet<String>,
+    genre: BTreeSet<String>,
+}
+
+impl Filters {
+    fn set(&self, section: i32) -> Option<&BTreeSet<String>> {
+        match section {
+            SHOW => Some(&self.show),
+            STATUS => Some(&self.status),
+            SOURCE => Some(&self.source),
+            GENRE => Some(&self.genre),
+            _ => None,
+        }
+    }
+    fn set_mut(&mut self, section: i32) -> Option<&mut BTreeSet<String>> {
+        match section {
+            SHOW => Some(&mut self.show),
+            STATUS => Some(&mut self.status),
+            SOURCE => Some(&mut self.source),
+            GENRE => Some(&mut self.genre),
+            _ => None,
+        }
+    }
+    pub(super) fn is_empty(&self) -> bool {
+        [SHOW, STATUS, SOURCE, GENRE]
+            .iter()
+            .all(|section| self.set(*section).is_none_or(BTreeSet::is_empty))
+    }
+    pub(super) fn is_selected(&self, section: i32, key: &str) -> bool {
+        self.set(section).is_some_and(|set| set.contains(key))
+    }
+    /// Turn one choice on or off. Unknown sections and oversized keys are ignored.
+    pub(super) fn toggle(&mut self, section: i32, key: &str) {
+        if key.is_empty() || key.len() > MAX_KEY_BYTES {
+            return;
+        }
+        let Some(set) = self.set_mut(section) else {
+            return;
+        };
+        if !set.remove(key) && set.len() < MAX_KEYS {
+            set.insert(key.to_owned());
+        }
+    }
+    pub(super) fn clear(&mut self) {
+        *self = Self::default();
+    }
+    /// Bounded, so a damaged record cannot blow up a render.
+    pub(super) fn valid(&self) -> bool {
+        [SHOW, STATUS, SOURCE, GENRE].iter().all(|section| {
+            self.set(*section).is_none_or(|set| {
+                set.len() <= MAX_KEYS
+                    && set
+                        .iter()
+                        .all(|key| !key.is_empty() && key.len() <= MAX_KEY_BYTES)
+            })
+        })
+    }
+    /// Whether a title passes: every section with picks needs one of them.
+    fn passes(&self, facts: &Facts) -> bool {
+        [SHOW, STATUS, SOURCE, GENRE].iter().all(|section| {
+            self.set(*section).is_none_or(|set| {
+                set.is_empty() || set.iter().any(|key| facts.matches(*section, key))
+            })
+        })
+    }
+}
+
+/// What the filters can see of one title.
+struct Facts<'a> {
+    unread: bool,
+    downloaded: bool,
+    new: bool,
+    bookmarked: bool,
+    status: PublicationStatus,
+    source: &'a str,
+    genres: BTreeSet<String>,
+}
+
+impl Facts<'_> {
+    fn matches(&self, section: i32, key: &str) -> bool {
+        match section {
+            SHOW => match key {
+                "unread" => self.unread,
+                "downloaded" => self.downloaded,
+                "new" => self.new,
+                "bookmarked" => self.bookmarked,
+                "local" => self.source == LOCAL_SOURCE,
+                _ => false,
+            },
+            STATUS => STATUS_CHOICES
+                .iter()
+                .any(|(choice, status, _)| *choice == key && *status == self.status),
+            SOURCE => self.source == key,
+            GENRE => self.genres.contains(key),
+            _ => false,
+        }
+    }
+}
+
+/// A genre's key: case and surrounding space never split one genre in two.
+fn genre_key(genre: &str) -> String {
+    genre.trim().to_lowercase()
+}
+
+/// One sheet choice or active chip, as plain data (built off the UI thread).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct FilterChoice {
+    pub section: i32,
+    pub key: String,
+    pub label: String,
+    pub count: usize,
+    pub selected: bool,
+}
+
+/// The sheet's sections (those with data) and the active chips.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct FilterSheet {
+    pub sections: Vec<(i32, String, Vec<FilterChoice>)>,
+    pub active: Vec<FilterChoice>,
+}
+
+impl FilterSheet {
+    /// Hand the sheet to the page (UI thread).
+    pub(super) fn publish(&self, ui: &AppWindow) {
+        let option = |choice: &FilterChoice| crate::LibraryFilterOption {
+            section: choice.section,
+            key: choice.key.as_str().into(),
+            label: choice.label.as_str().into(),
+            count: i32::try_from(choice.count).unwrap_or(i32::MAX),
+            selected: choice.selected,
+        };
+        let sections: Vec<crate::LibraryFilterSection> = self
+            .sections
+            .iter()
+            .map(|(section, title, choices)| crate::LibraryFilterSection {
+                section: *section,
+                title: title.as_str().into(),
+                options: ModelRc::new(VecModel::from(
+                    choices.iter().map(option).collect::<Vec<_>>(),
+                )),
+            })
+            .collect();
+        let bridge = ui.global::<nova_reader_ui::LibraryBridge>();
+        bridge.set_filter_sections(ModelRc::new(VecModel::from(sections)));
+        bridge.set_active_filters(ModelRc::new(VecModel::from(
+            self.active.iter().map(option).collect::<Vec<_>>(),
+        )));
+    }
+}
+
+/// Narrow `candidates` (the current category and search) by `filters`, and
+/// build the sheet: counts are the candidates each choice matches on its own,
+/// so they follow the category. Status, Source and Genre appear only when the
+/// library has such data; a pick that no longer matches anything stays listed
+/// so it can be turned off.
+pub(super) fn apply_filters(
+    snapshot: &ReaderState,
+    candidates: Vec<Series>,
+    filters: &Filters,
+    counts: &HashMap<SeriesId, (usize, usize)>,
+    download_states: &BTreeMap<ChapterId, reader_downloads::JobStatus>,
+) -> (Vec<Series>, FilterSheet) {
+    let mut downloaded: HashSet<&SeriesId> = HashSet::new();
+    for (chapter, status) in download_states {
+        if *status == reader_downloads::JobStatus::Complete {
+            downloaded.insert(&chapter.series);
+        }
+    }
+    let bookmarked: HashSet<&SeriesId> = snapshot
+        .bookmarks
+        .iter()
+        .map(|bookmark| &bookmark.chapter.series)
+        .collect();
+    let wanted: HashSet<&SeriesId> = candidates.iter().map(|s| &s.id).collect();
+    let mut chapter_ids: HashMap<&SeriesId, Vec<&str>> = HashMap::new();
+    for chapter in &snapshot.chapters {
+        if wanted.contains(&chapter.id.series) {
+            chapter_ids
+                .entry(&chapter.id.series)
+                .or_default()
+                .push(chapter.id.local_id.as_str());
+        }
+    }
+    let facts: Vec<Facts> = candidates
+        .iter()
+        .map(|s| Facts {
+            unread: counts.get(&s.id).is_some_and(|(_, unread)| *unread > 0),
+            downloaded: downloaded.contains(&s.id),
+            new: crate::chapter_news::unseen_count(
+                &s.id,
+                chapter_ids.get(&s.id).into_iter().flatten().copied(),
+            ) > 0,
+            bookmarked: bookmarked.contains(&s.id),
+            status: s.publication_status,
+            source: s.id.source_id.as_str(),
+            genres: s.genres.iter().map(|g| genre_key(g)).collect(),
+        })
+        .collect();
+    let count = |section: i32, key: &str| facts.iter().filter(|f| f.matches(section, key)).count();
+    let choice = |section: i32, key: &str, label: String| FilterChoice {
+        section,
+        key: key.to_owned(),
+        label,
+        count: count(section, key),
+        selected: filters.is_selected(section, key),
+    };
+
+    // What the whole library has, so sections and choices do not come and go
+    // with the category.
+    let in_library: HashSet<&SeriesId> = snapshot.library.iter().map(|l| &l.series).collect();
+    let library: Vec<&Series> = snapshot
+        .series
+        .iter()
+        .filter(|s| in_library.contains(&s.id))
+        .collect();
+    let mut sections = Vec::new();
+    sections.push((
+        SHOW,
+        text::tr("Show"),
+        SHOW_CHOICES
+            .iter()
+            .map(|&(key, label)| choice(SHOW, key, text::tr(label)))
+            .collect::<Vec<_>>(),
+    ));
+    let statuses: Vec<FilterChoice> = STATUS_CHOICES
+        .iter()
+        .filter(|&&(key, status, _)| {
+            filters.is_selected(STATUS, key)
+                || library.iter().any(|s| s.publication_status == status)
+        })
+        .map(|&(key, _, label)| choice(STATUS, key, text::tr(label)))
+        .collect();
+    if !statuses.is_empty() {
+        sections.push((STATUS, text::tr("Status"), statuses));
+    }
+    let mut sources: BTreeMap<&str, usize> = BTreeMap::new();
+    for s in &library {
+        *sources.entry(s.id.source_id.as_str()).or_default() += 1;
+    }
+    for key in filters.set(SOURCE).into_iter().flatten() {
+        sources.entry(key.as_str()).or_default();
+    }
+    let mut sources: Vec<(&str, usize)> = sources.into_iter().collect();
+    sources.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    if !sources.is_empty() {
+        let name = |id: &str| {
+            if id == LOCAL_SOURCE {
+                return text::tr("Local files");
+            }
+            snapshot
+                .sources
+                .iter()
+                .find(|source| source.id == id)
+                .map(|source| source.name.clone())
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or_else(|| id.to_owned())
+        };
+        sections.push((
+            SOURCE,
+            text::tr("Source"),
+            sources
+                .iter()
+                .map(|&(key, _)| choice(SOURCE, key, name(key)))
+                .collect(),
+        ));
+    }
+    // Genre keys with the spelling most titles use as the label.
+    let mut genres: HashMap<String, (usize, BTreeMap<&str, usize>)> = HashMap::new();
+    for s in &library {
+        let mut seen = HashSet::new();
+        for genre in &s.genres {
+            let key = genre_key(genre);
+            if key.is_empty() || key.len() > MAX_KEY_BYTES || !seen.insert(key.clone()) {
+                continue;
+            }
+            let entry = genres.entry(key).or_default();
+            entry.0 += 1;
+            *entry.1.entry(genre.trim()).or_default() += 1;
+        }
+    }
+    let mut genres: Vec<(String, usize, String)> = genres
+        .into_iter()
+        .map(|(key, (titles, spellings))| {
+            let label = spellings
+                .into_iter()
+                .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))
+                .map(|(spelling, _)| spelling.to_owned())
+                .unwrap_or_else(|| key.clone());
+            (key, titles, label)
+        })
+        .collect();
+    genres.sort_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then_with(|| a.2.to_lowercase().cmp(&b.2.to_lowercase()))
+    });
+    genres.truncate(MAX_GENRES);
+    for key in filters.set(GENRE).into_iter().flatten() {
+        if !genres.iter().any(|(listed, _, _)| listed == key) {
+            genres.push((key.clone(), 0, key.clone()));
+        }
+    }
+    if !genres.is_empty() {
+        genres.sort_by(|a, b| a.2.to_lowercase().cmp(&b.2.to_lowercase()));
+        sections.push((
+            GENRE,
+            text::tr("Genre"),
+            genres
+                .into_iter()
+                .map(|(key, _, label)| choice(GENRE, key.as_str(), label))
+                .collect(),
+        ));
+    }
+    let active = sections
+        .iter()
+        .flat_map(|(_, _, choices)| choices.iter().filter(|c| c.selected).cloned())
+        .collect();
+    let keep: Vec<bool> = facts.iter().map(|facts| filters.passes(facts)).collect();
+    drop(facts);
+    let kept = candidates
+        .into_iter()
+        .zip(keep)
+        .filter_map(|(series, keep)| keep.then_some(series))
+        .collect();
+    (kept, FilterSheet { sections, active })
+}
+
+#[cfg(test)]
+mod filter_tests {
+    use super::*;
+
+    fn facts(source: &str) -> Facts<'_> {
+        Facts {
+            unread: false,
+            downloaded: false,
+            new: false,
+            bookmarked: false,
+            status: PublicationStatus::Unknown,
+            source,
+            genres: BTreeSet::new(),
+        }
+    }
+
+    #[test]
+    fn filters_are_or_within_a_section_and_and_across() {
+        let mut filters = Filters::default();
+        assert!(filters.is_empty());
+        filters.toggle(SOURCE, "a");
+        filters.toggle(SOURCE, "b");
+        assert!(filters.passes(&facts("a")));
+        assert!(filters.passes(&facts("b")));
+        assert!(!filters.passes(&facts("c")));
+        filters.toggle(SHOW, "unread");
+        assert!(!filters.passes(&facts("a")));
+        let unread = Facts {
+            unread: true,
+            ..facts("a")
+        };
+        assert!(filters.passes(&unread));
+        filters.toggle(SHOW, "unread");
+        assert!(filters.passes(&facts("a")));
+        filters.toggle(SHOW, "local");
+        assert!(!filters.passes(&facts(LOCAL_SOURCE)));
+        filters.toggle(SOURCE, LOCAL_SOURCE);
+        assert!(filters.passes(&facts(LOCAL_SOURCE)));
+        filters.clear();
+        assert!(filters.is_empty() && filters.valid());
+    }
+
+    #[test]
+    fn filters_ignore_unknown_sections_and_oversized_keys() {
+        let mut filters = Filters::default();
+        filters.toggle(9, "x");
+        filters.toggle(GENRE, "");
+        filters.toggle(GENRE, &"x".repeat(MAX_KEY_BYTES + 1));
+        assert!(filters.is_empty());
+        let genres = Facts {
+            genres: [genre_key(" Action ")].into(),
+            ..facts("a")
+        };
+        filters.toggle(GENRE, "action");
+        assert!(filters.passes(&genres));
+    }
+
+    #[test]
+    fn filters_round_trip_and_reject_unknown_fields() {
+        let mut filters = Filters::default();
+        filters.toggle(STATUS, "ongoing");
+        let json = serde_json::to_string(&filters).unwrap();
+        assert_eq!(serde_json::from_str::<Filters>(&json).unwrap(), filters);
+        assert_eq!(
+            serde_json::from_str::<Filters>("{}").unwrap(),
+            Filters::default()
+        );
+        assert!(serde_json::from_str::<Filters>(r#"{"year":["2020"]}"#).is_err());
+    }
 }

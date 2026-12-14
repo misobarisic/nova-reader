@@ -1,4 +1,5 @@
-//! Session-only Library rows and device-local last category, outside progress/sync.
+//! Session-only Library rows and device-local last category and filters,
+//! outside progress/sync.
 use super::*;
 use reader_domain::{Category, ReadingStatus};
 use serde::{Deserialize, Serialize};
@@ -38,6 +39,7 @@ impl Position {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct State {
     selected: Filter,
+    filters: library_view::Filters,
     positions: BTreeMap<String, Position>,
     dirty: bool,
 }
@@ -45,6 +47,9 @@ pub(super) struct State {
 #[serde(deny_unknown_fields)]
 struct SelectionRecord {
     selected: Filter,
+    // Library filters (Show, Status, Source, Genre) on this device.
+    #[serde(default, skip_serializing_if = "library_view::Filters::is_empty")]
+    filters: library_view::Filters,
 }
 impl SelectionRecord {
     fn storage_json(&self) -> Result<String> {
@@ -70,17 +75,38 @@ impl State {
         let Ok(record) = serde_json::from_str::<SelectionRecord>(raw) else {
             return Self::default();
         };
+        let filters = if record.filters.valid() {
+            record.filters
+        } else {
+            library_view::Filters::default()
+        };
         if matches!(record.selected, Filter::Status(ReadingStatus::Auto)) {
-            return Self::default();
+            return Self {
+                filters,
+                ..Self::default()
+            };
         }
         Self {
             selected: record.selected,
+            filters,
             ..Self::default()
         }
     }
     fn selection_record(&self) -> SelectionRecord {
         SelectionRecord {
             selected: self.selected.clone(),
+            filters: self.filters.clone(),
+        }
+    }
+    pub(super) fn filters(&self) -> &library_view::Filters {
+        &self.filters
+    }
+    /// Change the filters; saved with the category on the next checkpoint.
+    pub(super) fn change_filters(&mut self, change: impl FnOnce(&mut library_view::Filters)) {
+        let before = self.filters.clone();
+        change(&mut self.filters);
+        if self.filters != before {
+            self.dirty = true;
         }
     }
     pub(super) fn reconcile_categories(&mut self, categories: &[Category]) {
@@ -287,7 +313,7 @@ impl Controller {
             }
             return;
         };
-        let (query, download_states, category) = {
+        let (query, download_states, category, filters) = {
             let mut view = self.view();
             view.library_navigation.select(index, &snapshot.categories);
             let category = view.library_navigation.category_index(&snapshot.categories);
@@ -295,6 +321,7 @@ impl Controller {
                 view.query.to_lowercase(),
                 view.download_states.clone(),
                 category,
+                view.library_navigation.filters().clone(),
             )
         };
         self.checkpoint_library();
@@ -317,6 +344,7 @@ impl Controller {
                 sort,
                 reversed,
                 &download_states,
+                &filters,
             );
             let _ = weak.upgrade_in_event_loop(move |ui| {
                 if PROJECTION_GENERATION.load(Ordering::Acquire) == generation {
@@ -324,6 +352,17 @@ impl Controller {
                 }
             });
         });
+    }
+    /// Turn Library filters on or off: saved on this device, then the cards
+    /// are projected again like a category pick (category and sort stay).
+    pub(super) fn change_library_filters(
+        self: &Arc<Self>,
+        ui: &AppWindow,
+        change: impl FnOnce(&mut library_view::Filters),
+    ) {
+        self.view().library_navigation.change_filters(change);
+        self.checkpoint_library();
+        self.select_library_category(ui, ui.get_category_index());
     }
     /// Swap a finished projection in, unless the screen moved on meanwhile.
     fn apply_library_projection(
@@ -352,6 +391,7 @@ impl Controller {
         view.artwork_seen.clear();
         view.rows = projection.rows.into_iter().map(Row::Series).collect();
         ui.set_items(ModelRc::new(VecModel::from(items)));
+        projection.filters.publish(ui);
         publish_chapter_filter_counts(ui);
         let position = view.library_navigation.position(&snapshot.categories);
         let restore = view.rows.iter().position(|row| {
