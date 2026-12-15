@@ -22,6 +22,12 @@ fn find(ui: &AppWindow, label: &str) -> Option<ElementHandle> {
         .find(|e| e.accessible_role() == Some(AccessibleRole::Button))
 }
 
+fn buttons(ui: &AppWindow, label: &str) -> usize {
+    ElementHandle::find_by_accessible_label(ui, label)
+        .filter(|e| e.accessible_role() == Some(AccessibleRole::Button))
+        .count()
+}
+
 fn button(ui: &AppWindow, label: &str) -> ElementHandle {
     find(ui, label).unwrap_or_else(|| panic!("missing button {label}"))
 }
@@ -97,7 +103,6 @@ fn download_ring_states_name_and_run_their_next_step() {
         chapter("6", 5, 1.),
     ]);
     for (index, label, action) in [
-        (0, "Download", "download"),
         (1, "Queued, cancel", "cancel"),
         (2, "Downloading 35%, pause", "pause"),
         (3, "Paused 60%, resume", "resume"),
@@ -111,19 +116,10 @@ fn download_ring_states_name_and_run_their_next_step() {
         settle();
         assert_eq!(last(&log), format!("item:{index}:{action}"));
     }
-    // A finished download's ring opens the chapter menu instead.
-    let before = log.borrow().len();
-    button(&ui, "Downloaded, chapter options").invoke_accessible_default_action();
-    settle();
-    assert_eq!(log.borrow().len(), before);
-    assert!(
-        find(&ui, "Delete download").is_some(),
-        "chapter menu opened"
-    );
-    key(&ui, Key::Escape);
-    assert!(
-        find(&ui, "Delete download").is_none(),
-        "Escape closes the menu"
+    // Nothing to do and finished downloads need no ring.
+    assert_eq!(
+        ElementHandle::find_by_element_type_name(&ui, "DownloadRing").count(),
+        4
     );
 }
 
@@ -137,6 +133,10 @@ fn chapter_menu_items_follow_the_download_state() {
         chapter("4", 4, 0.),
         chapter("5", 5, 1.),
     ]);
+    // The ⋯ button is for wide windows; phones hold a row to select it.
+    assert!(find(&ui, "Chapter options").is_none());
+    ui.window().set_size(LogicalSize::new(900., 2400.));
+    settle();
     let options = || {
         ElementHandle::find_by_accessible_label(&ui, "Chapter options")
             .filter(|e| e.accessible_role() == Some(AccessibleRole::Button))
@@ -160,17 +160,34 @@ fn chapter_menu_items_follow_the_download_state() {
         ),
         (&["Resume", "Cancel download"], &["Pause"]),
         (&["Retry", "Discard"], &["Cancel download"]),
-        // (Another row's ring is labelled "Download", so check the menu-only items.)
-        (&["Delete download"], &["Download next 5", "Pause", "Retry"]),
+        (
+            &["Delete download"],
+            &["Download", "Download next 5", "Pause", "Retry"],
+        ),
     ];
     for (row, (present, absent)) in expect.iter().enumerate() {
+        // The page itself has some of these (the hero's Download): count
+        // what the menu adds.
+        let closed = |label: &str| buttons(&ui, label);
+        let before: Vec<_> = present
+            .iter()
+            .chain(absent.iter())
+            .map(|l| closed(l))
+            .collect();
         options()[row].invoke_accessible_default_action();
         settle();
-        for label in *present {
-            assert!(find(&ui, label).is_some(), "row {row}: missing {label}");
+        for (i, label) in present.iter().enumerate() {
+            assert!(
+                buttons(&ui, label) > before[i],
+                "row {row}: missing {label}"
+            );
         }
-        for label in *absent {
-            assert!(find(&ui, label).is_none(), "row {row}: unexpected {label}");
+        for (i, label) in absent.iter().enumerate() {
+            assert_eq!(
+                buttons(&ui, label),
+                before[present.len() + i],
+                "row {row}: unexpected {label}"
+            );
         }
         if row == 1 {
             // The progress card shows while a job exists.
@@ -214,12 +231,10 @@ fn chapter_menu_items_follow_the_download_state() {
 
 fn selection_mode_enters_acts_and_leaves() {
     let (ui, log) = detail(vec![chapter("1", 0, 0.), chapter("2", 5, 1.)]);
-    press(&ui, "Select chapters");
-    assert_eq!(last(&log), "select:enter:-1");
-    // The backend reports the selection; rows become checkboxes and their
-    // download and options buttons step aside.
+    // The backend reports the selection; rows become checkboxes.
     ui.set_chapter_selecting(true);
     ui.set_chapter_selected_count(2);
+    ui.set_chapter_selected_downloads(true);
     settle();
     assert!(
         ElementHandle::find_by_accessible_label(&ui, "2 selected")
@@ -233,12 +248,49 @@ fn selection_mode_enters_acts_and_leaves() {
     row.invoke_accessible_default_action();
     settle();
     assert_eq!(last(&log), "select:toggle:0");
-    assert_eq!(button(&ui, "Download").accessible_enabled(), Some(false));
-    for (label, op) in [("Select all", "all"), ("Mark read", "mark-read")] {
+    for (label, op) in [
+        ("Mark read", "mark-read"),
+        ("Download", "download"),
+        ("Bookmark", "bookmark"),
+    ] {
+        // The bar's own button, not the page's action of the same name.
+        let bar = ElementHandle::find_by_accessible_label(&ui, "Selected chapters")
+            .find(|e| e.accessible_role() == Some(AccessibleRole::Groupbox))
+            .expect("selection bar");
+        let top = bar.absolute_position().y;
+        let action = ElementHandle::find_by_accessible_label(&ui, label)
+            .filter(|e| e.accessible_role() == Some(AccessibleRole::Button))
+            .find(|e| {
+                let y = e.absolute_position().y;
+                y >= top && y < top + bar.size().height
+            })
+            .unwrap_or_else(|| panic!("no {label} in the bar"));
+        assert!((action.size().width - 44.).abs() < 0.5);
+        action.invoke_accessible_default_action();
+        settle();
+        assert_eq!(last(&log), format!("select:{op}:-1"));
+    }
+    // Everything else is under More; single-chapter actions need one chapter.
+    for (label, op) in [("Select all", "all"), ("Mark as unread", "mark-unread")] {
+        press(&ui, "More actions");
+        assert!(find(&ui, "Download next 5").is_none());
+        press(&ui, label);
+        assert_eq!(last(&log), format!("select:{op}:-1"));
+        assert!(find(&ui, label).is_none(), "{label} closes the menu");
+    }
+    ui.set_chapter_selected_count(1);
+    settle();
+    for (label, op) in [
+        ("Mark previous as read", "read-previous"),
+        ("Clear progress", "clear-progress"),
+        ("Download next 5", "download-next-5"),
+    ] {
+        press(&ui, "More actions");
         press(&ui, label);
         assert_eq!(last(&log), format!("select:{op}:-1"));
     }
     // Deleting downloads asks once for the whole selection.
+    press(&ui, "More actions");
     press(&ui, "Delete downloads");
     assert_ne!(last(&log), "select:delete-downloads:-1");
     // The confirmation repeats the label; its row comes after the bar's button.

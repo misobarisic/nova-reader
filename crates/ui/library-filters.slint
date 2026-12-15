@@ -328,13 +328,19 @@ export component LibraryFilterSheet inherits Rectangle {
                     width: scroll.width;
                     padding-left: 20px; padding-right: 20px; padding-bottom: 12px;
                     spacing: 0px; alignment: start;
-                    for section[r] in root.sections: VerticalLayout {
-                        padding-top: 12px; padding-bottom: 4px; spacing: 10px;
-                        Text {
+                    // The flow's height is asked for at its real width: as a
+                    // plain layout child it reports the height of a narrower
+                    // wrap, which left an empty strip above the action.
+                    for section[r] in root.sections: Rectangle {
+                        height: 12px + section-title.preferred-height + 10px + section-flow.preferred-height + 4px;
+                        section-title := Text {
+                            x: 0px; y: 12px; width: 100%;
                             text: section.title; color: Theme.current.text_muted;
                             font-size: 13px; font-weight: 600;
                         }
-                        FlexboxLayout {
+                        section-flow := FlexboxLayout {
+                            x: 0px; y: 12px + section-title.preferred-height + 10px;
+                            width: scroll.width - 40px; height: self.preferred-height;
                             spacing: 8px;
                             for option[c] in section.options: FilterChoiceChip {
                                 label: option.label; count: option.count; selected: option.selected;

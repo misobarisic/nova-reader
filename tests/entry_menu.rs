@@ -438,6 +438,9 @@ fn detail_series_and_chapter_menus_dispatch_separate_progress_actions() {
             );
             assert!(!ui.get_entry_menu_visible());
         }
+        // The ⋯ button is for wide windows.
+        ui.window().set_size(LogicalSize::new(900., 844.));
+        settle();
         button(&ui, "Chapter options").invoke_accessible_default_action();
         settle();
         button(&ui, "Clear progress").invoke_accessible_default_action();

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 #[derive(Default)]
 pub(super) struct DownloadView {
     pub jobs: Vec<ChapterDownload>,
-    pub catalogue: Option<ReaderState>,
+    pub catalogue: Option<Arc<ReaderState>>,
     pub pending: BTreeMap<ChapterId, Option<JobStatus>>,
     pub prepare_errors: BTreeMap<ChapterId, String>,
     pub selected: BTreeSet<ChapterId>,
@@ -222,6 +222,13 @@ impl Controller {
     pub(super) fn patch_chapter_downloads(&self, ui: &AppWindow) {
         let view = self.view();
         let model = ui.get_items();
+        // Runs on every poll while a title is open.
+        let jobs: HashMap<&ChapterId, &ChapterDownload> = view
+            .downloads
+            .jobs
+            .iter()
+            .map(|j| (&j.chapter, j))
+            .collect();
         for (index, entry) in view.rows.iter().enumerate() {
             let Row::Chapter(chapter) = entry else {
                 continue;
@@ -243,11 +250,8 @@ impl Controller {
                     JobStatus::Cancelled => 6,
                 })
                 .unwrap_or(0);
-            let progress = view
-                .downloads
-                .jobs
-                .iter()
-                .find(|j| j.chapter == chapter.id)
+            let progress = jobs
+                .get(&chapter.id)
                 .filter(|j| !j.pages.is_empty())
                 .map(|j| j.completed_pages() as f32 / j.pages.len() as f32)
                 .unwrap_or(0.);
@@ -261,7 +265,7 @@ impl Controller {
                 row.downloaded = next_state == 5;
                 // The details line leads with the transfer while there is one,
                 // and falls back to the reading position when it ends.
-                let status = crate::chapter_list::status(next_state, progress, None, false)
+                let status = crate::chapter_list::status(next_state, progress, None, None, false)
                     .filter(|_| (1..=4).contains(&next_state));
                 row.status_danger = status.as_ref().is_some_and(|(_, danger)| *danger);
                 row.status = status
@@ -285,6 +289,7 @@ impl Controller {
         let chapters: BTreeMap<_, _> = catalogue.chapters.iter().map(|c| (&c.id, c)).collect();
         let series: BTreeMap<_, _> = catalogue.series.iter().map(|s| (&s.id, s)).collect();
         let progress: BTreeMap<_, _> = catalogue.progress.iter().map(|p| (&p.chapter, p)).collect();
+        let history: BTreeSet<_> = catalogue.history.iter().map(|h| &h.chapter).collect();
         let query = ui.get_download_query().to_lowercase();
         let unread = ui.get_download_unread_only();
         let sort = ui.get_download_sort();
@@ -409,9 +414,9 @@ impl Controller {
                 let p = progress.get(&job.chapter);
                 let read_meta = if p.is_some_and(|p| p.completed) {
                     text::tr("Read")
-                } else if let Some(p) = p.filter(|p| {
-                    p.last_read_at > 0 && catalogue.history.iter().any(|h| h.chapter == job.chapter)
-                }) {
+                } else if let Some(p) =
+                    p.filter(|p| p.last_read_at > 0 && history.contains(&job.chapter))
+                {
                     format!(
                         "{} {} / {}",
                         text::tr("Page"),
@@ -439,11 +444,6 @@ impl Controller {
                     ..Default::default()
                 });
             }
-        }
-        // A title and its open chapters draw as one card: the row before the
-        // next title (or the end) closes it.
-        for i in 0..rows.len() {
-            rows[i].last = rows.get(i + 1).is_none_or(|next| next.kind == 0);
         }
         // Count, size and bulk delete must describe only what the reader can see.
         DownloadView::trim_selection(&mut downloads.selected, &downloads.eligible);
@@ -593,6 +593,12 @@ impl Controller {
             .map(|j| j.downloaded_bytes())
             .sum();
         ui.set_downloaded_count(completed.len() as i32);
+        ui.set_download_unread_count(
+            completed
+                .iter()
+                .filter(|job| !progress.get(&job.chapter).is_some_and(|p| p.completed))
+                .count() as i32,
+        );
         ui.set_download_queue_count(queue.len() as i32);
         ui.set_download_summary(
             format!(
@@ -1130,7 +1136,7 @@ mod tests {
         {
             let mut view = app.view();
             view.downloads.jobs = app.services.downloads.snapshot().unwrap();
-            view.downloads.catalogue = Some(app.services.domain.snapshot().unwrap());
+            view.downloads.catalogue = Some(app.services.domain.shared().unwrap());
         }
         app.publish_downloads(&ui);
         assert_eq!(ui.get_downloaded_count(), 2);

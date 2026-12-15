@@ -56,6 +56,43 @@ pub(super) fn mark_read(
     newly_read
 }
 
+/// Drop the read mark of read chapters, leaving unread and partly read ones
+/// (and their saved page) untouched.
+pub(super) fn mark_unread(state: &mut reader_domain::ReaderState, chapters: &[ChapterId], at: i64) {
+    for progress in &mut state.progress {
+        if progress.completed && chapters.contains(&progress.chapter) {
+            progress.completed = false;
+            progress.anchor = ResumeAnchor::cleared();
+            progress.last_read_at = at;
+        }
+    }
+}
+
+/// Bookmark every chapter that has none yet; when all of them have one,
+/// remove them instead, as the single-chapter action does.
+pub(super) fn toggle_bookmarks(
+    state: &mut reader_domain::ReaderState,
+    chapters: &[ChapterId],
+) -> reader_domain::Result<()> {
+    let marked = |state: &reader_domain::ReaderState, chapter: &ChapterId| {
+        state.bookmarks.iter().any(|b| &b.chapter == chapter)
+    };
+    if chapters.iter().all(|chapter| marked(state, chapter)) {
+        state.bookmarks.retain(|b| !chapters.contains(&b.chapter));
+        return Ok(());
+    }
+    for chapter in chapters {
+        if !marked(state, chapter) {
+            state.bookmarks.push(Bookmark {
+                chapter: chapter.clone(),
+                anchor: ResumeAnchor::new("0", 0, 0.0)?,
+                note: String::new(),
+            });
+        }
+    }
+    Ok(())
+}
+
 /// Whether a chapter still needs downloading: nothing on disk and nothing
 /// already waiting or transferring. Failed and cancelled jobs can be retried.
 fn wants_download(jobs: &BTreeMap<ChapterId, JobStatus>, chapter: &ChapterId) -> bool {

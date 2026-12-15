@@ -371,7 +371,7 @@ export component BrowsePage inherits Rectangle {
     function show-pin-buttons() {
         // Scroll to All sources and briefly mark the pin buttons.
         root.pins-request += 1;
-        root.highlight-pins = true; pins-flash.restart();
+        root.highlight-pins = true; pins-flash.start(); pins-flash.restart();
     }
     private property <[PageMenuItem]> browse-menu: [
         { label: @tr("Show adult sources"), kind: 4, checked: BrowseBridge.show-adult, id: "adult" },
@@ -424,7 +424,7 @@ export component BrowsePage inherits Rectangle {
     // Toast.
     private property <int> notice-serial: BrowseBridge.notice-serial;
     private property <bool> toast-shown;
-    changed notice-serial => { root.toast-shown = BrowseBridge.notice != ""; toast-timer.restart(); }
+    changed notice-serial => { root.toast-shown = BrowseBridge.notice != ""; toast-timer.start(); toast-timer.restart(); }
     toast-timer := Timer { interval: 2200ms; running: false; triggered => { self.stop(); root.toast-shown = false; } }
 
     // ------------------------------------------------------------ catalogue

@@ -70,7 +70,6 @@ fn library(width: f32, items: Vec<ItemRow>) -> (AppWindow, Log) {
             .to_vec(),
     )));
     ui.set_category_counts(ModelRc::new(VecModel::from(vec![18, 8, 3, 0])));
-    ui.set_library_count_label("18 titles".into());
     ui.set_heading("Library".into());
     ui.set_section(0);
     ui.show().unwrap();
@@ -82,13 +81,16 @@ fn library(width: f32, items: Vec<ItemRow>) -> (AppWindow, Log) {
 fn header_and_chips() {
     let (ui, _) = library(390., vec![title(1, 0, 10)]);
     assert!(count(&ui, "Library") > 0);
-    assert!(count(&ui, "18 titles") > 0);
+    // Like Nova, the heading carries no title count: the lane has them.
+    assert_eq!(count(&ui, "18 titles"), 0);
     // Chips read their count; selection never changes a chip's width.
     let reading = button(&ui, "Reading, 8 titles");
     let width = reading.size().width;
+    // A text tab in the category lane, a full finger tall.
     assert!(
-        reading.size().height < 44.,
-        "visible pill is shorter than 44px"
+        reading.size().height >= 40.,
+        "tab height {:?}",
+        reading.size()
     );
     let picked = Rc::new(std::cell::Cell::new(-1));
     ui.on_category_selected({
@@ -198,8 +200,7 @@ fn badges_and_details() {
     fresh.downloaded_count = 3;
     fresh.detail = "Ch. 5 of 12".into();
     let mut caught_up = title(2, 12, 12);
-    caught_up.detail = "Completed".into();
-    caught_up.detail_success = true;
+    caught_up.detail = "Ch. 12 of 12".into();
     let mut unread = title(3, 0, 94);
     unread.detail = "94 chapters".into();
     let (ui, _) = library(390., vec![fresh, caught_up, unread]);
@@ -210,7 +211,7 @@ fn badges_and_details() {
     assert_eq!(count(&ui, "0 unread"), 0);
     // Only titles with downloads carry the download badge.
     assert_eq!(count(&ui, "Downloaded"), 1);
-    for line in ["Ch. 5 of 12", "Completed", "94 chapters"] {
+    for line in ["Ch. 5 of 12", "Ch. 12 of 12", "94 chapters"] {
         assert!(count(&ui, line) > 0, "detail {line}");
     }
     // Three columns on a phone.

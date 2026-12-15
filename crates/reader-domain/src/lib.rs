@@ -19,6 +19,11 @@ pub const SOURCES_KEY: &str = "reader:installed-sources:v1";
 const MAX_BACKUP_BYTES: usize = 32 * 1024 * 1024;
 static STORE_PATH: OnceLock<PathBuf> = OnceLock::new();
 static SERIAL: Mutex<()> = Mutex::new(());
+/// The selected profile's state as last read or committed. Every writer of the
+/// state rows holds `SERIAL` and refreshes or clears this, so reads between
+/// edits skip decompressing, parsing and validating the whole library. A read
+/// during a commit gets the state before it, without waiting for the disk.
+static SHARED: Mutex<Option<(String, Arc<ReaderState>)>> = Mutex::new(None);
 
 /// Persistence runs under the domain serial lock. Hooks must not call DomainStore.
 /// The hook commits the validated snapshot and its sync records in one batch.
@@ -417,6 +422,7 @@ impl DomainStore {
         profile::enable(&profile::stored_selection().unwrap_or_default());
         profile::migrate_legacy()?;
         let active = profile::active();
+        Self::forget();
         let state = Self::read(&active)?;
         Self::write_direct(&active, &state)?;
         Ok(Self { _path: path })
@@ -454,9 +460,46 @@ impl DomainStore {
         nova_storage::try_write_batch(&Self::storage_entries(profile, state)?)?;
         Ok(())
     }
+    /// An owned copy to edit or keep; [`Self::shared`] avoids the copy.
     pub fn snapshot(&self) -> Result<ReaderState> {
+        self.shared().map(|state| (*state).clone())
+    }
+    /// The active profile's state. Unchanged state is handed out again, so this
+    /// is cheap enough for the UI thread and for polling.
+    pub fn shared(&self) -> Result<Arc<ReaderState>> {
+        let profile = profile::active();
+        if let Some(state) = Self::remembered(&profile) {
+            return Ok(state);
+        }
         let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        Self::read(&profile::active())
+        Self::shared_locked(&profile)
+    }
+    fn shared_locked(profile: &str) -> Result<Arc<ReaderState>> {
+        if let Some(state) = Self::remembered(profile) {
+            return Ok(state);
+        }
+        let state = Arc::new(Self::read(profile)?);
+        Self::remember(profile, &state);
+        Ok(state)
+    }
+    fn remembered(profile: &str) -> Option<Arc<ReaderState>> {
+        SHARED
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .filter(|(owner, _)| owner == profile)
+            .map(|(_, state)| state.clone())
+    }
+    /// Callers hold `SERIAL`. Only the selected profile is kept: a projection
+    /// into an inactive one must not push out what the screen shows.
+    fn remember(profile: &str, state: &Arc<ReaderState>) {
+        if profile == profile::selected() {
+            *SHARED.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some((profile.to_owned(), state.clone()));
+        }
+    }
+    fn forget() {
+        *SHARED.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
     /// A profile's state while it is not the active one (sync projection, cleanup).
     pub fn snapshot_profile(&self, profile: &str) -> Result<ReaderState> {
@@ -515,21 +558,27 @@ impl DomainStore {
         kind: UpdateKind,
         update: impl FnOnce(&mut ReaderState) -> Result<()>,
     ) -> Result<()> {
-        let before = Self::read(profile)?;
-        let mut state = before.clone();
+        let before = Self::shared_locked(profile)?;
+        let mut state = (*before).clone();
         update(&mut state)?;
         let hook = PERSISTENCE
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
-        if let Some(hook) = hook {
+        let written = if let Some(hook) = hook {
             // Validation and the size bound apply to hook-owned commits too.
-            state.storage_json()?;
-            hook(profile, &before, &mut state, kind)?;
+            state
+                .storage_json()
+                .and_then(|_| hook(profile, &before, &mut state, kind))
         } else {
-            Self::write_direct(profile, &state)?;
+            Self::write_direct(profile, &state)
+        };
+        match written {
+            Ok(()) => Self::remember(profile, &Arc::new(state)),
+            // A failed hook may still have committed: read the rows again.
+            Err(_) => Self::forget(),
         }
-        Ok(())
+        written
     }
     /// Run `f` while holding the domain serial lock, for a transaction that
     /// commits through the persistence owner itself (a multi-profile import).
@@ -537,7 +586,10 @@ impl DomainStore {
     /// back into the store: use the [`Exclusive`] handle to read.
     pub fn exclusive<T>(&self, f: impl FnOnce(&Exclusive) -> Result<T>) -> Result<T> {
         let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        f(&Exclusive(()))
+        let result = f(&Exclusive(()));
+        // `f` may have replaced any profile's rows.
+        Self::forget();
+        result
     }
     pub fn backup_json(&self) -> Result<Vec<u8>> {
         Ok(serde_json::to_vec_pretty(&self.snapshot()?)?)
@@ -689,6 +741,20 @@ mod tests {
             store
                 .restore_json(&serde_json::to_vec(&foreign).unwrap())
                 .unwrap();
+            // The kept copy is exactly what the rows hold, and is reused.
+            let shared = store.shared().unwrap();
+            assert_eq!(*shared, DomainStore::read(&profile::active()).unwrap());
+            assert!(Arc::ptr_eq(&shared, &store.shared().unwrap()));
+            // A rejected edit changes neither.
+            assert!(
+                store
+                    .update(|state| {
+                        state.schema_version = 99;
+                        Ok(())
+                    })
+                    .is_err()
+            );
+            assert_eq!(store.shared().unwrap(), shared);
             let after = store.snapshot().unwrap().sources;
             assert_eq!(
                 after.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),

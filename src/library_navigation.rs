@@ -390,7 +390,7 @@ impl Controller {
         view.artwork_rows = projection.rows.iter().cloned().map(Some).collect();
         view.artwork_seen.clear();
         view.rows = projection.rows.into_iter().map(Row::Series).collect();
-        ui.set_items(ModelRc::new(VecModel::from(items)));
+        crate::artwork::set_items(ui, ModelRc::new(VecModel::from(items)));
         projection.filters.publish(ui);
         publish_chapter_filter_counts(ui);
         let position = view.library_navigation.position(&snapshot.categories);

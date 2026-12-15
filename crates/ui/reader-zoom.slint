@@ -28,8 +28,8 @@ export component ReaderZoomGesture inherits ScaleRotateGestureHandler {
         root.previous-x = root.center.x;
         root.previous-y = root.center.y;
     }
-    ended => { root.recovering = true; recovery-idle.restart(); }
-    cancelled => { root.recovering = true; recovery-idle.restart(); }
+    ended => { root.recovering = true; recovery-idle.start(); recovery-idle.restart(); }
+    cancelled => { root.recovering = true; recovery-idle.start(); recovery-idle.restart(); }
 
     @children
 

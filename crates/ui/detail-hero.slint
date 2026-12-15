@@ -4,7 +4,7 @@ import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 // Cinema language: one solid primary action, a neutral secondary, outlined
 // genre chips that wrap, and the reading status as a pill.
 import { Theme, Cinema, Anim, SettingsStyle } from "@NovaUiShared";
-import { IcPlay, IcAdd, IcCheck, IcDownload } from "@NovaUiBase/icons.slint";
+import { IcPlay, IcDownload } from "@NovaUiBase/icons.slint";
 import { FadeInImage } from "@NovaUiBase/fade-image.slint";
 import { TitleArtwork } from "title-artwork.slint";
 import { CinemaFocusRing } from "cinema-controls.slint";
@@ -44,8 +44,12 @@ export component HeroAction inherits Rectangle {
             width: 20px; horizontal-stretch: 0;
             if root.primary: IcPlay { y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: root.ink; }
             if root.icon-kind == "download": IcDownload { y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: root.ink; }
-            if !root.primary && root.icon-kind == "" && !root.saved: IcAdd { y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: root.ink; }
-            if !root.primary && root.icon-kind == "" && root.saved: IcCheck { y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: root.ink; }
+            // The library mark: outlined until the title is saved.
+            if !root.primary && root.icon-kind == "": Path {
+                y: (parent.height - self.height) / 2; width: 20px; height: 20px;
+                viewbox-width: 24; viewbox-height: 24; commands: "M6 3h12v18l-6-4-6 4z";
+                fill: root.saved ? root.ink : transparent; stroke: root.ink; stroke-width: 2px; stroke-line-join: round;
+            }
         }
         if root.shown != "": Text {
             text: root.shown; color: root.primary ? root.ink : Theme.current.text_primary;
@@ -67,7 +71,7 @@ export component HeroAction inherits Rectangle {
 // row is out of room).
 component GenreChip inherits Rectangle {
     in property <string> text;
-    height: 32px; min-width: 0px;
+    height: 30px; min-width: 0px;
     preferred-width: genre-label.preferred-width + 24px;
     max-width: genre-label.preferred-width + 24px;
     border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
@@ -75,27 +79,23 @@ component GenreChip inherits Rectangle {
     accessible-role: AccessibleRole.text; accessible-label: root.text;
     genre-label := Text {
         x: 12px; width: max(0px, parent.width - 24px);
-        text: root.text; color: Theme.current.text_secondary; font-size: Cinema.fs-meta;
+        text: root.text; color: Theme.current.text_primary; font-size: Cinema.fs-meta;
         vertical-alignment: center; overflow: elide;
         accessible-role: none;
     }
 }
 
-// Library reading status ("Reading", "Completed"…) as a filled pill; the
-// label is always shown, the colour is a second cue. `kind`: 0 reading,
-// 1 completed, 2 plan to read, 3 on hold, 4 dropped.
+// Library reading status ("Reading", "Completed"…) as an accent-tinted pill.
 component StatusPill inherits Rectangle {
     in property <string> text;
-    in property <int> kind;
-    private property <int> index: Math.max(0, Math.min(4, root.kind));
     height: 24px;
     width: status-label.preferred-width + 20px;
     border-radius: 12px;
-    background: [Cinema.st-active, Cinema.st-completed, Cinema.st-plan, Cinema.st-hold, Cinema.st-dropped][root.index];
+    background: Theme.current.accent.with-alpha(0.22);
     accessible-role: AccessibleRole.text; accessible-label: root.text;
     status-label := Text {
         x: 10px; text: root.text; font-size: Cinema.fs-caption; font-weight: 700;
-        color: [Cinema.st-active-ink, Cinema.st-completed-ink, Cinema.st-plan-ink, Cinema.st-hold-ink, Cinema.st-dropped-ink][root.index];
+        color: Theme.current.accent_soft;
         vertical-alignment: center;
         accessible-role: none;
     }
@@ -105,7 +105,7 @@ component StatusPill inherits Rectangle {
 component MoreGenresChip inherits Rectangle {
     in property <int> count;
     callback clicked;
-    height: 32px;
+    height: 30px;
     width: more-label.preferred-width + 24px;
     border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
     border-width: 1px; border-color: scope.has-focus && SettingsStyle.keyboard-mode ? Theme.current.focus_ring : Cinema.line-strong;
@@ -136,10 +136,9 @@ export component DetailHero inherits Rectangle {
     in property <string> action-label: root.resume-chapter == "" ? @tr("Continue") : @tr("Continue chapter {}",root.resume-chapter);
     in property <string> metadata;
     // The library reading status label ("" when the title is not in the
-    // library) and its pill colour (see `StatusPill`).
+    // library), then "Ongoing · 24 chapters".
     in property <string> reading-status;
-    in property <int> reading-status-kind;
-    in property <int> chapter-count;
+    in property <string> facts;
     in property <[string]> genres;
     in property <image> poster;
     // A few-pixel copy of the poster (`src/artwork.rs`); scaled up smoothly
@@ -161,7 +160,7 @@ export component DetailHero inherits Rectangle {
     out property <length> actions-bottom: root.narrow
         ? actions-narrow-slot.absolute-position.y - root.absolute-position.y + actions-narrow-slot.height
         : actions-wide-slot.absolute-position.y - root.absolute-position.y + actions-wide-slot.height;
-    private property <length> gutter: root.narrow ? 20px : 64px;
+    private property <length> gutter: root.narrow ? 16px : 64px;
     // Three lines of synopsis while collapsed.
     private property <length> collapsed-height: root.narrow ? 66px : 72px;
     private property <int> genres-per-row: root.narrow ? 3 : 5;
@@ -176,9 +175,8 @@ export component DetailHero inherits Rectangle {
     private property <float> cover-aspect: root.narrow ? 1.5 : root.poster.width > 0 ? Math.clamp(root.poster.height / root.poster.width, 1.2, 1.9) : 1.5;
     private property <length> card-height: root.card-width * root.cover-aspect;
     private property <length> text-width: root.narrow ? root.overview-width : min(760px, root.overview-width - root.card-width - 48px);
-    private property <length> top-pad: (root.narrow ? 72px : 72px) + root.safe-top;
+    private property <length> top-pad: 72px + root.safe-top;
     private property <length> backdrop-height: root.top-pad + root.card-height + (root.narrow ? 200px : 260px);
-    private property <string> chapters-text: root.chapter-count > 0 ? @tr("{n} chapter" | "{n} chapters" % root.chapter-count) : "";
     height: body.preferred-height;
     Rectangle {
         x: 0px; y: 0px; width: root.width; height: min(root.height, root.backdrop-height + 60px); clip: true;
@@ -194,10 +192,12 @@ export component DetailHero inherits Rectangle {
     body := VerticalLayout {
         width: root.width;
         padding-left: root.gutter + root.safe-left; padding-right: root.gutter + root.safe-right;
-        padding-top: root.top-pad; padding-bottom: 16px;
-        spacing: root.narrow ? 14px : 16px; alignment: start;
+        // The page's own spacing follows; phones keep the toolbar 16px
+        // under the genres, as on the board.
+        padding-top: root.top-pad; padding-bottom: root.narrow ? 0px : 16px;
+        spacing: root.narrow ? 12px : 16px; alignment: start;
         HorizontalLayout {
-            spacing: root.narrow ? 16px : 48px;
+            spacing: root.narrow ? 14px : 48px;
             VerticalLayout {
                 alignment: root.narrow ? end : start; horizontal-stretch: 0;
                 cover-card := Rectangle {
@@ -209,27 +209,27 @@ export component DetailHero inherits Rectangle {
                 }
             }
             VerticalLayout {
-                width: root.narrow ? max(1px, root.overview-width - root.card-width - 16px) : root.text-width;
+                width: root.narrow ? max(1px, root.overview-width - root.card-width - 14px) : root.text-width;
                 horizontal-stretch: root.narrow ? 1 : 0;
-                spacing: root.narrow ? 8px : 16px; alignment: root.narrow ? end : start;
+                spacing: root.narrow ? 6px : 16px; alignment: root.narrow ? end : start;
                 padding-top: root.narrow ? 0px : 12px;
                 // No logo source exists yet, so reserving its height only leaves a gap.
                 TitleArtwork { title: root.title; reserve-logo-space: false; width: 100%; logo-height: root.narrow ? 72px : 136px; font-size: root.narrow ? 24px : root.width >= 1200px ? Cinema.fs-hero : 44px; max-lines: 3; }
                 // Author · source name.
                 if root.metadata != "": Text {
                     text: root.metadata; color: Theme.current.text_secondary;
-                    font-size: root.narrow ? 14px : 16px; min-width: 0px; overflow: elide;
+                    font-size: root.narrow ? 13px : 16px; min-width: 0px; overflow: elide;
                 }
-                // The library status pill, then the chapter count.
-                if root.reading-status != "" || root.chapters-text != "": HorizontalLayout {
+                // The library status pill, then publication and chapter count.
+                if root.reading-status != "" || root.facts != "": HorizontalLayout {
                     spacing: 8px; alignment: start;
                     if root.reading-status != "": VerticalLayout {
                         alignment: center;
-                        StatusPill { text: root.reading-status; kind: root.reading-status-kind; }
+                        StatusPill { text: root.reading-status; }
                     }
-                    if root.chapters-text != "": Text {
-                        text: root.chapters-text; color: Theme.current.text_muted;
-                        font-size: Cinema.fs-meta; min-width: 0px; overflow: elide; vertical-alignment: center;
+                    if root.facts != "": Text {
+                        text: root.facts; color: Theme.current.text_muted;
+                        font-size: root.narrow ? Cinema.fs-caption : Cinema.fs-meta; min-width: 0px; overflow: elide; vertical-alignment: center;
                     }
                 }
                 // Desktop: the actions follow the meta.
@@ -252,7 +252,7 @@ export component DetailHero inherits Rectangle {
         actions-narrow-slot := HorizontalLayout {
             visible: root.narrow;
             height: root.narrow ? self.preferred-height : 0px;
-            spacing: 10px;
+            spacing: 8px;
             if root.narrow: HeroAction { horizontal-stretch: 1; min-width: 0px; primary: true; narrow: true; enabled: root.can-resume; label: root.action-label; clicked => { root.resume(); } }
             if root.narrow: HeroAction { horizontal-stretch: 0; narrow: true; saved: root.in-library; label: root.in-library ? @tr("Remove from library") : @tr("Add to library"); clicked => { root.toggle-library(); } }
             if root.narrow: HeroAction { horizontal-stretch: 0; narrow: true; icon-kind: "download"; enabled: root.can-download; label: @tr("Download"); clicked => { root.download(self.absolute-position.x + self.width, self.absolute-position.y + self.height); } }
@@ -262,17 +262,17 @@ export component DetailHero inherits Rectangle {
             property <length> text-height: root.expanded || !self.expandable ? measure.preferred-height + 1px : root.collapsed-height;
             property <length> width-for-text: root.narrow ? root.overview-width : min(760px, root.overview-width);
             height: synopsis-clip.height + (self.expandable ? 26px : 0px);
-            measure := Text { width: synopsis.width-for-text; text: root.description; font-size: root.narrow ? 15px : 16px; wrap: word-wrap; visible: false; }
+            measure := Text { width: synopsis.width-for-text; text: root.description; font-size: root.narrow ? 14px : 16px; wrap: word-wrap; visible: false; }
             synopsis-clip := Rectangle {
                 x: 0px; y: 0px; width: synopsis.width-for-text; height: synopsis.text-height; clip: true;
                 animate height { duration: Anim.transition_slide; easing: ease-out; }
-                Text { text: root.description; width: 100%; height: 100%; color: Theme.current.text_secondary; font-size: root.narrow ? 15px : 16px; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
+                Text { text: root.description; width: 100%; height: 100%; color: Theme.current.text_secondary; font-size: root.narrow ? 14px : 16px; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
             }
             // A visible See all / Show less; the whole synopsis is its target.
             if synopsis.expandable: Text {
                 x: 0px; y: synopsis-clip.height + 6px; height: 20px;
                 text: root.expanded ? @tr("Show less") : @tr("See all");
-                font-size: Cinema.fs-body; font-weight: 600; color: Theme.current.text_primary;
+                font-size: Cinema.fs-body; font-weight: 600; color: Theme.current.accent_soft;
                 vertical-alignment: center;
                 accessible-role: none;
             }
@@ -307,15 +307,15 @@ export component DetailHero inherits Rectangle {
         // Genres wrap as outlined chips at their natural width; two lines,
         // then a "+N" chip that unfolds the rest.
         if root.genres.length > 0: VerticalLayout {
-            spacing: 8px;
+            spacing: 6px;
             for line in Math.ceil(root.genre-slots / root.genres-per-row): HorizontalLayout {
-                spacing: 8px; alignment: start;
+                spacing: 6px; alignment: start;
                 for slot in Math.min(root.genres-per-row, root.genre-slots - line * root.genres-per-row): Rectangle {
                     private property <int> index: line * root.genres-per-row + slot;
                     min-width: 0px; horizontal-stretch: 0;
                     preferred-width: self.index < root.genres-shown ? chip.preferred-width : more.width;
                     max-width: self.index < root.genres-shown ? chip.max-width : more.width;
-                    height: 32px;
+                    height: 30px;
                     chip := GenreChip { width: parent.width; visible: parent.index < root.genres-shown; text: parent.index < root.genres-shown ? root.genres[parent.index] : ""; }
                     more := MoreGenresChip {
                         visible: parent.index >= root.genres-shown;

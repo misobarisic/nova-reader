@@ -324,7 +324,8 @@ fn chapter_download_delete_actions_follow_saved_remote_jobs() {
     ui.set_items(ModelRc::from(rows.clone()));
     ui.set_series_title("Download fixture".into());
     ui.set_section(5);
-    ui.window().set_size(LogicalSize::new(390., 844.));
+    // The ⋯ button is for wide windows.
+    ui.window().set_size(LogicalSize::new(900., 844.));
     ui.show().unwrap();
     settle();
 
@@ -338,18 +339,14 @@ fn chapter_download_delete_actions_follow_saved_remote_jobs() {
             .nth(1)
             .unwrap()
     };
-    // A finished download: its ring and its ⋯ both open the menu, and Delete
-    // download asks first; only the sheet's confirm dispatches.
+    // A finished download: Delete download in its ⋯ menu asks first; only the
+    // sheet's confirm dispatches.
     let mut chapter = rows.row_data(1).unwrap();
     chapter.download_state = 5;
     rows.set_row_data(1, chapter);
     settle();
-    for open in ["ring", "options"] {
-        if open == "ring" {
-            button(&ui, "Downloaded, chapter options").invoke_accessible_default_action();
-        } else {
-            options().invoke_accessible_default_action();
-        }
+    {
+        options().invoke_accessible_default_action();
         settle();
         let before = actions.borrow().len();
         menu_item("Delete download")
@@ -395,7 +392,10 @@ fn chapter_download_delete_actions_follow_saved_remote_jobs() {
             .next()
             .is_none()
     );
+    options().invoke_accessible_default_action();
+    settle();
     button(&ui, "Download").invoke_accessible_default_action();
+    settle();
     assert_eq!(actions.borrow().last().unwrap(), &(1, "download".into()));
 
     chapter.local_import = true;
@@ -619,20 +619,11 @@ fn poster_layout_timelines_chapters_and_reader_controls() {
     assert_eq!(continue_actions.len(), 1);
     assert!(continue_actions.iter().all(|e| e.size().width > 100.));
     let rows: Vec<_> = ElementHandle::find_by_element_type_name(&ui, "ChapterRow").collect();
-    assert!(rows.iter().all(|row| (row.size().height - 68.).abs() < 0.5));
-    // A 44px download ring and a plain 48px options button sit against the
-    // row's trailing edge, far enough apart that one is not tapped for the other.
-    let download = button(&ui, "Download");
+    assert!(rows.iter().all(|row| (row.size().height - 60.).abs() < 0.5));
+    ui.window().set_size(LogicalSize::new(900., 844.));
+    settle();
     let options = button(&ui, "Chapter options");
-    assert!((download.size().width - 44.).abs() < 0.5);
-    assert!((options.size().width - 48.).abs() < 0.5);
-    let row_end = rows[0].absolute_position().x + rows[0].size().width;
-    assert!((options.absolute_position().x + options.size().width - row_end).abs() < 0.5);
-    assert!(
-        options.absolute_position().x - (download.absolute_position().x + download.size().width)
-            >= 8.,
-        "chapter actions keep their spacing"
-    );
+    assert!((options.size().width - 44.).abs() < 0.5);
     button(&ui, "Chapter options").invoke_accessible_default_action();
     settle();
     ElementHandle::find_by_accessible_label(&ui, "Mark as read")

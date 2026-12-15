@@ -14,23 +14,23 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+msgid "1 min"
+msgstr "1 min"
+
 msgid "1 result"
 msgstr "1 rezultat"
 
 msgid "1 source"
 msgstr "1 izvor"
 
-msgid "15m"
-msgstr "15 m"
+msgid "15 min"
+msgstr "15 min"
 
-msgid "1m"
-msgstr "1 m"
-
-msgid "30s"
+msgid "30 s"
 msgstr "30 s"
 
-msgid "5m"
-msgstr "5 m"
+msgid "5 min"
+msgstr "5 min"
 
 msgid "A cover grid or a list with artwork"
 msgstr "Mreža naslovnica ili popis sa slikama"
@@ -43,9 +43,6 @@ msgstr "Diskretan brojač i traka napretka kad su kontrole skrivene"
 
 msgid "A tall cached page is stored as strips so scrolling decodes only the rows on screen. Strips use the cache format and quality, and need disk caching and cache compression. New pages only."
 msgstr "Visoka stranica u predmemoriji pohranjuje se u trakama, pa se pri pomicanju dekodiraju samo retci na zaslonu. Trake koriste format i kvalitetu predmemorije te zahtijevaju predmemoriranje na disku i kompresiju predmemorije. Samo za nove stranice."
-
-msgid "AUTO-SYNC"
-msgstr "AUTOMATSKI"
 
 msgid "AVIF"
 msgstr "AVIF"
@@ -68,11 +65,17 @@ msgstr "Naglasak, pozadina i oblici vraćaju se na zadane vrijednosti."
 msgid "Accept"
 msgstr "Prihvatite"
 
+msgid "Accept only if the other device shows the same match code."
+msgstr "Prihvatite samo ako drugi uređaj prikazuje isti kod za usporedbu."
+
 msgid "Add"
 msgstr "Dodajte"
 
-msgid "Add a device by its endpoint ID"
-msgstr "Dodajte uređaj prema ID-u krajnje točke"
+msgid "Add a device"
+msgstr "Dodajte uređaj"
+
+msgid "Add a device by its ID"
+msgstr "Dodajte uređaj prema ID-u"
 
 msgid "Add category"
 msgstr "Dodajte kategoriju"
@@ -125,6 +128,9 @@ msgstr "Animacije"
 msgid "Animations and motion options"
 msgstr "Animacije i opcije kretanja"
 
+msgid "Another device can add this one by its ID."
+msgstr "Drugi uređaj može dodati ovaj prema njegovu ID-u."
+
 msgid "Applies on this device"
 msgstr "Vrijedi na ovom uređaju"
 
@@ -149,8 +155,8 @@ msgstr "Uzlazno"
 msgid "Ask"
 msgstr "Pitaj"
 
-msgid "Ask before accepting devices"
-msgstr "Pitajte prije prihvaćanja uređaja"
+msgid "Ask before adding a device"
+msgstr "Pitaj prije dodavanja uređaja"
 
 msgid "Auto"
 msgstr "Auto"
@@ -161,11 +167,11 @@ msgstr "Automatsko brisanje pročitanih poglavlja"
 msgid "Auto-delete read chapters and excluded categories"
 msgstr "Automatsko brisanje pročitanih poglavlja i izuzete kategorije"
 
-msgid "Auto-sync while the app is running"
-msgstr "Automatska sinkronizacija dok je aplikacija pokrenuta"
-
 msgid "Automatic"
 msgstr "Automatski"
+
+msgid "Automatic sync"
+msgstr "Automatska sinkronizacija"
 
 msgid "Available when using bottom navigation."
 msgstr "Dostupno pri upotrebi donje navigacijske trake."
@@ -182,9 +188,6 @@ msgstr "Natrag na izvore"
 msgid "Background"
 msgstr "Pozadina"
 
-msgid "Background sync"
-msgstr "Sinkronizacija u pozadini"
-
 msgid "Backup and import"
 msgstr "Sigurnosna kopija i uvoz"
 
@@ -193,9 +196,6 @@ msgstr "Ponašanje"
 
 msgid "Beside each chapter in Updates"
 msgstr "Uz svako poglavlje u Ažuriranjima"
-
-msgid "Best-effort sync while the app is closed. Android schedules it and may delay it — often every 15–60 min, longer in deep Doze."
-msgstr "Sinkronizacija prema mogućnostima dok je aplikacija zatvorena. Android je zakazuje i može je odgoditi — obično svakih 15–60 min, dulje u dubokom Dozeu."
 
 msgid "Black"
 msgstr "Crna"
@@ -239,9 +239,6 @@ msgstr "Po veličini"
 msgid "By title"
 msgstr "Po naslovu"
 
-msgid "CURRENT PROFILE · LOCAL INVENTORY"
-msgstr "TRENUTAČNI PROFIL · LOKALNI PODACI"
-
 msgid "Cache"
 msgstr "Predmemorija"
 
@@ -262,6 +259,9 @@ msgstr "Odustanite"
 
 msgid "Cancel download"
 msgstr "Otkaži preuzimanje"
+
+msgid "Cancel invite {}"
+msgstr "Otkažite pozivnicu {}"
 
 msgid "Cancelled"
 msgstr "Otkazano"
@@ -349,6 +349,9 @@ msgstr "Poglavlja koja čitate pojavit će se ovdje."
 
 msgid "Check automatically"
 msgstr "Provjeravaj automatski"
+
+msgid "Check every"
+msgstr "Provjeravaj svakih"
 
 msgid "Check for updates"
 msgstr "Provjeri ažuriranja"
@@ -446,9 +449,6 @@ msgstr "Zatvorite pretraživanje poglavlja"
 msgid "Close history search"
 msgstr "Zatvorite pretragu povijesti"
 
-msgid "Close inspector"
-msgstr "Zatvorite pregled"
-
 msgid "Close library search"
 msgstr "Zatvorite pretragu biblioteke"
 
@@ -500,6 +500,9 @@ msgstr "Konfigurirajte"
 msgid "Confirm remove"
 msgstr "Potvrdite uklanjanje"
 
+msgid "Confirm with a match code"
+msgstr "Potvrda kodom za usporedbu"
+
 msgid "Continue"
 msgstr "Nastavite"
 
@@ -520,6 +523,9 @@ msgstr "Kopirajte"
 
 msgid "Copy code"
 msgstr "Kopirajte kod"
+
+msgid "Copy device ID"
+msgstr "Kopirajte ID uređaja"
 
 msgid "Copy image to clipboard"
 msgstr "Kopirajte sliku u međuspremnik"
@@ -554,23 +560,14 @@ msgstr "Paketi i komponente u ovoj verziji"
 msgid "Create a category, then assign it from your library."
 msgstr "Izradite kategoriju, a zatim je dodijelite iz biblioteke."
 
-msgid "Create an invite to add another device"
-msgstr "Izradite pozivnicu za dodavanje drugog uređaja"
-
 msgid "Create categories in More → Categories."
 msgstr "Izradite kategorije u Više → Kategorije."
 
 msgid "Create categories in Settings → Categories, then select them here."
 msgstr "Izradite kategorije u Postavkama → Kategorije, a zatim ih odaberite ovdje."
 
-msgid "Create invite"
-msgstr "Nova pozivnica"
-
 msgid "Crop borders"
 msgstr "Obrežite rubove"
-
-msgid "Cross-device sync"
-msgstr "Sinkronizacija između uređaja"
 
 msgid "Current"
 msgstr "Trenutni"
@@ -704,6 +701,9 @@ msgstr "Širina webtoona na računalu"
 msgid "Development builds do not check automatically."
 msgstr "Razvojne verzije ne provjeravaju ažuriranja automatski."
 
+msgid "Device ID"
+msgstr "ID uređaja"
+
 msgid "Device name"
 msgstr "Naziv uređaja"
 
@@ -761,9 +761,6 @@ msgstr "Napredak preuzimanja"
 msgid "Download quality"
 msgstr "Kvaliteta preuzimanja"
 
-msgid "Download queue"
-msgstr "Red preuzimanja"
-
 msgid "Downloaded"
 msgstr "Preuzeto"
 
@@ -779,8 +776,14 @@ msgstr "Preuzimanje ažuriranja"
 msgid "Downloading {}%, pause"
 msgstr "Preuzimanje {} %, pauzirajte"
 
+msgid "Downloading · {}"
+msgstr "Preuzimanje · {}"
+
 msgid "Downloads"
 msgstr "Preuzimanja"
+
+msgid "Downloads open offline from this device only."
+msgstr "Preuzimanja se bez mreže otvaraju samo na ovom uređaju."
 
 msgid "Dropped"
 msgstr "Odustalo se"
@@ -809,14 +812,11 @@ msgstr "Efekti"
 msgid "Enable / disable"
 msgstr "Omogućite / onemogućite"
 
-msgid "Enable cross-device sync"
-msgstr "Omogućite sinkronizaciju između uređaja"
-
 msgid "Enable disk caching and compression to adjust format and quality."
 msgstr "Omogućite predmemoriranje na disku i kompresiju za promjenu formata i kvalitete."
 
-msgid "Endpoint ID"
-msgstr "ID krajnje točke"
+msgid "Encrypted, no account or server"
+msgstr "Šifrirano, bez računa i poslužitelja"
 
 msgid "Everything"
 msgstr "Sve"
@@ -899,8 +899,11 @@ msgstr "Filtri, uključeno: {}"
 msgid "Find a saved title or chapter"
 msgstr "Pronađite spremljeni naslov ili poglavlje"
 
-msgid "Find a saved title or episode"
-msgstr "Pronađite spremljeni naslov ili epizodu"
+msgid "Find a title or episode"
+msgstr "Pronađite naslov ili epizodu"
+
+msgid "Find devices on this network"
+msgstr "Traži uređaje na ovoj mreži"
 
 msgid "Fit"
 msgstr "Prilagodi"
@@ -961,6 +964,9 @@ msgstr "Sakrijte objašnjenja poglavlja"
 
 msgid "Hide episode explanations"
 msgstr "Sakrijte objašnjenja epizoda"
+
+msgid "Hide stored data"
+msgstr "Sakrijte spremljene podatke"
 
 msgid "Hide system bars"
 msgstr "Sakrijte sistemske trake"
@@ -1052,12 +1058,6 @@ msgstr "Povećajte vrijednost"
 msgid "Information about Nova Reader"
 msgstr "Informacije o aplikaciji Nova Reader"
 
-msgid "Inspect stored data, pending local application and chapter reading states. Read only; available even while sync is off."
-msgstr "Pregledajte pohranjene podatke, ono što čeka lokalnu primjenu i stanja čitanja poglavlja. Samo za čitanje; dostupno i kad je sinkronizacija isključena."
-
-msgid "Inspect stored data, pending local application and the actions behind an episode's watched state. Read only; available even while sync is off."
-msgstr "Pregledajte spremljene podatke, promjene koje čekaju primjenu i razloge statusa epizode. Pregled je dostupan i kad je sinkronizacija isključena."
-
 msgid "Install"
 msgstr "Instaliraj"
 
@@ -1088,8 +1088,11 @@ msgstr "Obrnite boje"
 msgid "Invert tap zones"
 msgstr "Obrnite zone dodira"
 
-msgid "Invite {}"
-msgstr "Pozivnica {}"
+msgid "Invite QR code"
+msgstr "QR kod pozivnice"
+
+msgid "Invite code"
+msgstr "Kod pozivnice"
 
 msgid "JPEG"
 msgstr "JPEG"
@@ -1145,11 +1148,11 @@ msgstr "Zaslon uvijek uključen"
 msgid "Keep viewed pages and artwork on this device"
 msgstr "Zadržite pregledane stranice i slike na ovom uređaju"
 
-msgid "Keep your library, reading progress, history and settings in step across your devices. Direct, end-to-end encrypted connections — no account or server."
-msgstr "Držite biblioteku, napredak čitanja, povijest i postavke usklađenima na svim svojim uređajima. Izravne veze šifrirane od kraja do kraja — bez računa i poslužitelja."
+msgid "Keep your library, reading progress, history and settings in step across your devices."
+msgstr "Neka biblioteka, napredak čitanja, povijest i postavke budu usklađeni na svim vašim uređajima."
 
-msgid "Keep your library, watch history, addons and settings in step across your devices. Direct, end-to-end encrypted connections — no account or server."
-msgstr "Držite biblioteku, povijest gledanja, dodatke i postavke usklađenima na svim svojim uređajima. Izravne veze šifrirane od kraja do kraja — bez računa i poslužitelja."
+msgid "Keep your library, watch history, addons and settings in step across your devices."
+msgstr "Neka biblioteka, povijest gledanja, dodaci i postavke budu usklađeni na svim vašim uređajima."
 
 msgid "Kindle"
 msgstr "Kindle"
@@ -1162,9 +1165,6 @@ msgstr "BIBLIOTEKA I IZVORI"
 
 msgid "LICENSE TEXTS"
 msgstr "TEKSTOVI LICENCI"
-
-msgid "LOCAL INVENTORY"
-msgstr "LOKALNI PODACI"
 
 msgid "Landscape"
 msgstr "Položeno"
@@ -1207,9 +1207,6 @@ msgstr "Raspored"
 
 msgid "Left to right"
 msgstr "Slijeva nadesno"
-
-msgid "Let paired devices view playback, start streams and control this device. Turning this off keeps normal sync working. Applies only to this device."
-msgstr "Dopustite uparenim uređajima pregled reprodukcije, pokretanje prijenosa i upravljanje ovim uređajem. Isključivanje ne utječe na redovitu sinkronizaciju. Vrijedi samo za ovaj uređaj."
 
 msgid "Library"
 msgstr "Biblioteka"
@@ -1274,9 +1271,6 @@ msgstr "Lokalna poglavlja"
 msgid "Local imports are always kept. Applies to future read actions on this device."
 msgstr "Lokalni uvozi uvijek se zadržavaju. Vrijedi za poglavlja koja ubuduće pročitate na ovom uređaju."
 
-msgid "Local network discovery"
-msgstr "Otkrivanje lokalne mreže"
-
 msgid "Locked landscape"
 msgstr "Zaključano položeno"
 
@@ -1312,6 +1306,9 @@ msgstr "Pretvorite preuzeti JPEG bez gubitaka"
 
 msgid "Made before each import so you can undo it."
 msgstr "Izrađuju se prije svakog uvoza kako biste ga mogli poništiti."
+
+msgid "Makes a new invite code"
+msgstr "Izrađuje novi kod pozivnice"
 
 msgid "Manage profiles"
 msgstr "Upravljanje profilima"
@@ -1358,8 +1355,8 @@ msgstr "Označite pročitanim"
 msgid "Mark {} read"
 msgstr "Označite {} kao pročitano"
 
-msgid "Match code: {}"
-msgstr "Kod za podudaranje: {}"
+msgid "Match code"
+msgstr "Kod za usporedbu"
 
 msgid "Medium thumbnails"
 msgstr "Srednje sličice"
@@ -1387,6 +1384,9 @@ msgstr "Zapisi koji nedostaju dodaju se, a lokalne vrijednosti pri sukobu zadrž
 
 msgid "More"
 msgstr "Više"
+
+msgid "More actions"
+msgstr "Više radnji"
 
 msgid "More actions for {}"
 msgstr "Više radnji za {}"
@@ -1466,8 +1466,8 @@ msgstr "Nema odgovarajućih spremljenih stanja poglavlja."
 msgid "No matching saved episode states."
 msgstr "Nema odgovarajućih spremljenih statusa epizoda."
 
-msgid "No peers yet. Add another device to start syncing."
-msgstr "Još nema uparenih uređaja. Dodajte drugi uređaj da sinkronizacija započne."
+msgid "No paired devices yet. Add another device to start syncing."
+msgstr "Još nema uparenih uređaja. Dodajte drugi uređaj da biste počeli sinkronizirati."
 
 msgid "No profile"
 msgstr "Nema profila"
@@ -1498,6 +1498,9 @@ msgstr "Još nema ažuriranja"
 
 msgid "None"
 msgstr "Bez"
+
+msgid "Not read"
+msgstr "Nije pročitano"
 
 msgid "Not set"
 msgstr "Nije postavljeno"
@@ -1550,6 +1553,9 @@ msgstr "Prvo se uklanjaju ranije pregledana poglavlja"
 msgid "On hold"
 msgstr "Na čekanju"
 
+msgid "On the other device, open its Sync settings and join with this invite code. Or scan the code."
+msgstr "Na drugom uređaju otvorite postavke sinkronizacije i pridružite se ovim kodom pozivnice. Ili skenirajte kod."
+
 msgid "One more step"
 msgstr "Još jedan korak"
 
@@ -1558,9 +1564,6 @@ msgstr "Spremanje i kopiranje jednim dodirom u izborniku čitača"
 
 msgid "Online chapters fetch the page from the source"
 msgstr "Mrežna poglavlja preuzimaju stranicu iz izvora"
-
-msgid "Open inspector"
-msgstr "Otvorite pregled"
 
 msgid "Open release page"
 msgstr "Otvori stranicu izdanja"
@@ -1619,12 +1622,6 @@ msgstr "Opcije pregleda"
 msgid "Overwrite"
 msgstr "Prepišite"
 
-msgid "PAIRING"
-msgstr "UPARIVANJE"
-
-msgid "PEERS"
-msgstr "UPARENI UREĐAJI"
-
 msgid "PNG (lossless)"
 msgstr "PNG (bez gubitaka)"
 
@@ -1661,14 +1658,26 @@ msgstr "Po stranicama"
 msgid "Pages"
 msgstr "Stranice"
 
+msgid "Paired devices"
+msgstr "Upareni uređaji"
+
+msgid "Paired devices can see and control playback here. Sync keeps working when this is off."
+msgstr "Upareni uređaji mogu vidjeti reprodukciju na ovom uređaju i upravljati njome. Sinkronizacija radi i kad je ovo isključeno."
+
 msgid "Paired devices, reading progress and shared settings"
 msgstr "Upareni uređaji, napredak čitanja i zajedničke postavke"
+
+msgid "Pairing"
+msgstr "Uparivanje"
 
 msgid "Pairing request"
 msgstr "Zahtjev za uparivanje"
 
 msgid "Paper"
 msgstr "Papir"
+
+msgid "Paste the other device's ID from its Sync settings."
+msgstr "Zalijepite ID drugog uređaja iz njegovih postavki sinkronizacije."
 
 msgid "Pause"
 msgstr "Pauzirajte"
@@ -1757,9 +1766,6 @@ msgstr "Prethodno"
 msgid "Previous chapter"
 msgstr "Prethodno poglavlje"
 
-msgid "Probe the local network for direct connections (UPnP, LAN discovery). Turn off on faulty Wi-Fi that chokes on multicast traffic."
-msgstr "Ispituje lokalnu mrežu radi izravnih veza (UPnP, otkrivanje LAN-a). Isključite na neispravnom Wi-Fi-ju koji se guši na multicast prometu."
-
 msgid "Profile"
 msgstr "Profil"
 
@@ -1780,12 +1786,6 @@ msgstr "Ljubičasta"
 
 msgid "Quality"
 msgstr "Kvaliteta"
-
-msgid "Queue"
-msgstr "Red"
-
-msgid "Queue {}"
-msgstr "Dodajte u red: {}"
 
 msgid "Queued"
 msgstr "U redu"
@@ -1832,8 +1832,14 @@ msgstr "Način čitanja"
 msgid "Reading progress"
 msgstr "Napredak čitanja"
 
+msgid "Reading states"
+msgstr "Stanja čitanja"
+
 msgid "Ready to install"
 msgstr "Spremno za instalaciju"
+
+msgid "Ready to read"
+msgstr "Spremno za čitanje"
 
 msgid "Recent sessions"
 msgstr "Nedavna gledanja"
@@ -1855,9 +1861,6 @@ msgstr "Osvježite"
 
 msgid "Refresh details"
 msgstr "Osvježite pojedinosti"
-
-msgid "Refresh inspector"
-msgstr "Osvježite pregled"
 
 msgid "Refresh library"
 msgstr "Osvježite biblioteku"
@@ -2027,9 +2030,6 @@ msgstr "IZVORNI KOD"
 msgid "STORAGE AND DATA"
 msgstr "POHRANA I PODACI"
 
-msgid "SYNC INSPECTOR"
-msgstr "PREGLED SINKRONIZACIJE"
-
 msgid "Save"
 msgstr "Spremi"
 
@@ -2144,9 +2144,6 @@ msgstr "Prozirna navigacijska traka"
 msgid "Select all"
 msgstr "Odaberite sve"
 
-msgid "Select all chapters"
-msgstr "Odaberite sva poglavlja"
-
 msgid "Select chapter"
 msgstr "Odaberite poglavlje"
 
@@ -2183,20 +2180,17 @@ msgstr "Postavke, konfiguracija i vjerodajnice dodataka te paketi dodataka."
 msgid "Shape"
 msgstr "Oblik"
 
-msgid "Share this with a peer so it can add this device."
-msgstr "Podijelite ovo s drugim uređajem kako bi mogao dodati ovaj uređaj."
-
 msgid "Shorter pages are saved whole"
 msgstr "Kraće stranice spremaju se cijele"
 
 msgid "Shorter pages are stored whole"
 msgstr "Kraće stranice pohranjuju se cijele"
 
-msgid "Show a confirmation prompt with a match code instead of trusting an invite automatically."
-msgstr "Prikažite potvrdu s kodom za podudaranje umjesto automatskog prihvaćanja pozivnice."
-
 msgid "Show adult sources"
 msgstr "Prikažite izvore za odrasle"
+
+msgid "Show all {}"
+msgstr "Prikaži sve ({})"
 
 msgid "Show chapters"
 msgstr "Prikažite poglavlja"
@@ -2212,6 +2206,9 @@ msgstr "Prikažite rezultate"
 
 msgid "Show simple image actions"
 msgstr "Prikažite brze radnje sa slikom"
+
+msgid "Show stored data"
+msgstr "Prikažite spremljene podatke"
 
 msgid "Show {n} title"
 msgid_plural "Show {n} titles"
@@ -2255,9 +2252,6 @@ msgstr "Meko"
 msgid "Sort by"
 msgstr "Sortiraj po"
 
-msgid "Sort downloads"
-msgstr "Sortirajte preuzimanja"
-
 msgid "Sort library"
 msgstr "Sortiraj biblioteku"
 
@@ -2300,6 +2294,9 @@ msgstr "Ostaje na ovom uređaju"
 msgid "Storage and data"
 msgstr "Pohrana i podaci"
 
+msgid "Stored on this device"
+msgstr "Spremljeno na ovom uređaju"
+
 msgid "Stored records are this device's sync state. A completed exchange snapshot is a local watermark, not proof that another device applied every record. Newer records may need another exchange; their delivery is unknown. Pending application means records still need to be applied here."
 msgstr "Spremljeni zapisi predstavljaju stanje sinkronizacije ovog uređaja. Snimka dovršene razmjene lokalna je granica, a ne potvrda da je drugi uređaj primijenio sve zapise. Noviji zapisi možda trebaju novu razmjenu; njihova dostava nije poznata. Promjene na čekanju još treba primijeniti ovdje."
 
@@ -2317,6 +2314,12 @@ msgstr "Povratak zamjenjuje vrijednost ovog uređaja sinkroniziranom vrijednoš�
 
 msgid "Sync"
 msgstr "Sinkronizacija"
+
+msgid "Sync across devices"
+msgstr "Sinkronizacija između uređaja"
+
+msgid "Sync in the background"
+msgstr "Sinkronizacija u pozadini"
 
 msgid "Sync now"
 msgstr "Sinkronizirajte sada"
@@ -2338,9 +2341,6 @@ msgstr "Sinkronizira se za ovu seriju. Orijentacija ostaje na ovom uređaju."
 
 msgid "System"
 msgstr "Sustav"
-
-msgid "THIS DEVICE"
-msgstr "OVAJ UREĐAJ"
 
 msgid "Tab bar bounce"
 msgstr "Odskakivanje trake kartica"
@@ -2459,6 +2459,9 @@ msgstr "Pokušajte s manje filtara ili drugim pretraživanjem ili kategorijom."
 msgid "Try refreshing or choosing another source."
 msgstr "Pokušajte osvježiti ili odabrati drugi izvor."
 
+msgid "Turn off on faulty Wi-Fi that chokes on multicast traffic."
+msgstr "Isključite na neispravnom Wi-Fiju koji zapinje na multicast prometu."
+
 msgid "Turn on Animations to change these."
 msgstr "Uključi Animacije da bi ovo promijenio."
 
@@ -2467,9 +2470,6 @@ msgstr "Zakrenite dvostranice da ispune zaslon"
 
 msgid "Unbookmark"
 msgstr "Uklonite oznaku"
-
-msgid "Understand this device's sync state"
-msgstr "Pregledajte stanje sinkronizacije ovog uređaja"
 
 msgid "Undo last import"
 msgstr "Poništi posljednji uvoz"
@@ -2585,6 +2585,12 @@ msgstr "Webtoon"
 msgid "Webtoon always fits the page width."
 msgstr "Webtoon se uvijek prilagođava širini stranice."
 
+msgid "What this device holds for the current profile, pending local application and chapter reading states."
+msgstr "Što ovaj uređaj čuva za trenutni profil, što čeka lokalnu primjenu i stanja čitanja poglavlja."
+
+msgid "What this device holds for the current profile, pending local application and why an episode counts as watched."
+msgstr "Što ovaj uređaj čuva za trenutni profil, što čeka lokalnu primjenu i zašto se epizoda smatra pogledanom."
+
 msgid "What’s new"
 msgstr "Što je novo"
 
@@ -2594,11 +2600,17 @@ msgstr "Kada datoteka snimke već postoji"
 msgid "Which animations"
 msgstr "Koje animacije"
 
+msgid "While the app is closed. Android schedules it and may delay it, often 15–60 min."
+msgstr "Dok je aplikacija zatvorena. Android određuje vrijeme i može kasniti, često 15–60 min."
+
 msgid "White"
 msgstr "Bijela"
 
 msgid "Who's reading?"
 msgstr "Tko čita?"
+
+msgid "Why is it watched?"
+msgstr "Zašto je pogledano?"
 
 msgid "Width"
 msgstr "Širina"
@@ -2651,12 +2663,6 @@ msgstr "prošireno"
 msgid "included"
 msgstr "uključeno"
 
-msgid "paste invite code"
-msgstr "zalijepite kod pozivnice"
-
-msgid "peer endpoint id"
-msgstr "ID krajnje točke drugog uređaja"
-
 msgid "unread"
 msgstr "nepročitano"
 
@@ -2704,6 +2710,9 @@ msgstr "Omogućeno: {}"
 
 msgid "{} new chapters"
 msgstr "Novih poglavlja: {}"
+
+msgid "{} of {}"
+msgstr "{} od {}"
 
 msgid "{} of {} read"
 msgstr "Pročitano {} od {}"

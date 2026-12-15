@@ -69,7 +69,17 @@ impl Controller {
                 }
                 _ => {}
             }
-            if matches!(op, "mark-read" | "download" | "delete-downloads") {
+            if matches!(
+                op,
+                "mark-read"
+                    | "mark-unread"
+                    | "download"
+                    | "bookmark"
+                    | "delete-downloads"
+                    | "read-previous"
+                    | "clear-progress"
+                    | "download-next-5"
+            ) {
                 view.chapter_selection
                     .take()
                     .map(|set| set.into_iter().collect())
@@ -96,6 +106,36 @@ impl Controller {
                         )
                     });
                 }
+            }
+            "mark-unread" if !selected.is_empty() => {
+                if let Err(e) = self.services.domain.update_manual_progress(|state| {
+                    chapter_batch::mark_unread(state, &selected, now());
+                    Ok(())
+                }) {
+                    ui.set_status(error(e).into());
+                }
+            }
+            "bookmark" if !selected.is_empty() => {
+                if let Err(e) = self
+                    .services
+                    .domain
+                    .update(|state| chapter_batch::toggle_bookmarks(state, &selected))
+                {
+                    ui.set_status(error(e).into());
+                }
+            }
+            // Single-chapter actions: the row's own path, found by identity.
+            "read-previous" | "clear-progress" | "download-next-5" if selected.len() == 1 => {
+                let index = self
+                    .view()
+                    .rows
+                    .iter()
+                    .position(|row| matches!(row, Row::Chapter(c) if c.id == selected[0]));
+                self.render(ui);
+                if let Some(index) = index {
+                    self.item_action(ui, index, op);
+                }
+                return;
             }
             "download" if !selected.is_empty() => self.download_many(ui, selected),
             "delete-downloads" if !selected.is_empty() => {
@@ -142,4 +182,8 @@ pub(super) fn publish(view: &View, ui: &AppWindow) {
             .as_ref()
             .map_or(0, |set| set.len() as i32),
     );
+    ui.set_chapter_selected_downloads(view.chapter_selection.as_ref().is_some_and(|set| {
+        set.iter()
+            .any(|chapter| view.download_states.contains_key(chapter))
+    }));
 }

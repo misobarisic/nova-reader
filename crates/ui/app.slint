@@ -15,7 +15,8 @@ import { DetailHero } from "detail-hero.slint";
 import { DownloadsPanel, DownloadEntry } from "downloads.slint";
 export { DownloadEntry } from "downloads.slint";
 import { ChapterRow } from "chapter-row.slint";
-import { CinemaIconButton, CinemaChip, CinemaFocusRing } from "cinema-controls.slint";
+import { IcPlay } from "@NovaUiBase/icons.slint";
+import { CinemaIconButton, CinemaFocusRing } from "cinema-controls.slint";
 import { SettingsCard } from "@NovaUiBase/settings-controls.slint";
 import { TimelineHost } from "timeline-host.slint";
 import { BrowseHost } from "browse-host.slint";
@@ -292,6 +293,7 @@ export component AppWindow inherits Window {
     // Multi-chapter selection on the detail screen; the backend owns it.
     in property <bool> chapter-selecting;
     in property <int> chapter-selected-count;
+    in property <bool> chapter-selected-downloads;
     callback chapter-selection(string, int);
     // The open title's unfinished downloads, as a card above its chapters.
     in property <bool> detail-queue-visible;
@@ -315,6 +317,9 @@ export component AppWindow inherits Window {
     in property <[bool]> detail-search-match;
     in property <[int]> detail-rank-search;
     in property <int> detail-search-count;
+    // Per row: the visible title up to the end of the match, and the match.
+    in property <[string]> detail-search-lead;
+    in property <[string]> detail-search-hit;
     callback chapter-search-changed();
     // The sticky title bar takes over once the hero's actions scroll under
     // the top bar.
@@ -339,9 +344,9 @@ export component AppWindow inherits Window {
     in property <string> series-metadata;
     in property <[string]> series-genres;
     // Library reading status of the open title ("" when not in the library)
-    // and its pill colour: 0 reading, 1 completed, 2 plan, 3 on hold, 4 dropped.
+    // and the facts beside it ("Ongoing · 24 chapters").
     in property <string> series-reading-status;
-    in property <int> series-reading-status-kind;
+    in property <string> series-facts;
     in property <string> series-artwork-key;
     in-out property <image> series-poster;
     // A few-pixel copy of the poster for the desktop detail backdrop.
@@ -376,7 +381,8 @@ export component AppWindow inherits Window {
             root.reader-transition-from = previous;
             root.reader-transition-to = next;
             root.reader-transition-open = true;
-            reader-transition-timer.restart();
+            // restart() alone does nothing on a timer that never ran.
+            reader-transition-timer.start(); reader-transition-timer.restart();
         }
     }
     reader-transition-timer := Timer { interval: 2400ms; running: false; triggered => { root.reader-transition-open = false; self.stop(); } }
@@ -471,7 +477,6 @@ export component AppWindow inherits Window {
     // Titles per category chip (All, statuses, user categories), ignoring search.
     in property <[int]> category-counts;
     // "N titles" beside the Library heading.
-    in property <string> library-count-label;
     in-out property <int> category-index: 0;
     in-out property <bool> entry-menu-visible: false;
     in-out property <int> entry-menu-presentation;
@@ -758,6 +763,7 @@ export component AppWindow inherits Window {
     in-out property <[DownloadEntry]> downloaded-rows;
     in-out property <[DownloadEntry]> download-queue;
     in-out property <int> downloaded-count;
+    in property <int> download-unread-count;
     in-out property <int> download-queue-count;
     in-out property <int> download-selected-count;
     in-out property <string> download-summary;
@@ -767,7 +773,6 @@ export component AppWindow inherits Window {
     in-out property <string> download-query;
     in-out property <bool> download-unread-only;
     in-out property <int> download-sort;
-    in-out property <int> download-tab;
     callback download-action(string,string);
     callback download-reorder(string,string);
     callback download-search(string);
@@ -918,7 +923,7 @@ export component AppWindow inherits Window {
                             viewport-width: self.width; viewport-height: self.height;
                             visible: root.section == 0;
                             items: root.section == 0 ? root.items : []; categories: root.categories; category-index: root.category-index;
-                            category-counts: root.category-counts; count-label: root.library-count-label;
+                            category-counts: root.category-counts;
                             heading: root.heading; caption: root.caption; status: root.status; busy: root.busy;
                             narrow: root.mobile-ui; touch-menus: root.touch-menus;
                             list-view: Appearance.library-list-view; min-cols: Appearance.library-min-cols;
@@ -1003,10 +1008,9 @@ export component AppWindow inherits Window {
                                     title: root.series-title; description: root.series-description; resume-chapter: root.resume-chapter;
                                     action-label: root.resume-action-label;
                                     metadata: root.series-metadata; genres: root.series-genres;
-                                    reading-status: root.series-reading-status; reading-status-kind: root.series-reading-status-kind;
+                                    reading-status: root.series-reading-status; facts: root.series-facts;
                                     poster: root.series-poster; backdrop: root.series-backdrop; in-library: root.in-library; can-resume: root.items.length > 0;
                                     narrow: root.mobile-ui; scroll-y: page-scroll.content-y;
-                                    chapter-count: root.items.length;
                                     can-download: root.detail-all-to-download > 0 || root.items.length > 0;
                                     expanded <=> root.detail-synopsis-expanded;
                                     genres-expanded <=> root.detail-genres-expanded;
@@ -1020,24 +1024,38 @@ export component AppWindow inherits Window {
                                     request-artwork => { root.request-artwork(-1,-1); }
                                 }
                                 if root.section == 5 && !root.detail-gallery-single: VerticalLayout {
-                                    padding-left: root.safe-area-insets.left + (root.mobile-ui ? 20px : 64px);
-                                    padding-right: root.safe-area-insets.right + (root.mobile-ui ? 20px : 64px);
-                                    spacing: 4px;
+                                    padding-left: root.safe-area-insets.left + (root.mobile-ui ? 16px : 64px);
+                                    padding-right: root.safe-area-insets.right + (root.mobile-ui ? 16px : 64px);
+                                    spacing: 12px;
                                     if root.status != "": Text { text: root.status; color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px; }
-                                    // The toolbar scrolls with the list: the page is one Flickable
-                                    // whose content includes the hero, so it is not pinned (the
-                                    // sticky title bar carries the progress once it is gone).
-                                    if root.items.length > 0: ChapterToolbar {
-                                        total: root.items.length; unread: root.detail-unread-count;
-                                        downloaded: root.detail-downloaded-count; bookmarked: root.detail-bookmarked-count;
-                                        descending: root.chapters-descending; wide: !root.mobile-ui;
-                                        matches: root.detail-search-count;
-                                        filter <=> root.chapter-filter;
-                                        search-open <=> root.detail-search-open;
-                                        query <=> root.detail-chapter-query;
-                                        order-changed(descending) => { root.chapter-order-changed(descending); }
-                                        select => { root.chapter-selection("enter", -1); }
-                                        search-changed => { root.chapter-search-changed(); }
+                                    // The toolbar scrolls with the page until it meets the
+                                    // sticky title bar, then stays under it: its slot keeps
+                                    // moving and the toolbar counters that, painted (`z`)
+                                    // over the rows that pass beneath.
+                                    if root.items.length > 0: toolbar-slot := Rectangle {
+                                        z: 1;
+                                        height: 44px;
+                                        private property <length> pin: max(0px, root.safe-area-insets.top + (root.mobile-ui ? 64px : 76px) + 12px
+                                            - (self.absolute-position.y - page-scroll.absolute-position.y));
+                                        Rectangle {
+                                            x: -parent.absolute-position.x + page-scroll.absolute-position.x;
+                                            y: parent.pin - 12px; width: page-scroll.visible-width; height: 68px;
+                                            visible: parent.pin > 0px;
+                                            background: Theme.current.artwork_canvas;
+                                        }
+                                        ChapterToolbar {
+                                            x: 0px; y: parent.pin; width: 100%;
+                                            total: root.items.length; unread: root.detail-unread-count;
+                                            downloaded: root.detail-downloaded-count; bookmarked: root.detail-bookmarked-count;
+                                            descending: root.chapters-descending;
+                                            matches: root.detail-search-count;
+                                            filter <=> root.chapter-filter;
+                                            search-open <=> root.detail-search-open;
+                                            query <=> root.detail-chapter-query;
+                                            order-changed(descending) => { root.chapter-order-changed(descending); }
+                                            select => { root.chapter-selection("enter", -1); }
+                                            search-changed => { root.chapter-search-changed(); }
+                                        }
                                     }
                                     if root.items.length == 0 && !root.busy: Text {
                                         text: @tr("No chapters yet"); color: Theme.current.text_secondary;
@@ -1081,12 +1099,11 @@ export component AppWindow inherits Window {
                                             }
                                         }
                                     }
-                                    // A filtered-out row collapses to height 0 inside a layout without
-                                    // spacing (its 4px gap is part of the row), so no gaps remain.
+                                    // A flat list: each row opens with a hairline.
                                     // Wide screens show the chapters two to a row, left then
                                     // right, so neighbours stay side by side however long the
                                     // list; rows are placed by their rank among the shown rows.
-                                    Rectangle {
+                                    chapter-list := Rectangle {
                                         private property <int> columns: !root.mobile-ui && root.width >= 1000px ? 2 : 1;
                                         private property <bool> searching: root.detail-chapter-query != "";
                                         private property <int> shown-count: self.searching ? root.detail-search-count
@@ -1094,11 +1111,7 @@ export component AppWindow inherits Window {
                                             : root.chapter-filter == 1 ? root.detail-unread-count
                                             : root.chapter-filter == 2 ? root.detail-downloaded-count : root.detail-bookmarked-count;
                                         private property <length> column-width: (self.width - (self.columns - 1) * 24px) / self.columns;
-                                        height: Math.ceil(self.shown-count / self.columns) * 70px;
-                                        // Cinema: the chapters sit in one raised group.
-                                        background: Theme.current.card;
-                                        border-radius: Theme.card_corner_radius;
-                                        clip: true;
+                                        height: Math.ceil(self.shown-count / self.columns) * 60px;
                                         for chapter[i] in root.items: Rectangle {
                                             private property <bool> shown: (root.chapter-filter == 0 || (root.chapter-filter == 1 && !chapter.read) || (root.chapter-filter == 2 && chapter.downloaded) || (root.chapter-filter == 3 && chapter.bookmarked))
                                                 && (!parent.searching || root.detail-search-match[i]);
@@ -1107,11 +1120,14 @@ export component AppWindow inherits Window {
                                                 : root.chapter-filter == 1 ? root.detail-rank-unread[i]
                                                 : root.chapter-filter == 2 ? root.detail-rank-downloaded[i] : root.detail-rank-bookmarked[i];
                                             x: Math.mod(self.rank, parent.columns) * (parent.column-width + 24px);
-                                            y: Math.floor(self.rank / parent.columns) * 70px;
+                                            y: Math.floor(self.rank / parent.columns) * 60px;
                                             width: parent.column-width;
-                                            height: 70px; visible: self.shown; clip: true;
+                                            height: 60px; visible: self.shown; clip: true;
                                             ChapterRow {
-                                                y: 0px; width: parent.width; height: 68px; visible: parent.shown;
+                                                y: 0px; width: parent.width; height: 60px; visible: parent.shown;
+                                                show-menu: !root.mobile-ui;
+                                                match-lead: chapter-list.searching && i < root.detail-search-lead.length ? root.detail-search-lead[i] : "";
+                                                match-text: chapter-list.searching && i < root.detail-search-hit.length ? root.detail-search-hit[i] : "";
                                                 window-width: root.width; window-height: root.height;
                                                 selecting: root.chapter-selecting;
                                                 up-next: root.resume-chapter != "" && chapter.number == root.resume-chapter && !chapter.read;
@@ -1127,7 +1143,7 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                     // Room for the selection bar so it never covers the last rows.
-                                    if root.chapter-selecting: Rectangle { height: 84px + root.safe-area-insets.bottom; }
+                                    if root.chapter-selecting: Rectangle { height: 96px + root.safe-area-insets.bottom; }
                                 }
                                 if root.section != 4 && root.section != 8: VerticalLayout {
                                     spacing: Theme.card_spacing;
@@ -1200,14 +1216,14 @@ export component AppWindow inherits Window {
                         if root.section == 7: Rectangle {
                             VerticalLayout {
                                 padding: 18px; spacing: 16px;
-                                PageHeader { title: @tr("Downloads"); narrow: root.mobile-ui; show-back: true; back => {root.go-back();} }
+                                PageHeader { title: @tr("Downloads"); subtitle: root.download-summary; narrow: root.mobile-ui; show-back: true; back => {root.go-back();} }
                                 if root.status != "": Text { text: root.status; color: Theme.current.text_secondary; wrap: word-wrap; min-width: 0px; }
                                 DownloadsPanel {
                                     downloaded: root.downloaded-rows; queue: root.download-queue;
-                                    downloaded-count: root.downloaded-count; queue-count: root.download-queue-count;
+                                    downloaded-count: root.downloaded-count; unread-count: root.download-unread-count; queue-count: root.download-queue-count;
                                     selected-count: root.download-selected-count; selected-size: root.download-selected-size;
-                                    summary: root.download-summary; queue-summary: root.download-queue-summary; busy: root.download-busy;
-                                    query <=> root.download-query; unread-only <=> root.download-unread-only; sort <=> root.download-sort; active-tab <=> root.download-tab;
+                                    queue-summary: root.download-queue-summary; busy: root.download-busy;
+                                    query <=> root.download-query; unread-only <=> root.download-unread-only; sort <=> root.download-sort;
                                     search-changed(query) => {root.download-search(query);}
                                     filter-changed(unread,sort) => {root.download-filter(unread,sort);}
                                     action(key,action) => {root.download-action(key,action);}
@@ -1491,30 +1507,31 @@ export component AppWindow inherits Window {
                                         VerticalLayout {
                                             alignment: center; horizontal-stretch: 0;
                                             Rectangle {
-                                                width: 28px; height: 42px; border-radius: 4px; clip: true;
+                                                width: 28px; height: 42px; border-radius: 5px; clip: true;
                                                 background: Theme.current.home_artwork_placeholder;
                                                 if root.series-poster.width > 0: Image { width: 100%; height: 100%; source: root.series-poster; image-fit: cover; }
                                             }
                                         }
                                         VerticalLayout {
                                             alignment: center; spacing: 1px; horizontal-stretch: 1; min-width: 0px;
-                                            Text { text: root.series-title; color: Theme.current.text_bright; font-size: Cinema.fs-body; font-weight: 700; overflow: elide; min-width: 0px; }
+                                            Text { text: root.series-title; color: Theme.current.text_bright; font-size: 15px; font-weight: 700; overflow: elide; min-width: 0px; }
                                             if root.items.length > 0: Text {
                                                 text: @tr("{} of {} read", root.items.length - root.detail-unread-count, root.items.length);
-                                                color: Theme.current.text_secondary; font-size: Cinema.fs-caption; overflow: elide; min-width: 0px;
+                                                color: Theme.current.text_muted; font-size: Cinema.fs-caption; overflow: elide; min-width: 0px;
                                             }
                                         }
                                         if root.items.length > 0: VerticalLayout {
                                             alignment: center; horizontal-stretch: 0;
                                             sticky-resume := Rectangle {
-                                                height: 36px; width: sticky-resume-label.preferred-width + 28px;
+                                                height: 40px; width: sticky-resume-label.preferred-width + 48px;
                                                 border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
                                                 background: sticky-resume-touch.pressed ? Theme.current.accent_pressed : sticky-resume-touch.feedback-active ? Theme.current.accent_hover : Theme.current.primary_button;
                                                 animate background { duration: Anim.hover_fast; }
                                                 accessible-role: button; accessible-label: root.resume-action-label;
                                                 accessible-action-default => { root.chapter-step(0); }
+                                                IcPlay { x: 14px; y: (parent.height - 14px) / 2; width: 14px; height: 14px; fill: Theme.current.on_accent; }
                                                 sticky-resume-label := Text {
-                                                    x: 14px; text: root.resume-chapter != "" ? @tr("Ch. {}", root.resume-chapter) : @tr("Continue");
+                                                    x: 34px; text: root.resume-chapter != "" ? @tr("Ch. {}", root.resume-chapter) : @tr("Continue");
                                                     color: Theme.current.on_accent; font-size: Cinema.fs-body; font-weight: 700; vertical-alignment: center;
                                                     accessible-role: none;
                                                 }
@@ -1528,7 +1545,8 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                 }
-                                IconAction { width: 44px; text: @tr("Title options"); icon: @image-url("../../assets/icons/navigation/more.svg"); clicked => {
+                                // The phone's sticky bar ends with Continue.
+                                if !root.mobile-ui || !root.detail-sticky: IconAction { width: 44px; text: @tr("Title options"); icon: @image-url("../../assets/icons/navigation/more.svg"); clicked => {
                                     if root.section == 5 {
                                         root.title-menu-start-page = 0;
                                         root.open-title-menu(root.detail-series-key, root.series-title, root.in-library, self.absolute-position.x + self.width, self.absolute-position.y + self.height, self.absolute-position.x + self.width);
@@ -1753,6 +1771,7 @@ export component AppWindow inherits Window {
     if root.section == 5: ChapterSelectionBar {
         width: root.width; height: root.height;
         shown: root.chapter-selecting; count: root.chapter-selected-count;
+        downloads: root.chapter-selected-downloads;
         safe-bottom: root.safe-area-insets.bottom;
         safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
         action(action) => {

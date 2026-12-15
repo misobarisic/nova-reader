@@ -1,42 +1,39 @@
-// The detail screen's chapter toolbar: a reading-progress pill, a filter
-// dropdown chip (All / Unread / Downloaded / Bookmarked with counts), then
-// search, order and (wide screens) selection buttons. The search field
-// unfolds under it with the number of matching chapters.
+// The detail screen's chapter toolbar: one full-width pill with the reading
+// progress as a wash behind "11 of 24 read" and the filter dropdown (All /
+// Unread / Downloaded / Bookmarked with counts, then Select chapters) at its
+// end, then filled round Search and order buttons. Search swaps the pill for
+// the field, which counts its matches in place.
 import { Theme, Cinema, Anim, SettingsStyle } from "@NovaUiShared";
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
-import { SearchField } from "@NovaUiBase/searchfield.slint";
+import { PopupReveal } from "@NovaUiBase/feedback-motion.slint";
 import { IcChevronDown, IcCheck } from "@NovaUiBase/icons.slint";
-import { CinemaIconButton, CinemaFocusRing } from "cinema-controls.slint";
-import { IconAction } from "controls.slint";
+import { CinemaFocusRing } from "cinema-controls.slint";
 
-// "11 of 24 read" over a soft wash that fills with the share read.
-component ReadProgressPill inherits Rectangle {
-    in property <int> read;
-    in property <int> total;
-    private property <float> share: root.total > 0 ? Math.clamp(root.read / root.total, 0, 1) : 0;
-    height: 36px; min-width: 0px;
-    preferred-width: progress-label.preferred-width + 28px;
-    max-width: progress-label.preferred-width + 28px;
+// A 44px round button on the toolbar's own surface.
+component ToolbarButton inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: 44px; height: 44px; horizontal-stretch: 0;
     border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
-    background: Theme.current.control;
-    clip: true;
-    accessible-role: progress-indicator; accessible-label: progress-label.text;
-    accessible-value: Math.round(root.share * 100) + "%";
-    Rectangle {
-        x: 0px; y: 0px; height: 100%;
-        width: parent.width * root.share;
-        // Its own radius too: not every renderer clips to the pill's corners.
-        border-radius: parent.border-radius;
-        background: Theme.current.primary_button.with-alpha(0.28);
-        animate width { duration: Anim.content_fade; easing: ease-out; }
+    background: touch.pressed || touch.feedback-active ? Theme.current.control_hover : Theme.current.card;
+    animate background { duration: Anim.hover_fast; }
+    accessible-role: button; accessible-label: root.label; accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    Image {
+        x: 12px; y: 12px; width: 20px; height: 20px;
+        source: root.icon; image-fit: contain; colorize: Theme.current.text_primary;
     }
-    progress-label := Text {
-        x: 14px; width: max(0px, parent.width - 28px);
-        text: @tr("{} of {} read", root.read, root.total);
-        color: Theme.current.text_primary; font-size: Cinema.fs-body; font-weight: 600;
-        vertical-alignment: center; overflow: elide;
-        accessible-role: none;
+    touch := ControlTouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.clicked(); } }
+    key := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") && !e.repeat { SettingsStyle.keyboard-mode = true; root.clicked(); return accept; }
+            return reject;
+        }
     }
+    CinemaFocusRing { visible-focus: key.has-focus && SettingsStyle.keyboard-mode; radius: root.border-radius; target-width: root.width; target-height: root.height; }
 }
 
 component FilterOption inherits Rectangle {
@@ -71,13 +68,12 @@ component FilterOption inherits Rectangle {
     touch := ControlTouchArea { mouse-cursor: pointer; clicked => { root.activated(); } }
 }
 
-export component ChapterToolbar inherits VerticalLayout {
+export component ChapterToolbar inherits Rectangle {
     in property <int> total;
     in property <int> unread;
     in property <int> downloaded;
     in property <int> bookmarked;
     in property <bool> descending;
-    in property <bool> wide;
     in property <int> matches;
     in-out property <int> filter;
     in-out property <bool> search-open;
@@ -89,6 +85,11 @@ export component ChapterToolbar inherits VerticalLayout {
     private property <[int]> counts: [root.total, root.unread, root.downloaded, root.bookmarked];
     private property <int> current: Math.max(0, Math.min(3, root.filter));
     private property <int> highlight: -1;
+    private property <int> read: root.total - root.unread;
+    private property <float> share: root.total > 0 ? Math.clamp(root.read / root.total, 0, 1) : 0;
+    // The pill and the field cross-fade in place.
+    private property <float> search-mix: root.search-open ? 1 : 0;
+    animate search-mix { duration: Anim.transition_fade; easing: ease-out; }
     function pick(index: int) {
         if root.filter != index {
             root.filter = index;
@@ -99,140 +100,190 @@ export component ChapterToolbar inherits VerticalLayout {
         root.search-open = false;
         if root.query != "" { root.query = ""; root.search-changed(); }
     }
-    spacing: 10px;
+    changed search-open => { if root.search-open { focus-timer.start(); } }
+    focus-timer := Timer { interval: 80ms; running: false; triggered => { self.stop(); if root.search-open { search-input.focus(); } } }
+    height: 44px; min-width: 0px;
     HorizontalLayout {
         spacing: 8px;
-        ReadProgressPill { read: root.total - root.unread; total: root.total; }
-        filter-chip := Rectangle {
-            height: 36px; min-width: 0px;
-            preferred-width: chip-row.preferred-width;
-            max-width: chip-row.preferred-width;
-            border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
-            border-width: 1px; border-color: Cinema.line-strong;
-            background: chip-touch.pressed ? Cinema.press-wash : chip-touch.feedback-active ? Cinema.hover-wash : transparent;
-            animate background { duration: Anim.hover_fast; }
-            accessible-role: combobox; accessible-label: @tr("Show chapters");
-            accessible-value: root.names[root.current] + " " + root.counts[root.current];
-            accessible-action-default => { filter-menu.show(); }
-            chip-row := HorizontalLayout {
-                padding-left: 14px; padding-right: 10px; spacing: 6px;
-                Text {
-                    min-width: 0px; text: root.names[root.current]; overflow: elide;
-                    color: Theme.current.text_primary; font-size: Cinema.fs-body; font-weight: 600; vertical-alignment: center;
+        Rectangle {
+            horizontal-stretch: 1; min-width: 0px;
+            progress-pill := Rectangle {
+                width: 100%; height: 100%;
+                visible: root.search-mix < 1;
+                opacity: 1 - root.search-mix;
+                border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+                background: Theme.current.card;
+                clip: true;
+                progress-wash := Rectangle {
+                    x: 0px; y: 0px; height: 100%;
+                    width: parent.width * root.share;
+                    // Its own radius too: not every renderer clips to the pill's corners.
+                    border-radius: parent.border-radius;
+                    background: Theme.current.accent.with-alpha(0.14);
+                    animate width { duration: Anim.content_fade; easing: ease-out; }
                 }
-                Text { text: root.counts[root.current]; color: Theme.current.text_muted; font-size: Cinema.fs-caption; font-weight: 600; vertical-alignment: center; }
-                VerticalLayout {
-                    alignment: center;
-                    IcChevronDown { width: 18px; height: 18px; fill: Theme.current.text_secondary; }
+                progress-label := Text {
+                    x: 16px; width: max(0px, parent.width - 16px - filter-chip.width - 16px); height: 100%;
+                    text: @tr("{} of {} read", root.read, root.total);
+                    color: Theme.current.text_primary; font-size: Cinema.fs-body; font-weight: 700;
+                    vertical-alignment: center; overflow: elide;
+                    accessible-role: progress-indicator; accessible-label: self.text;
+                    accessible-value: Math.round(root.share * 100) + "%";
                 }
-            }
-            chip-touch := ControlTouchArea { mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.highlight = -1; filter-menu.show(); } }
-            chip-focus := FocusScope {
-                key-pressed(e) => {
-                    if (e.text == Key.Return || e.text == " " || e.text == Key.DownArrow) && !e.repeat { SettingsStyle.keyboard-mode = true; root.highlight = root.current; filter-menu.show(); return accept; }
-                    return reject;
-                }
-            }
-            CinemaFocusRing { visible-focus: chip-focus.has-focus && SettingsStyle.keyboard-mode; radius: parent.border-radius; target-width: parent.width; target-height: parent.height; }
-            filter-menu := PopupWindow {
-                x: 0px; y: parent.height + 6px;
-                width: 240px;
-                height: menu-body.preferred-height;
                 Rectangle {
-                    background: Theme.current.popup;
-                    border-radius: 14px; border-width: 1px; border-color: Theme.current.border_soft;
-                    drop-shadow-offset-y: 8px; drop-shadow-blur: 24px; drop-shadow-color: Theme.current.scrim_shadow;
-                    menu-keys := FocusScope {
-                        init => { self.focus(); }
-                        key-pressed(e) => {
-                            if e.text == Key.DownArrow { root.highlight = Math.min(root.wide ? 3 : 4, root.highlight + 1); return accept; }
-                            if e.text == Key.UpArrow { root.highlight = Math.max(0, root.highlight - 1); return accept; }
-                            if e.text == Key.Return || e.text == " " {
-                                if root.highlight == 4 { filter-menu.close(); root.select(); }
-                                else if root.highlight >= 0 { root.pick(root.highlight); filter-menu.close(); }
-                                return accept;
+                    width: 100%; height: 100%; border-radius: parent.border-radius;
+                    border-width: 1px; border-color: Cinema.line;
+                }
+            }
+            // Outside the clipped pill, so its focus ring is whole.
+            filter-chip := Rectangle {
+                x: parent.width - self.width - 6px; y: 6px;
+                width: min(chip-row.preferred-width, parent.width * 0.6); height: 32px;
+                visible: root.search-mix < 1;
+                opacity: 1 - root.search-mix;
+                border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+                background: chip-touch.pressed || chip-touch.feedback-active ? Theme.current.control_hover : Theme.current.control;
+                animate background { duration: Anim.hover_fast; }
+                accessible-role: combobox; accessible-label: @tr("Show chapters");
+                accessible-value: root.names[root.current] + " " + root.counts[root.current];
+                accessible-action-default => { if !root.search-open { filter-menu.show(); } }
+                chip-row := HorizontalLayout {
+                    padding-left: 12px; padding-right: 8px; spacing: 4px;
+                    Text {
+                        min-width: 0px; text: root.names[root.current] + " " + root.counts[root.current]; overflow: elide;
+                        color: Theme.current.text_primary; font-size: Cinema.fs-meta; font-weight: 600; vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IcChevronDown { width: 16px; height: 16px; fill: Theme.current.text_primary; }
+                    }
+                }
+                chip-touch := ControlTouchArea {
+                    // The whole pill height takes the tap.
+                    y: -6px; height: 44px;
+                    enabled: !root.search-open; mouse-cursor: pointer;
+                    clicked => { SettingsStyle.keyboard-mode = false; root.highlight = -1; filter-menu.show(); }
+                }
+                chip-focus := FocusScope {
+                    enabled: !root.search-open;
+                    key-pressed(e) => {
+                        if (e.text == Key.Return || e.text == " " || e.text == Key.DownArrow) && !e.repeat { SettingsStyle.keyboard-mode = true; root.highlight = root.current; filter-menu.show(); return accept; }
+                        return reject;
+                    }
+                }
+                CinemaFocusRing { visible-focus: chip-focus.has-focus && SettingsStyle.keyboard-mode; radius: parent.border-radius; target-width: parent.width; target-height: parent.height; }
+                filter-menu := PopupWindow {
+                    x: parent.width - self.width; y: parent.height + 10px;
+                    width: 240px;
+                    height: menu-body.preferred-height;
+                    Rectangle {
+                        reveal := PopupReveal {}
+                        opacity: reveal.value;
+                        transform-scale: 0.94 + 0.06 * reveal.value;
+                        transform-origin: { x: self.width, y: 0px };
+                        background: Theme.current.popup;
+                        border-radius: 14px; border-width: 1px; border-color: Theme.current.border_soft;
+                        drop-shadow-offset-y: 8px; drop-shadow-blur: 24px; drop-shadow-color: Theme.current.scrim_shadow;
+                        menu-keys := FocusScope {
+                            init => { self.focus(); }
+                            key-pressed(e) => {
+                                if e.text == Key.DownArrow { root.highlight = Math.min(4, root.highlight + 1); return accept; }
+                                if e.text == Key.UpArrow { root.highlight = Math.max(0, root.highlight - 1); return accept; }
+                                if e.text == Key.Return || e.text == " " {
+                                    if root.highlight == 4 { filter-menu.close(); root.select(); }
+                                    else if root.highlight >= 0 { root.pick(root.highlight); filter-menu.close(); }
+                                    return accept;
+                                }
+                                if e.text == Key.Escape || e.text == Key.Back { filter-menu.close(); return accept; }
+                                return reject;
                             }
-                            if e.text == Key.Escape || e.text == Key.Back { filter-menu.close(); return accept; }
-                            return reject;
+                        }
+                        menu-body := VerticalLayout {
+                            padding: 6px; spacing: 0px;
+                            for name[i] in root.names: FilterOption {
+                                text: name; count: root.counts[i]; checked: root.current == i; highlighted: root.highlight == i;
+                                activated => { root.pick(i); filter-menu.close(); }
+                            }
+                            // Selection also starts with a hold on a row.
+                            Rectangle { height: 1px; background: Theme.current.border_soft; }
+                            FilterOption {
+                                text: @tr("Select chapters"); highlighted: root.highlight == 4;
+                                activated => { filter-menu.close(); root.select(); }
+                            }
                         }
                     }
-                    menu-body := VerticalLayout {
-                        padding: 6px; spacing: 0px;
-                        for name[i] in root.names: FilterOption {
-                            text: name; count: root.counts[i]; checked: root.current == i; highlighted: root.highlight == i;
-                            activated => { root.pick(i); filter-menu.close(); }
+                }
+            }
+            // Inline chapter search: matches by number or title.
+            search-field := Rectangle {
+                width: 100%; height: 100%;
+                visible: root.search-mix > 0;
+                opacity: root.search-mix;
+                border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+                background: Theme.current.card;
+                border-width: 1px; border-color: Theme.current.accent.with-alpha(0.6);
+                clip: true;
+                FocusScope {
+                    enabled: root.search-open;
+                    key-pressed(e) => {
+                        if e.text == Key.Escape || e.text == Key.Back { root.close-search(); return accept; }
+                        return reject;
+                    }
+                    Image {
+                        x: 14px; y: (parent.height - 18px) / 2; width: 18px; height: 18px;
+                        source: @image-url("../../assets/icons/navigation/search.svg"); image-fit: contain;
+                        colorize: Theme.current.text_muted;
+                    }
+                    ControlTouchArea { enabled: root.search-open; mouse-cursor: text; clicked => { search-input.focus(); } }
+                    input-viewport := Rectangle {
+                        x: 40px; height: 100%; clip: true;
+                        width: max(1px, parent.width - 40px - match-count.width - 14px - 8px);
+                        search-input := TextInput {
+                            text <=> root.query;
+                            enabled: root.search-open;
+                            font-size: 15px; color: Theme.current.text_primary;
+                            selection-background-color: Theme.current.input_selection;
+                            selection-foreground-color: Theme.current.text_bright;
+                            single-line: true; vertical-alignment: center;
+                            accessible-role: text-input; accessible-label: @tr("Search chapters");
+                            accessible-value: self.text;
+                            private property <length> shift: 0px;
+                            x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.shift));
+                            width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                            height: parent.height;
+                            cursor-position-changed(at) => {
+                                if at.x + self.x < 4px { self.shift = -at.x + 4px; }
+                                else if at.x + self.x > parent.width - 4px - self.text-cursor-width { self.shift = parent.width - at.x - 4px - self.text-cursor-width; }
+                            }
+                            edited => { root.search-changed(); }
+                            accepted => { root.search-changed(); self.clear-focus(); }
                         }
-                        // Phones have no room for a selection button beside the
-                        // filter, so selection starts here (or with a hold).
-                        if !root.wide: Rectangle { height: 1px; background: Theme.current.border_soft; }
-                        if !root.wide: FilterOption {
-                            text: @tr("Select chapters"); highlighted: root.highlight == 4;
-                            activated => { filter-menu.close(); root.select(); }
+                        if root.query == "" && search-input.preedit-text == "": Text {
+                            x: 0px; width: 100%; height: 100%;
+                            text: @tr("Chapter number or title"); color: Theme.current.text_hint;
+                            font-size: 15px; vertical-alignment: center; overflow: elide;
                         }
+                    }
+                    match-count := Text {
+                        x: parent.width - self.width - 14px; height: 100%;
+                        width: root.query == "" ? 0px : self.preferred-width;
+                        visible: root.query != "";
+                        text: @tr("{} of {}", root.matches, root.total);
+                        color: root.matches > 0 ? Theme.current.text_muted : Theme.current.text_destructive;
+                        font-size: Cinema.fs-caption; vertical-alignment: center;
                     }
                 }
             }
         }
-        Rectangle { horizontal-stretch: 1; min-width: 0px; }
-        CinemaIconButton {
+        ToolbarButton {
             label: root.search-open ? @tr("Close chapter search") : @tr("Search chapters");
-            active: root.search-open;
-            icon: @image-url("../../assets/icons/navigation/search.svg"); icon-size: 20px;
+            icon: root.search-open ? @image-url("../../assets/icons/navigation/close.svg") : @image-url("../../assets/icons/navigation/search.svg");
             clicked => { if root.search-open { root.close-search(); } else { root.search-open = true; } }
         }
-        CinemaIconButton {
+        if !root.search-open: ToolbarButton {
             label: root.descending ? @tr("Chapter order: descending") : @tr("Chapter order: ascending");
             icon: root.descending ? @image-url("../../assets/icons/navigation/sort-descending.svg") : @image-url("../../assets/icons/navigation/sort-ascending.svg");
             clicked => { root.order-changed(!root.descending); }
-        }
-        if root.wide: CinemaIconButton {
-            label: @tr("Select chapters");
-            icon: @image-url("../../assets/icons/navigation/check.svg");
-            enabled: root.total > 0;
-            clicked => { root.select(); }
-        }
-    }
-    // Inline chapter search: matches by number or title, with the count.
-    search-row := Rectangle {
-        height: root.search-open ? 44px : 0px;
-        opacity: root.search-open ? 1 : 0;
-        visible: self.height > 0px;
-        clip: true;
-        animate height { duration: Anim.transition_fade; easing: ease-out; }
-        animate opacity { duration: Anim.transition_fade; easing: ease-out; }
-        changed visible => { if self.visible && root.search-open { focus-timer.start(); } }
-        focus-timer := Timer { interval: 80ms; running: false; triggered => { self.stop(); if root.search-open { search-line.focus(); } } }
-        FocusScope {
-            width: 100%; height: 100%; enabled: root.search-open;
-            key-pressed(e) => {
-                if e.text == Key.Escape || e.text == Key.Back { root.close-search(); return accept; }
-                return reject;
-            }
-            HorizontalLayout {
-                spacing: 10px;
-                Rectangle {
-                    horizontal-stretch: 1; min-width: 0px;
-                    search-line := SearchField {
-                        width: 100%; height: 44px;
-                        enabled: root.search-open; roomy: true; search-icon: true;
-                        text <=> root.query;
-                        placeholder-text: @tr("Chapter number or title");
-                        edited(_) => { root.search-changed(); }
-                        accepted(_) => { root.search-changed(); }
-                    }
-                    if root.query != "": IconAction {
-                        x: parent.width - 46px; y: 0px; width: 44px; height: 44px;
-                        text: @tr("Clear search");
-                        icon: @image-url("../../assets/icons/navigation/close.svg");
-                        clicked => { root.query = ""; root.search-changed(); search-line.focus(); }
-                    }
-                }
-                if root.query != "": Text {
-                    text: @tr("{n} match" | "{n} matches" % root.matches);
-                    color: root.matches > 0 ? Theme.current.text_secondary : Theme.current.text_destructive;
-                    font-size: Cinema.fs-meta; vertical-alignment: center;
-                }
-            }
         }
     }
 }

@@ -120,17 +120,13 @@ fn reader_art_reaches_status_area_while_controls_and_normal_pages_respect_insets
     let row = ElementHandle::find_by_element_type_name(&ui, "ChapterRow")
         .next()
         .unwrap();
-    assert!(row.absolute_position().x >= 64.);
-    assert!(row.absolute_position().x + row.size().width <= 352.);
+    // The safe area plus the page's 16px margin on each side.
+    assert!(row.absolute_position().x >= 60.);
+    assert!(row.absolute_position().x + row.size().width <= 356.);
     for id in ["ChapterRow::chapter-title", "ChapterRow::chapter-metadata"] {
         let text = element(&ui, id);
         assert!(text.absolute_position().x >= 44.);
         assert!(text.absolute_position().x + text.size().width <= 372.);
-    }
-    for label in ["Download", "Chapter options"] {
-        let action = button(&ui, label);
-        assert!(action.absolute_position().x >= 44.);
-        assert!(action.absolute_position().x + action.size().width <= 372.);
     }
     // Landscape artwork also reaches behind a side camera cutout; OSD buttons
     // keep their independent safe area without narrowing the page itself.

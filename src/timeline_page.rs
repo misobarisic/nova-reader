@@ -56,6 +56,22 @@ pub(super) struct State {
 /// The page's chapter rows. Section 1 times are uploads, section 2 reads.
 fn facts(view: &View, snapshot: &ReaderState, items: &[ItemRow]) -> Vec<Fact> {
     let clock = crate::timeline::TimelineClock::now();
+    // Looked up once per row: long lists make scans quadratic.
+    let mut read_at: HashMap<&ChapterId, i64> = HashMap::new();
+    if view.section == 2 {
+        for h in &snapshot.history {
+            read_at.entry(&h.chapter).or_insert(h.read_at);
+        }
+    }
+    let progress_by_chapter: HashMap<&ChapterId, &ReadingProgress> =
+        snapshot.progress.iter().map(|p| (&p.chapter, p)).collect();
+    let pages_by_chapter: HashMap<&ChapterId, usize> = view
+        .downloads
+        .jobs
+        .iter()
+        .map(|j| (&j.chapter, j.pages.len()))
+        .collect();
+    let mut series_keys: HashMap<&reader_domain::SeriesId, String> = HashMap::new();
     view.rows
         .iter()
         .zip(items)
@@ -65,29 +81,27 @@ fn facts(view: &View, snapshot: &ReaderState, items: &[ItemRow]) -> Vec<Fact> {
                 return None;
             };
             let at = if view.section == 2 {
-                snapshot
-                    .history
-                    .iter()
-                    .find(|h| h.chapter == chapter.id)
-                    .map(|h| h.read_at)
+                read_at.get(&chapter.id).copied()
             } else {
                 chapter.uploaded_at
             };
             let day = clock.day(at);
-            let progress = snapshot.progress.iter().find(|p| p.chapter == chapter.id);
+            let progress = progress_by_chapter.get(&chapter.id).copied();
             let page = progress
                 .filter(|p| !p.completed && !p.anchor.is_cleared())
                 .map(|p| p.anchor.page_index);
-            let pages = view
-                .downloads
-                .jobs
-                .iter()
-                .find(|j| j.chapter == chapter.id)
-                .map(|j| j.pages.len())
+            let pages = pages_by_chapter
+                .get(&chapter.id)
+                .copied()
                 .filter(|n| *n > 0);
             Some(Fact {
                 row,
-                series: serde_json::to_string(&chapter.id.series).unwrap_or_default(),
+                series: series_keys
+                    .entry(&chapter.id.series)
+                    .or_insert_with(|| {
+                        serde_json::to_string(&chapter.id.series).unwrap_or_default()
+                    })
+                    .clone(),
                 series_title: item.title.to_string(),
                 artwork_key: item.artwork_key.to_string(),
                 chapter_title: chapter.title.clone(),
@@ -669,6 +683,23 @@ fn entry(
 }
 
 impl Controller {
+    /// Lay the page out again from what it already shows: a group opened, a
+    /// filter or the layout changed, but no data did.
+    fn timeline_relayout(&self, ui: &AppWindow) {
+        {
+            let mut view = self.view();
+            let items: Vec<ItemRow> = ui.get_items().iter().collect();
+            if matches!(view.section, 1 | 2)
+                && items.len() == view.rows.len()
+                && let Some(snapshot) = view.rendered.clone()
+            {
+                publish(&mut view, &snapshot, ui, &items);
+                return;
+            }
+        }
+        self.render(ui);
+    }
+
     /// The chapters behind a line, in display order.
     fn timeline_chapters(&self, index: usize) -> Vec<ChapterId> {
         let view = self.view();
@@ -750,11 +781,11 @@ impl Controller {
             "toggle" => {
                 // A header covers its whole group.
                 groups::toggle(&mut self.view().timeline.expansion, &key, size, history);
-                self.render(ui);
+                self.timeline_relayout(ui);
             }
             "more" => {
                 self.view().timeline.expansion.insert(key, Expansion::Full);
-                self.render(ui);
+                self.timeline_relayout(ui);
             }
             "mark-read" | "mark-day-read" => {
                 let chapters = self.timeline_chapters(index);
@@ -782,7 +813,7 @@ impl Controller {
             "resume" if kind == Kind::GroupActions => {
                 let target = self.timeline_row(index).and_then(|row| {
                     let chapter = chapter_of(&self.view(), row)?;
-                    let snapshot = self.services.domain.snapshot().ok()?;
+                    let snapshot = self.services.domain.shared().ok()?;
                     resume(&snapshot, &chapter).map(|r| r.chapter)
                 });
                 if let Some(chapter) = target {
@@ -811,7 +842,7 @@ impl Controller {
 
     fn timeline_menu_action(self: &Arc<Self>, ui: &AppWindow, action: &str) {
         match action {
-            "layout" => self.render(ui),
+            "layout" => self.timeline_relayout(ui),
             "clear-history" => ui.set_clear_history_confirm_open(true),
             "mark-all-read" | "download-all-unread" => {
                 let chapters: Vec<ChapterId> = {
@@ -927,7 +958,7 @@ pub(super) fn wire(app: &Arc<Controller>, ui: &AppWindow) {
     }
     on!(on_filter_picked, |app, ui, filter| {
         app.view().timeline.filter = filter.clamp(0, 2);
-        app.render(&ui);
+        app.timeline_relayout(&ui);
     });
     on!(on_refresh, |_app, ui| ui.invoke_browse("refresh".into()));
     on!(on_menu_action, |app, ui, action| app
@@ -937,7 +968,7 @@ pub(super) fn wire(app: &Arc<Controller>, ui: &AppWindow) {
         app.render(&ui);
     });
     // Crossing the two-column width lays the lines out again.
-    on!(on_columns_changed, |app, ui| app.render(&ui));
+    on!(on_columns_changed, |app, ui| app.timeline_relayout(&ui));
     on!(on_window_changed, |app, ui, top, height| window_changed(
         &mut app.view().timeline,
         &ui,

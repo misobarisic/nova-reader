@@ -1,6 +1,6 @@
 // Pinned category lane, horizontal rails and native scroll adapted directly
 // from Nova crates/ui/library.slint; Reader owns its models and native controls.
-// Cinema layout: page title with icon actions, category chips (pinned once
+// Cinema layout: page title with icon actions, category tabs (pinned once
 // the title scrolls away), then the grid.
 import { Theme, Cinema, SettingsStyle, Anim } from "@NovaUiShared";
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
@@ -10,7 +10,7 @@ import { ItemRow, LibraryFilterOption, LibraryFilterSection } from "@NovaUiShare
 import { Appearance } from "@NovaUiShared";
 import { SeriesGrid, LibraryViewSwitch } from "library-cards.slint";
 import { LibrarySearchReveal } from "library-search.slint";
-import { CinemaIconButton, CinemaChip, CinemaFocusRing } from "cinema-controls.slint";
+import { CinemaIconButton, CinemaFocusRing } from "cinema-controls.slint";
 import { LibraryFilterButton, LibraryActiveFilters, LibraryFilterSheet } from "library-filters.slint";
 
 struct SortChoice { label: string, code: int }
@@ -174,26 +174,57 @@ component LibrarySortMenu inherits Rectangle {
     }
 }
 
-component CategoryChip inherits Rectangle {
+// A category in the lane: plain text with a quiet count, the picked one bold
+// over an accent underline that sits on the lane's hairline.
+component CategoryTab inherits Rectangle {
     in property <string> label;
     in property <string> count;
     in property <bool> selected;
     callback picked;
     callback reveal(length, length);
-    // Measured at the selected weight, so selecting never widens a chip or
+    // Measured at the selected weight, so selecting never widens a tab or
     // shifts its neighbours along the lane.
-    width: label-measure.preferred-width + (root.count != "" ? 6px + count-measure.preferred-width : 0px) + 32px;
-    height: chip.height;
-    label-measure := Text { visible: false; accessible-role: none; text: root.label; font-size: Cinema.fs-body; font-weight: 600; }
-    count-measure := Text { visible: false; accessible-role: none; text: root.count; font-size: Cinema.fs-caption; font-weight: 600; }
+    width: label-measure.preferred-width + (root.count != "" ? 4px + count-text.preferred-width : 0px);
+    height: 48px;
+    label-measure := Text { visible: false; accessible-role: none; text: root.label; font-size: 15px; font-weight: 700; }
     changed selected => { if root.selected { root.reveal(root.x, root.width); } }
     changed x => { if root.selected { root.reveal(root.x, root.width); } }
     changed width => { if root.selected { root.reveal(root.x, root.width); } }
-    chip := CinemaChip {
-        width: 100%;
-        text: root.label; count: root.count; selected: root.selected;
-        accessible-label: root.count != "" ? @tr("{0}, {1} titles", root.label, root.count) : root.label;
-        clicked => { root.picked(); }
+    accessible-role: button;
+    accessible-label: root.count != "" ? @tr("{0}, {1} titles", root.label, root.count) : root.label;
+    accessible-checkable: true; accessible-checked: root.selected;
+    accessible-action-default => { root.picked(); }
+    label-text := Text {
+        x: 0px; height: parent.height - 2px; text: root.label; accessible-role: none;
+        font-size: 15px; font-weight: root.selected ? 700 : 400;
+        color: root.selected || touch.has-hover ? Theme.current.text_primary : Theme.current.text_muted;
+        animate color { duration: Anim.hover_fast; }
+        vertical-alignment: center;
+    }
+    count-text := Text {
+        x: label-text.preferred-width + 4px; height: parent.height - 2px; text: root.count; accessible-role: none;
+        font-size: Cinema.fs-caption; font-weight: root.selected ? 500 : 400; color: Theme.current.text_muted;
+        vertical-alignment: center; visible: root.count != "";
+    }
+    Rectangle {
+        y: parent.height - 2px; width: 100%; height: 2px;
+        background: Theme.current.accent; opacity: root.selected ? 1 : 0;
+        animate opacity { duration: Anim.hover_fast; }
+    }
+    key := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") && !e.repeat { SettingsStyle.keyboard-mode = true; root.picked(); return accept; }
+            return reject;
+        }
+    }
+    // The gap between tabs belongs to the nearer one.
+    touch := ControlTouchArea {
+        x: -11px; width: parent.width + 22px; mouse-cursor: pointer;
+        clicked => { SettingsStyle.keyboard-mode = false; root.picked(); }
+    }
+    CinemaFocusRing {
+        visible-focus: key.has-focus && SettingsStyle.keyboard-mode; radius: 6px;
+        target-width: parent.width; target-height: parent.height;
     }
 }
 
@@ -202,8 +233,6 @@ export component LibraryPage inherits Rectangle {
     in property <[string]> categories;
     // Titles per category, parallel to `categories`.
     in property <[int]> category-counts;
-    // "N titles" beside the heading.
-    in property <string> count-label;
     in property <int> category-index;
     in property <string> heading;
     in property <string> caption;
@@ -489,20 +518,16 @@ export component LibraryPage inherits Rectangle {
             library-hero := VerticalLayout {
                 x: 0px; y: 0px; width: library-content.width; height: self.preferred-height;
                 spacing: 0px; alignment: start;
-                // "Library  N titles", then the page's icon actions.
+                // The heading, then the page's icon actions; the category
+                // lane already says how many titles there are.
                 HorizontalLayout {
                     spacing: 4px; height: 56px;
                     library-heading := Text {
+                        horizontal-stretch: 1; min-width: 0px; overflow: elide;
                         text: root.heading; color: Theme.current.text_primary;
                         font-size: root.narrow ? Cinema.fs-page : Cinema.fs-display; font-weight: Cinema.title-weight;
                         vertical-alignment: center; accessible-role: text;
                     }
-                    if root.count-label != "": Text {
-                        horizontal-stretch: 1; min-width: 0px; overflow: elide;
-                        text: root.count-label; color: Theme.current.text_muted; font-size: Cinema.fs-meta;
-                        vertical-alignment: center; y: root.narrow ? 3px : 6px;
-                    }
-                    if root.count-label == "": Rectangle { horizontal-stretch: 1; }
                     CinemaIconButton {
                         y: 4px;
                         label: root.search-open ? @tr("Close library search") : @tr("Search library");
@@ -631,9 +656,8 @@ export component LibraryPage inherits Rectangle {
                         changed width => { root.reveal-filter(root.selected-filter-left, root.selected-filter-width); }
                         changed content-width => { root.reveal-filter(root.selected-filter-left, root.selected-filter-width); }
                         filter-chips := HorizontalLayout {
-                            spacing: 8px; alignment: start;
-                            for category[i] in root.categories: CategoryChip {
-                                y: 4px;
+                            spacing: 22px; alignment: start;
+                            for category[i] in root.categories: CategoryTab {
                                 label: category; selected: i == root.category-index;
                                 count: i < root.category-counts.length ? root.category-counts[i] : "";
                                 picked => { root.pick-category(i); }
@@ -641,11 +665,10 @@ export component LibraryPage inherits Rectangle {
                             }
                         }
                     }
-                    // A hairline under the lane once it is pinned over the grid.
-                    Rectangle {
-                        y: parent.height - 1px; width: 100%; height: 1px;
+                    // The lane's hairline runs edge to edge.
+                    if root.categories.length > 0: Rectangle {
+                        x: -root.gutter; y: parent.height - 1px; width: parent.width + 2 * root.gutter; height: 1px;
                         background: Cinema.line;
-                        visible: root.header-shift == 0px && root.scroll-y < -root.hero-span && root.active-filters.length == 0;
                     }
                 }
                 // One chip per active filter (× removes it), then Clear all.

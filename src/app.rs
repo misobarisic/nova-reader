@@ -40,6 +40,11 @@ mod timeline_groups;
 #[path = "timeline_page.rs"]
 pub(crate) mod timeline_page;
 
+thread_local! {
+    // The Library category the main list last showed (see `render`).
+    static SHOWN_CATEGORY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
 static LIFECYCLE: OnceLock<Weak<Controller>> = OnceLock::new();
 #[path = "backup_actions.rs"]
 mod backup_actions;
@@ -1424,6 +1429,22 @@ fn publish_chapter_search(ui: &AppWindow, rows: &[ItemRow]) {
                 || row.short_title.to_lowercase().contains(&query)
         })
         .collect::<Vec<bool>>();
+    // The highlight in the title each matching row shows.
+    let hits = rows.iter().zip(&matches).map(|(row, matched)| {
+        let title = if row.short_title.is_empty() {
+            &row.title
+        } else {
+            &row.short_title
+        };
+        matched
+            .then(|| crate::chapter_list::search_hit(title, &query))
+            .flatten()
+            .unwrap_or_default()
+    });
+    let (leads, hits): (Vec<slint::SharedString>, Vec<slint::SharedString>) =
+        hits.map(|(lead, hit)| (lead.into(), hit.into())).unzip();
+    ui.set_detail_search_lead(ModelRc::new(VecModel::from(leads)));
+    ui.set_detail_search_hit(ModelRc::new(VecModel::from(hits)));
     let mut next = 0;
     let ranks = rows
         .iter()
@@ -1577,6 +1598,8 @@ struct View {
     /// The state the last render drew. Switching Library category changes no
     /// data, so it re-filters this instead of re-reading the database.
     rendered: Option<Arc<reader_domain::ReaderState>>,
+    /// The last position queued for saving, until a flush confirms it.
+    left_progress: Option<ReadingProgress>,
     settings_package: Option<String>,
     source_filters: crate::source_filters::FilterSet,
     source_browser: crate::source_browser::SourceBrowser,
@@ -1861,6 +1884,75 @@ impl Controller {
             eprintln!("Nova Reader: could not save reading position: {error}");
         }
     }
+    /// `flush` for leaving a screen: the next one is drawn at once, over the
+    /// positions still being saved (`with_unsaved_progress`), and drawn again
+    /// if the saved state differs. A save rewrites the library's records, so
+    /// waiting for it held Back for a second or more on phones. Lifecycle
+    /// pauses, window close and profile switches still wait in `flush`.
+    fn flush_in_background(self: &Arc<Self>, ui: &AppWindow) {
+        self.checkpoint_library();
+        self.checkpoint_progress();
+        let left = self.view().left_progress.clone();
+        let app = self.clone();
+        let weak = ui.as_weak();
+        crate::profiles::spawn(move || {
+            if let Err(error) = library_navigation::flush() {
+                eprintln!("Nova Reader: could not save Library location: {error}");
+            }
+            let saved = app.progress_checkpoint.flush(None);
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                match saved {
+                    Ok(()) => {
+                        let mut view = app.view();
+                        if view.left_progress == left {
+                            view.left_progress = None;
+                        }
+                    }
+                    Err(error) => {
+                        eprintln!("Nova Reader: could not save reading position: {error}")
+                    }
+                }
+                let stale = {
+                    let view = app.view();
+                    matches!(view.section, 0 | 1 | 2 | 5)
+                        && app.services.domain.shared().is_ok_and(|saved| {
+                            view.rendered
+                                .as_ref()
+                                .is_some_and(|shown| !Arc::ptr_eq(shown, &saved))
+                        })
+                };
+                if stale {
+                    app.render(&ui);
+                }
+            });
+        });
+    }
+    /// `state` with the reading positions that are not stored yet.
+    fn with_unsaved_progress(
+        &self,
+        state: Arc<reader_domain::ReaderState>,
+    ) -> Arc<reader_domain::ReaderState> {
+        let unsaved: Vec<_> = self
+            .progress_checkpoint
+            .pending()
+            .into_iter()
+            .chain(self.view().left_progress.clone())
+            .filter(|new| {
+                state.chapters.iter().any(|c| c.id == new.chapter)
+                    && !state.progress.iter().any(|old| {
+                        old.chapter == new.chapter && old.last_read_at >= new.last_read_at
+                    })
+            })
+            .collect();
+        if unsaved.is_empty() {
+            return state;
+        }
+        let mut state = (*state).clone();
+        for progress in unsaved {
+            state.set_progress(progress);
+        }
+        Arc::new(state)
+    }
     fn checkpoint_progress(&self) {
         // Keep the take/enqueue handoff ordered with scroll updates and Android
         // lifecycle flushes. Enqueue only changes memory; the blocking barrier
@@ -1876,10 +1968,11 @@ impl Controller {
             reader.completed = true;
             view.pending = Some(reader.progress_record());
         }
-        if let Some(progress) = view.pending.take()
-            && let Err(error) = self.progress_checkpoint.enqueue(progress)
-        {
-            eprintln!("Nova Reader: could not queue reading position: {error}");
+        if let Some(progress) = view.pending.take() {
+            view.left_progress = Some(progress.clone());
+            if let Err(error) = self.progress_checkpoint.enqueue(progress) {
+                eprintln!("Nova Reader: could not queue reading position: {error}");
+            }
         }
     }
     fn task<T: Send + 'static>(
@@ -1971,8 +2064,11 @@ impl Controller {
         ))
     }
     fn render(&self, ui: &AppWindow) {
-        match self.services.domain.snapshot() {
-            Ok(s) => self.render_snapshot(ui, Arc::new(s)),
+        match self.services.domain.shared() {
+            Ok(s) => {
+                let s = self.with_unsaved_progress(s);
+                self.render_snapshot(ui, s)
+            }
             Err(e) => ui.set_status(error(e).into()),
         }
     }
@@ -1980,6 +2076,8 @@ impl Controller {
         ui.set_detail_gallery_single(false);
         let mut view = self.view();
         view.rendered = Some(snapshot.clone());
+        let stayed = ui.get_section() == view.section;
+        let mut same_rows = false;
         if !crate::metadata_refresh::surface_allowed(view.section) {
             self.metadata_refresh.pause();
         }
@@ -2004,6 +2102,11 @@ impl Controller {
             .checked_sub(1)
             .and_then(|index| builtins.get(index))
             .copied();
+        // The list counts as unchanged only while it shows the same category:
+        // one that is removed or switched hands over to that category's place.
+        let shown = format!("{category}:{category_id:?}");
+        let same_category = SHOWN_CATEGORY.with(|last| last.replace(shown.clone()) == shown);
+        let stayed = stayed && same_category;
         ui.set_categories(ModelRc::new(VecModel::from(
             std::iter::once(text::tr("All").into())
                 .chain(
@@ -2030,16 +2133,6 @@ impl Controller {
         ui.set_category_counts(ModelRc::new(VecModel::from(library_view::category_counts(
             &snapshot, &buckets,
         ))));
-        ui.set_library_count_label(
-            text::titles_label(
-                snapshot
-                    .library
-                    .iter()
-                    .filter(|entry| series_by_id.contains_key(&entry.series))
-                    .count(),
-            )
-            .into(),
-        );
         let (heading, caption) = match view.section {
             0 => ("Library", ""),
             1 => ("Updates", ""),
@@ -2125,11 +2218,13 @@ impl Controller {
                     .collect()
             }
             2 => {
+                let chapters: HashMap<&ChapterId, &Chapter> =
+                    snapshot.chapters.iter().map(|c| (&c.id, c)).collect();
                 view.rows = snapshot
                     .history
                     .iter()
                     .rev()
-                    .filter_map(|h| snapshot.chapters.iter().find(|c| c.id == h.chapter))
+                    .filter_map(|h| chapters.get(&h.chapter).copied())
                     .cloned()
                     .map(Row::Chapter)
                     .collect()
@@ -2175,6 +2270,17 @@ impl Controller {
                             .join(" · ")
                             .into(),
                     );
+                    ui.set_series_facts(
+                        browse_page::catalogue_detail(
+                            series.publication_status,
+                            snapshot
+                                .chapters
+                                .iter()
+                                .filter(|chapter| chapter.id.series == series.id)
+                                .count(),
+                        )
+                        .into(),
+                    );
                     // Library titles show their effective reading status as a pill.
                     let status = buckets.get(&series.id).copied();
                     ui.set_series_reading_status(
@@ -2183,13 +2289,6 @@ impl Controller {
                             .unwrap_or_default()
                             .into(),
                     );
-                    ui.set_series_reading_status_kind(match status {
-                        Some(reader_domain::ReadingStatus::Completed) => 1,
-                        Some(reader_domain::ReadingStatus::PlanToRead) => 2,
-                        Some(reader_domain::ReadingStatus::OnHold) => 3,
-                        Some(reader_domain::ReadingStatus::Dropped) => 4,
-                        _ => 0,
-                    });
                     ui.set_series_genres(ModelRc::new(VecModel::from(
                         series
                             .genres
@@ -2251,16 +2350,15 @@ impl Controller {
                 .unwrap_or_else(|| text::tr("Refresh your library to check for new chapters."));
             ui.set_caption(label.into());
         }
+        let mut read_at_by_chapter: HashMap<&ChapterId, i64> = HashMap::new();
         if view.section == 2 {
+            for h in &snapshot.history {
+                read_at_by_chapter.entry(&h.chapter).or_insert(h.read_at);
+            }
             view.rows.sort_by_key(|row| match row {
-                Row::Chapter(c) => std::cmp::Reverse(
-                    snapshot
-                        .history
-                        .iter()
-                        .find(|h| h.chapter == c.id)
-                        .map(|h| h.read_at)
-                        .unwrap_or(0),
-                ),
+                Row::Chapter(c) => {
+                    std::cmp::Reverse(read_at_by_chapter.get(&c.id).copied().unwrap_or(0))
+                }
                 _ => std::cmp::Reverse(0),
             });
             let query = view.query.to_lowercase();
@@ -2268,10 +2366,8 @@ impl Controller {
                 view.rows.retain(|row| match row {
                     Row::Chapter(c) => {
                         c.title.to_lowercase().contains(&query)
-                            || snapshot
-                                .series
-                                .iter()
-                                .find(|s| s.id == c.id.series)
+                            || series_by_id
+                                .get(&c.id.series)
                                 .is_some_and(|s| s.title.to_lowercase().contains(&query))
                     }
                     _ => false,
@@ -2345,15 +2441,31 @@ impl Controller {
         }
         let progress_by_chapter: HashMap<&ChapterId, &ReadingProgress> =
             snapshot.progress.iter().map(|p| (&p.chapter, p)).collect();
-        let read_at_by_chapter: HashMap<&ChapterId, i64> = if view.section == 2 {
-            let mut m = HashMap::new();
-            for h in &snapshot.history {
-                m.entry(&h.chapter).or_insert(h.read_at);
-            }
-            m
-        } else {
-            HashMap::new()
-        };
+        let bookmarked: HashSet<&ChapterId> =
+            snapshot.bookmarks.iter().map(|b| &b.chapter).collect();
+        // What the chapter rows of one title share: its cover key (a hash),
+        // its cover and whether it opens as a gallery.
+        let mut chapter_series: HashMap<
+            &reader_domain::SeriesId,
+            (slint::SharedString, slint::Image, bool),
+        > = HashMap::new();
+        for row in &view.rows {
+            let Row::Chapter(c) = row else { continue };
+            chapter_series.entry(&c.id.series).or_insert_with(|| {
+                let series = series_by_id.get(&c.id.series).copied();
+                let gallery = crate::content_presentation::Settings::load(&c.id.series)
+                    .unwrap_or_default()
+                    .effective()
+                    == crate::content_presentation::Presentation::Gallery;
+                (
+                    series.map(crate::artwork::key).unwrap_or_default().into(),
+                    series
+                        .and_then(|series| self.artwork.cached_image(series))
+                        .unwrap_or_default(),
+                    gallery,
+                )
+            });
+        }
         let jobs_by_chapter: HashMap<&ChapterId, &reader_downloads::ChapterDownload> = view
             .downloads
             .jobs
@@ -2367,6 +2479,7 @@ impl Controller {
             library: &library_by_id,
             downloaded: &downloaded_by_series,
             chapter_ids: &chapter_ids_by_series,
+            latest: &library_view::latest_numbers(&snapshot.chapters),
         };
         let items: Vec<_> = view
             .rows
@@ -2383,12 +2496,11 @@ impl Controller {
                     };
                     let downloaded = download == Some(&reader_downloads::JobStatus::Complete);
                     let series = series_by_id.get(&c.id.series).copied();
-                    let key = series.map(crate::artwork::key).unwrap_or_default();
+                    let (key, poster, gallery) = chapter_series
+                        .get(&c.id.series)
+                        .cloned()
+                        .unwrap_or_default();
                     let progress = progress_by_chapter.get(&c.id).copied();
-                    let gallery = crate::content_presentation::Settings::load(&c.id.series)
-                        .unwrap_or_default()
-                        .effective()
-                        == crate::content_presentation::Presentation::Gallery;
                     let read = progress.is_some_and(|p| p.completed);
                     let stamp = if view.section == 2 {
                         clock.history(read_at_by_chapter.get(&c.id).copied().unwrap_or(0))
@@ -2421,14 +2533,16 @@ impl Controller {
                             download_state,
                             download_progress,
                             page,
+                            page_total,
                             gallery,
                         )
                     } else {
                         None
                     };
                     let mut meta = Vec::new();
-                    if c.uploaded_at.is_some() {
-                        meta.push(clock.release_date(c.uploaded_at));
+                    let release_date = c.uploaded_at.map(|_| clock.release_date(c.uploaded_at));
+                    if view.section != 5 {
+                        meta.extend(release_date.clone());
                     }
                     if view.section != 5
                         && let Some(progress) = progress
@@ -2496,7 +2610,7 @@ impl Controller {
                         status_danger: status.as_ref().is_some_and(|(_, danger)| *danger),
                         status: status.map(|(status, _)| status).unwrap_or_default().into(),
                         reading_status: if view.section == 5 {
-                            crate::chapter_list::status(0, 0., page, gallery)
+                            crate::chapter_list::status(0, 0., page, page_total, gallery)
                                 .map(|(status, _)| status)
                                 .unwrap_or_default()
                         } else {
@@ -2515,14 +2629,13 @@ impl Controller {
                                 .is_some_and(|visit| visit.is_new(&c.id.local_id)),
                         has_download: download.is_some(),
                         local_import,
+                        release_date: release_date.unwrap_or_default().into(),
                         chapter_meta: meta.join(" · ").into(),
                         group: stamp.group.into(),
                         timestamp: stamp.timestamp.into(),
-                        bookmarked: snapshot.bookmarks.iter().any(|b| b.chapter == c.id),
-                        poster: series
-                            .and_then(|series| self.artwork.cached_image(series))
-                            .unwrap_or_default(),
-                        artwork_key: key.into(),
+                        bookmarked: bookmarked.contains(&c.id),
+                        poster,
+                        artwork_key: key,
                         ..ItemRow::default()
                     }
                 }
@@ -2532,10 +2645,11 @@ impl Controller {
             timeline_page::publish(&mut view, &snapshot, ui, &items);
         }
         if view.section != 7 {
-            ui.set_items(ModelRc::new(VecModel::from(items)));
+            same_rows = crate::artwork::update_items(ui, items) && stayed;
             publish_chapter_filter_counts(ui);
         }
-        if view.section == 0 {
+        // Refreshed titles in an unchanged list must not move it under a scroll.
+        if view.section == 0 && !same_rows {
             let position = view.library_navigation.position(&snapshot.categories);
             let index = view.rows.iter().position(|row| {
                 matches!(row, Row::Series(series) if !position.series_key.is_empty() && serde_json::to_string(&series.id).ok().as_deref() == Some(position.series_key.as_str()))
@@ -2682,7 +2796,7 @@ impl Controller {
             ui.set_source_title(choice.name.into());
             ui.set_source_has_filters(choice.filters && choice.enabled);
         }
-        ui.set_items(ModelRc::default());
+        crate::artwork::set_items(ui, ModelRc::default());
         ui.set_has_more(false);
         ui.set_source_catalog_open(true);
         ui.set_source_filters_open(false);
@@ -2777,7 +2891,7 @@ impl Controller {
         if section == 3 {
             ui.set_source_catalog_open(false);
         }
-        self.flush();
+        self.flush_in_background(ui);
         self.invalidate();
         ui.set_busy(false);
         ui.set_status("".into());
@@ -2824,7 +2938,7 @@ impl Controller {
     }
     fn return_to_catalogue(self: &Arc<Self>, ui: &AppWindow) {
         ui.invoke_prepare_catalogue_return();
-        self.flush();
+        self.flush_in_background(ui);
         self.invalidate();
         let vanished;
         {
@@ -2911,7 +3025,7 @@ impl Controller {
                 ui.set_has_more(false);
                 ui.set_catalogue_scroll_y(0.);
                 view.rows.clear();
-                ui.set_items(ModelRc::default());
+                crate::artwork::set_items(ui, ModelRc::default());
                 if !kind.is_empty() {
                     view.catalogue = kind.into();
                     view.filters_active = kind == "filtered";
@@ -3062,7 +3176,7 @@ impl Controller {
         if self.view().series.as_ref().map(|current| &current.id) != Some(&series.id) {
             ui.set_chapter_filter(0);
         }
-        self.flush();
+        self.flush_in_background(ui);
         {
             let mut view = self.view();
             view.series = Some(series.clone());
@@ -3071,7 +3185,7 @@ impl Controller {
         let cached = self
             .services
             .domain
-            .snapshot()
+            .shared()
             .map(|s| s.chapters.iter().any(|c| c.id.series == series.id))
             .unwrap_or(false);
         // The catalogue already gives us enough to show the hero. Publish it
@@ -5074,7 +5188,7 @@ impl Controller {
                 .and_then(|jobs| {
                     app.services
                         .domain
-                        .snapshot()
+                        .shared()
                         .map(|state| (jobs, state))
                         .map_err(error)
                 });
@@ -8399,8 +8513,9 @@ mod tests {
                     "case {case}: current pending progress"
                 );
             }
-            // This is the same durable exit path used by Back.
+            // Back saves on a worker; the lifecycle flush waits for it.
             app.navigate(&ui, 4);
+            app.flush();
             assert!(app.view().reader.is_none());
             let state = app.services.domain.snapshot().unwrap();
             if case == 9 {

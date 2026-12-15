@@ -78,6 +78,7 @@ fn scene(width: f32, height: f32) -> AppWindow {
     ui.set_downloaded_rows(model(saved_rows()));
     ui.set_download_queue(model(queue_rows()));
     ui.set_downloaded_count(2);
+    ui.set_download_unread_count(2);
     ui.set_download_queue_count(3);
     ui.set_download_summary("1 title · 2 chapters · 84 MB".into());
     ui.set_download_queue_summary("1 downloading · 1 waiting · 1 needs attention".into());
@@ -106,7 +107,9 @@ fn assert_inside(element: &ElementHandle, width: f32) {
 #[test]
 fn downloads_responsive_panes_and_actions_preserve_stable_keys() {
     i_slint_backend_testing::init_no_event_loop();
-    for (width, height) in [(320., 640.), (390., 844.), (1120., 780.)] {
+    // Phones show the transfers above the saved titles on one page; tall
+    // enough to hold both.
+    for (width, height) in [(320., 1400.), (390., 1400.), (1120., 780.)] {
         let ui = scene(width, height);
         let actions = Rc::new(RefCell::new(Vec::new()));
         ui.on_download_action({
@@ -142,30 +145,20 @@ fn downloads_responsive_panes_and_actions_preserve_stable_keys() {
             ]
         );
         if width < 920. {
-            assert_eq!(
-                ElementHandle::find_by_element_type_name(&ui, "QueueRow").count(),
-                0
-            );
-            activate(&ui, "Queue 3");
-            assert_eq!(
-                ElementHandle::find_by_element_type_name(&ui, "SavedRow").count(),
-                0
-            );
+            // One page: the transfers sit above the saved titles.
             let queued = ElementHandle::find_by_element_type_name(&ui, "QueueRow")
                 .next()
                 .unwrap();
             assert_inside(&queued, width);
+            assert!(queued.absolute_position().y < saved.absolute_position().y);
             for label in ["Pause download", "Cancel download", "Retry download"] {
                 let element = button(&ui, label);
                 assert_inside(&element, width);
                 assert!(element.size().width >= 48. && element.size().height >= 48.);
             }
-            activate(&ui, "Downloaded 2");
-            assert!(
-                ElementHandle::find_by_element_type_name(&ui, "SavedRow")
-                    .next()
-                    .is_some()
-            );
+            for label in ["All 2", "Unread 2", "Pause all", "Resume all", "By title"] {
+                assert_inside(&button(&ui, label), width);
+            }
         } else {
             let queued = ElementHandle::find_by_element_type_name(&ui, "QueueRow")
                 .next()
@@ -220,9 +213,14 @@ fn downloads_search_filters_selection_and_empty_states() {
     search.set_accessible_value("Lantern");
     settle();
     assert_eq!(&*searches.borrow(), &["Lantern"]);
-    activate(&ui, "Unread");
-    activate(&ui, "All");
-    assert_eq!(&*filters.borrow(), &[(true, 0), (false, 0)]);
+    activate(&ui, "Unread 2");
+    activate(&ui, "All 2");
+    activate(&ui, "By title");
+    activate(&ui, "By size");
+    assert_eq!(
+        &*filters.borrow(),
+        &[(true, 0), (false, 0), (false, 1), (false, 0)]
+    );
     activate(&ui, "Select chapter");
     button(&ui, "Deselect chapter");
     activate(&ui, "Delete 42 MB");
@@ -244,7 +242,16 @@ fn downloads_search_filters_selection_and_empty_states() {
     );
     ui.set_download_queue(model(Vec::new()));
     ui.set_download_queue_count(0);
-    activate(&ui, "Queue 0");
+    settle();
+    assert!(
+        ElementHandle::find_by_accessible_label(&ui, "Pause all")
+            .next()
+            .is_none(),
+        "no queue section without transfers"
+    );
+    // Wide windows keep the queue panel and say that it is clear.
+    ui.window().set_size(LogicalSize::new(1120., 780.));
+    settle();
     assert!(
         ElementHandle::find_by_accessible_label(
             &ui,
@@ -253,8 +260,30 @@ fn downloads_search_filters_selection_and_empty_states() {
         .next()
         .is_some()
     );
+}
+
+#[test]
+fn phones_cut_a_long_queue_until_asked() {
+    i_slint_backend_testing::init_no_event_loop();
+    let ui = scene(390., 844.);
+    ui.set_download_queue(model(
+        (0..9)
+            .map(|n| entry(&format!("fixture:chapter:{n}"), &format!("Chapter {n}"), 1))
+            .collect(),
+    ));
+    settle();
+    let shown = || {
+        ElementHandle::find_by_element_type_name(&ui, "QueueRow")
+            .filter(|row| row.size().height > 0. && row.absolute_position().y > 0.)
+            .map(|row| row.absolute_position().y as i32)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    };
+    let cut = shown();
+    activate(&ui, "Show all 9");
+    assert!(shown() > cut);
     assert!(
-        ElementHandle::find_by_accessible_label(&ui, "Pause all")
+        ElementHandle::find_by_accessible_label(&ui, "Show all 9")
             .next()
             .is_none()
     );
@@ -264,7 +293,6 @@ fn downloads_search_filters_selection_and_empty_states() {
 fn downloads_queue_controls_and_keyboard_reorder() {
     i_slint_backend_testing::init_no_event_loop();
     let ui = scene(390., 844.);
-    activate(&ui, "Queue 3");
     let actions = Rc::new(RefCell::new(Vec::new()));
     ui.on_download_action({
         let actions = actions.clone();
@@ -412,13 +440,11 @@ fn render_downloads_previews() {
     );
     std::fs::create_dir_all(&output).unwrap();
     std::fs::write(output.join("preview-source.txt"), format!("Production AppWindow rendered with its native Slint software backend.\nTitles, chapters, sizes, page counts and transfer rates are synthetic visual fixtures, not live downloads.\nCover source when present: {}\nDefault image: Winsor McCay, Little Nemo in Slumberland, October 15, 1905 (public domain). https://commons.wikimedia.org/wiki/File:Little_Nemo_1905-10-15.jpg\n", source.display())).unwrap();
-    for (width, height, tab, name) in [
-        (390., 844., 0, "phone-downloaded"),
-        (390., 844., 1, "phone-queue"),
-        (1120., 780., 0, "desktop-downloads"),
+    for (width, height, name) in [
+        (390., 844., "phone-downloads"),
+        (1120., 780., "desktop-downloads"),
     ] {
         ui.window().set_size(LogicalSize::new(width, height));
-        ui.set_download_tab(tab);
         settle();
         save_preview(&ui, &output, name);
     }

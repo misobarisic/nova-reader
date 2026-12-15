@@ -37,8 +37,9 @@ fn library_progress_starts_at_left_in_grid_and_list() {
                         "LibraryCard::cover_progress_fill",
                     )
                 };
-                // Only a partly read title draws a bar.
-                if completed == 0 || completed >= 50 {
+                // A started title draws a bar on its cover (full once
+                // finished, as on the board); list rows only while unfinished.
+                if completed == 0 || (list_view && completed >= 50) {
                     assert!(
                         ElementHandle::find_by_element_id(&ui, track_id)
                             .next()
@@ -61,7 +62,7 @@ fn library_progress_starts_at_left_in_grid_and_list() {
                     (start.x - origin.x).abs() < 0.01 && (start.y - origin.y).abs() < 0.01,
                     "{width}px list={list_view}, {completed}/50 starts at {start:?}, track {origin:?}"
                 );
-                let fraction = completed as f32 / 50.;
+                let fraction = (completed as f32 / 50.).min(1.);
                 assert!((fill.size().width - track.size().width * fraction).abs() < 0.01);
                 assert_eq!(fill.size().height, track.size().height);
             }

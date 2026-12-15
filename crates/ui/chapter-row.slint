@@ -1,8 +1,12 @@
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
-// Compact chapter list requested from the Mihon reference; Nova Kit controls.
+// One chapter on the detail screen: a flat row under a hairline with the number
+// column, the title, "date · state" and, only when it applies, a trailing mark
+// (downloaded, or the running transfer). Actions are behind a hold, which
+// selects the row; wide windows keep a ⋯ button, where a hold is hard to find.
 import { Theme, Cinema, SettingsStyle, Anim } from "@NovaUiShared";
 import { ItemRow } from "@NovaUiShared";
 import { DownloadRing } from "download-controls.slint";
+import { IcDownload } from "@NovaUiBase/icons.slint";
 import { CinemaIconButton } from "cinema-controls.slint";
 import { ChapterMenu } from "chapter-menu.slint";
 export component ChapterRow inherits Rectangle {
@@ -16,26 +20,36 @@ export component ChapterRow inherits Rectangle {
     function activate() { if root.selecting { root.toggled(); } else { root.picked(); } }
     // The chapter Continue opens: an "Up next" badge (filled, text-safe).
     in property <bool> up-next;
+    // Wide windows: the ⋯ button at the row's end.
+    in property <bool> show-menu;
+    // While a chapter search is on: the visible title up to the end of the
+    // match, and the match itself (`publish_chapter_search`).
+    in property <string> match-lead;
+    in property <string> match-text;
     // Read rows dim as a whole so unread chapters stand out; the number
     // column and the title stay aligned whatever badges a row carries.
-    height: 68px; min-width: 0px;
+    height: 60px; min-width: 0px;
     background: touch.feedback-active ? Cinema.hover-wash : transparent;
     animate background { duration: Anim.hover_fast; }
     border-radius: 0px;
     accessible-role: button; accessible-label: root.chapter.title;
     accessible-description: (root.up-next ? @tr("Up next") + " · " : "") + (root.chapter.is-new ? @tr("New") + " · " : "") + (root.chapter.read ? @tr("Read") : @tr("Unread"))
         + (root.chapter.status != "" ? " · " + root.chapter.status : "")
+        + (root.chapter.release-date != "" ? " · " + root.chapter.release-date : "")
         + (root.chapter.chapter-meta != "" ? " · " + root.chapter.chapter-meta : "");
     accessible-checkable: root.selecting; accessible-checked: root.chapter.selected;
     accessible-action-default => { root.activate(); }
-    // Plain trailing targets: the 44px download ring, 8px of air, then the
-    // 48px chapter options button against the row's edge.
-    private property <length> trailing: root.chapter.local-import ? 48px : 100px;
-    private property <length> text-x: 50px;
-    private property <float> quiet: root.chapter.read && !root.chapter.selected ? 0.6 : 1;
+    // A transfer shows its ring (with its next step); a finished one a mark.
+    private property <bool> transferring: !root.chapter.local-import && root.chapter.download-state >= 1 && root.chapter.download-state <= 4;
+    private property <bool> on-device: !root.chapter.local-import && !root.transferring && root.chapter.downloaded;
+    private property <length> menu-room: root.show-menu ? 44px : 0px;
+    private property <length> trailing: root.menu-room + (root.transferring ? 48px : root.on-device ? 30px : 0px);
+    private property <length> text-x: 42px;
+    private property <float> quiet: root.chapter.read && !root.chapter.selected ? 0.55 : 1;
+    Rectangle { x: 0px; y: 0px; width: 100%; height: 1px; background: Cinema.line; }
     // While selecting, the number column becomes the row's checkbox.
     if root.selecting: Rectangle {
-        x: 12px; y: (root.height - 20px) / 2; width: 20px; height: 20px; border-radius: 5px;
+        x: 5px; y: (root.height - 20px) / 2; width: 20px; height: 20px; border-radius: 5px;
         border-width: 2px;
         border-color: root.chapter.selected ? Theme.current.primary_button : Theme.current.text_muted;
         background: root.chapter.selected ? Theme.current.primary_button : transparent;
@@ -47,17 +61,17 @@ export component ChapterRow inherits Rectangle {
     }
     chapter-number := Text {
         visible: !root.selecting;
-        x: 0px; y: 0px; width: 44px; height: 100%;
+        x: 0px; y: 0px; width: 30px; height: 100%;
         text: root.chapter.number; opacity: root.quiet;
         color: root.up-next ? Theme.current.accent_soft : Theme.current.text_bright;
-        font-size: 15px; font-weight: root.chapter.read ? 500 : 700;
+        font-size: 15px; font-weight: 700;
         horizontal-alignment: center; vertical-alignment: center; overflow: elide;
     }
     VerticalLayout {
         x: root.text-x; y: 0px; width: max(1px, root.width - root.text-x - root.trailing - 4px); height: 100%;
         spacing: 3px; alignment: center;
         HorizontalLayout {
-            spacing: 6px;
+            spacing: 8px;
             if root.chapter.bookmarked: Path {
                 width: 14px; height: 14px; y: 2px;
                 viewbox-width: 24; viewbox-height: 24;
@@ -65,12 +79,25 @@ export component ChapterRow inherits Rectangle {
                 commands: "M6 3h12v19l-6-4-6 4z";
                 accessible-role: none;
             }
-            chapter-title := Text {
-                horizontal-stretch: 1; min-width: 0px; opacity: root.quiet;
-                text: root.chapter.short-title != "" ? root.chapter.short-title : root.chapter.title;
-                color: Theme.current.text_bright;
-                font-size: 15px; font-weight: root.chapter.read ? 400 : 600; overflow: elide;
-                vertical-alignment: center;
+            // The title at its own width, so a badge follows it directly.
+            Rectangle {
+                horizontal-stretch: 1; min-width: 0px;
+                preferred-width: chapter-title.preferred-width; max-width: chapter-title.preferred-width;
+                clip: true;
+                if root.match-text != "": Rectangle {
+                    x: lead-measure.preferred-width - match-measure.preferred-width; y: 0px;
+                    width: match-measure.preferred-width; height: 100%; border-radius: 3px;
+                    background: Theme.current.accent.with-alpha(0.3);
+                }
+                lead-measure := Text { visible: false; accessible-role: none; text: root.match-lead; font-size: 15px; font-weight: 600; }
+                match-measure := Text { visible: false; accessible-role: none; text: root.match-text; font-size: 15px; font-weight: 600; }
+                chapter-title := Text {
+                    x: 0px; width: 100%; opacity: root.quiet;
+                    text: root.chapter.short-title != "" ? root.chapter.short-title : root.chapter.title;
+                    color: Theme.current.text_bright;
+                    font-size: 15px; font-weight: 600; overflow: elide;
+                    vertical-alignment: center;
+                }
             }
             if root.up-next: VerticalLayout {
                 alignment: center; horizontal-stretch: 0;
@@ -90,35 +117,36 @@ export component ChapterRow inherits Rectangle {
                     new-label := Text { x: 7px; text: @tr("New"); color: Theme.current.accent_soft; font-size: 11px; font-weight: 700; vertical-alignment: center; }
                 }
             }
+            Rectangle { horizontal-stretch: 1; min-width: 0px; }
         }
-        // No details line at all when there is nothing to say, so the title
-        // centres in the row instead of sitting over an empty line.
-        if root.chapter.status != "" || root.chapter.chapter-meta != "": HorizontalLayout {
+        // "25 Nov · Page 9 of 22 · Lumen Scans": the date, the state, then
+        // whatever else the source says.
+        HorizontalLayout {
             spacing: 0px; opacity: root.quiet;
-            if root.chapter.status != "": Text {
-                text: root.chapter.status;
-                color: root.chapter.status-danger ? Theme.current.text_destructive : Theme.current.accent_soft;
-                font-size: 12px;
-            }
-            if root.chapter.status != "" && root.chapter.chapter-meta != "": Text {
-                text: " · "; color: Theme.current.text_muted; font-size: 12px;
+            if root.chapter.release-date != "": Text {
+                text: root.chapter.release-date + " · "; color: Theme.current.text_muted; font-size: 12px;
             }
             Text {
+                text: root.chapter.status != "" ? root.chapter.status : root.chapter.read ? @tr("Read") : @tr("Not read");
+                color: root.chapter.status-danger ? Theme.current.text_destructive : root.transferring ? Theme.current.accent_soft : Theme.current.text_muted;
+                font-size: 12px;
+            }
+            chapter-metadata := Text {
                 horizontal-stretch: 1; min-width: 0px;
-                text: root.chapter.chapter-meta; color: Theme.current.text_secondary;
+                text: root.chapter.chapter-meta != "" ? " · " + root.chapter.chapter-meta : ""; color: Theme.current.text_muted;
                 font-size: 12px; overflow: elide;
             }
         }
         if root.chapter.read-fraction > 0 && !root.chapter.read: Rectangle {
-            height: 7px;
+            height: 6px;
             reading-progress := Rectangle {
-                x: 0px; y: 4px; width: min(parent.width, 160px); height: 3px; border-radius: 1.5px;
+                x: 0px; y: 3px; width: parent.width; height: 3px; border-radius: 1.5px;
                 background: Theme.current.progress_track_overlay;
                 accessible-role: progress-indicator; accessible-label: @tr("Reading progress");
                 accessible-value: Math.round(root.chapter.read-fraction * 100) + "%";
                 Rectangle {
                     x: 0px; width: parent.width * Math.clamp(root.chapter.read-fraction, 0, 1); height: 100%;
-                    border-radius: 1.5px; background: Theme.current.accent_soft;
+                    border-radius: 1.5px; background: Theme.current.progress_fill;
                 }
             }
         }
@@ -168,15 +196,20 @@ export component ChapterRow inherits Rectangle {
             if root.selecting { root.toggled(); } else { root.select-requested(); }
         }
     }
-    if !root.chapter.local-import: DownloadRing {
-        x: root.width - 100px; y: (root.height - self.height) / 2;
+    if root.transferring: DownloadRing {
+        x: root.width - root.menu-room - 44px; y: (root.height - self.height) / 2;
         enabled: !root.selecting;
         state: root.chapter.download-state; progress: root.chapter.download-progress;
-        // A finished download's ring opens the chapter menu; every other state
-        // runs its own next step (download, cancel, pause, resume, retry).
-        activated(action) => { if action == "menu" { root.open-menu(self.x + self.width / 2, self.y + self.height / 2); } else { root.action(action); } }
+        // Each state runs its own next step (cancel, pause, resume, retry).
+        activated(action) => { root.action(action); }
     }
-    CinemaIconButton {
+    if root.on-device: IcDownload {
+        x: root.width - root.menu-room - 18px - (root.show-menu ? 8px : 0px); y: (root.height - 18px) / 2; width: 18px; height: 18px;
+        fill: Theme.current.text_muted; opacity: root.quiet;
+        accessible-role: image; accessible-label: @tr("Downloaded");
+    }
+    if root.show-menu: CinemaIconButton {
+        width: 44px; height: 44px;
         x: root.width - self.width; y: (root.height - self.height) / 2;
         enabled: !root.selecting; label: @tr("Chapter options"); icon-size: 20px;
         icon: @image-url("../../assets/icons/navigation/more.svg");

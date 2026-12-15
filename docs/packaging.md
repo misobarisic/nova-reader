@@ -61,8 +61,9 @@ APKs. The required Reader library is checked against its ABI, using Nova's
 native payload validation. Root `build.rs` emits the 16 KiB page-size argument
 on the final Android cdylib link: cargo-apk2 sets `CARGO_ENCODED_RUSTFLAGS`,
 which overrides the target flags in `.cargo/config.toml`. Plain Cargo builds
-still use those target flags. Per-ABI APKs store and align libraries to 16 KiB;
-the universal APK compresses/extracts them. Every result is signed, signature
+still use those target flags. Build intermediates store and align libraries to
+16 KiB; every release APK compresses them with extraction enabled, as Nova does:
+a smaller download for an extracted copy on the device. Every result is signed, signature
 verified and compared with the original signing identity and payload.
 
 ## Desktop and distribution

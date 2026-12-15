@@ -1,6 +1,6 @@
 //! Detail screen chapter list: number column, read state, status and progress,
-//! filter chips with counts (including Bookmarked) and no overflow on phones
-//! or wide windows.
+//! the toolbar (progress pill, filter, search) pinned under the title bar, and
+//! no overflow on phones or wide windows.
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use nova_reader::{AppWindow, ItemRow};
 use slint::{ComponentHandle, LogicalSize, ModelRc, VecModel};
@@ -29,7 +29,8 @@ fn chapters() -> Vec<ItemRow> {
             title: "Chapter 16: Night Survey".into(),
             short_title: "Night Survey".into(),
             number: "16".into(),
-            chapter_meta: "2d ago · Lumen Scans".into(),
+            release_date: "2d ago".into(),
+            chapter_meta: "Lumen Scans".into(),
             ..Default::default()
         },
         ItemRow {
@@ -40,20 +41,22 @@ fn chapters() -> Vec<ItemRow> {
             download_state: 2,
             download_progress: 0.35,
             has_download: true,
-            chapter_meta: "18 Sept 2026 · Lumen Scans".into(),
+            release_date: "18 Sept 2026".into(),
+            chapter_meta: "Lumen Scans".into(),
             ..Default::default()
         },
         ItemRow {
             title: "Chapter 7: Lanterns Under Ice".into(),
             short_title: "Lanterns Under Ice".into(),
             number: "7".into(),
-            status: "Page 14".into(),
+            status: "Page 14 of 32".into(),
             read_fraction: 14. / 32.,
             bookmarked: true,
             downloaded: true,
             download_state: 5,
             has_download: true,
-            chapter_meta: "4 Sept 2026 · Lumen Scans · 25 MiB".into(),
+            release_date: "4 Sept 2026".into(),
+            chapter_meta: "Lumen Scans · 25 MiB".into(),
             ..Default::default()
         },
         ItemRow {
@@ -89,13 +92,14 @@ fn chapter_rows_show_number_state_status_and_progress() {
     i_slint_backend_testing::init_no_event_loop();
     let ui = detail(390.);
 
-    // The number column sits at the row's leading edge, 38px wide.
+    // The number column sits at the row's leading edge, 30px wide.
     let night = row(&ui, "Chapter 16: Night Survey").expect("row keeps the full title");
     let number = ElementHandle::find_by_accessible_label(&ui, "16")
         .next()
         .expect("number column");
     assert!((number.absolute_position().x - night.absolute_position().x).abs() < 0.5);
-    assert!((number.size().width - 38.).abs() < 0.5);
+    assert!((number.size().width - 30.).abs() < 0.5);
+    assert!((night.size().height - 60.).abs() < 0.5);
     // The visible title drops the repeated prefix.
     assert!(has_label(&ui, "Night Survey"));
 
@@ -109,8 +113,29 @@ fn chapter_rows_show_number_state_status_and_progress() {
     assert!(description("Chapter 16: Night Survey").starts_with("Unread"));
     assert!(description("Chapter 3: Paper Compass").starts_with("Read"));
     assert!(description("Chapter 9: The Quiet Meridian").contains("Downloading 35%"));
-    assert!(has_label(&ui, "Downloading 35%"));
-    assert!(has_label(&ui, "Failed"));
+    // "date · state · extras", with the state spelled out for quiet rows too.
+    for text in [
+        "2d ago · ",
+        "Not read",
+        "Page 14 of 32",
+        "Downloading 35%",
+        "Failed",
+    ] {
+        assert!(has_label(&ui, text), "missing {text}");
+    }
+    // A finished download is a mark, not a button; transfers keep their ring.
+    let marks = |label: &str, kind: &str| {
+        ElementHandle::find_by_accessible_label(&ui, label)
+            .filter(|e| e.type_name().as_deref() == Some(kind))
+            .count()
+    };
+    assert_eq!(marks("Downloaded", "IcDownload"), 1);
+    assert_eq!(
+        ElementHandle::find_by_element_type_name(&ui, "DownloadRing").count(),
+        2
+    );
+    // Phones select with a hold instead of a ⋯ on every row.
+    assert!(!has_label(&ui, "Chapter options"));
 
     // Only the partly read chapter draws a reading progress bar.
     let bars: Vec<_> = ElementHandle::find_by_accessible_label(&ui, "Reading progress").collect();
@@ -123,21 +148,34 @@ fn chapter_rows_show_number_state_status_and_progress() {
     assert!((bars[0].size().height - 3.).abs() < 0.5);
 }
 
+fn labelled(ui: &AppWindow, label: &str, role: AccessibleRole) -> ElementHandle {
+    ElementHandle::find_by_accessible_label(ui, label)
+        .find(|e| e.accessible_role() == Some(role))
+        .unwrap_or_else(|| panic!("missing {label}"))
+}
+
 #[test]
-fn filter_chips_count_and_bookmarked_filters_the_rows() {
+fn the_toolbar_shows_progress_and_filters_the_rows() {
     i_slint_backend_testing::init_no_event_loop();
     let ui = detail(390.);
-    for chip in ["All 4", "Unread 3", "Downloaded 1", "Bookmarked 1"] {
-        assert!(has_label(&ui, chip), "missing chip {chip}");
-    }
-    assert!(has_label(&ui, "3 unread"));
-
-    ElementHandle::find_by_accessible_label(&ui, "Bookmarked 1")
+    assert_eq!(
+        labelled(&ui, "1 of 4 read", AccessibleRole::ProgressIndicator)
+            .accessible_value()
+            .as_deref(),
+        Some("25%")
+    );
+    let filter = || labelled(&ui, "Show chapters", AccessibleRole::Combobox);
+    assert_eq!(filter().accessible_value().as_deref(), Some("All 4"));
+    // The pill fills the row up to the two round buttons.
+    let toolbar = ElementHandle::find_by_element_type_name(&ui, "ChapterToolbar")
         .next()
-        .unwrap()
-        .invoke_accessible_default_action();
+        .expect("toolbar");
+    assert!((toolbar.size().width - 358.).abs() < 0.5);
+    assert!((toolbar.size().height - 44.).abs() < 0.5);
+
+    ui.set_chapter_filter(3);
     settle();
-    assert_eq!(ui.get_chapter_filter(), 3);
+    assert_eq!(filter().accessible_value().as_deref(), Some("Bookmarked 1"));
     assert!(row(&ui, "Chapter 7: Lanterns Under Ice").is_some());
     for hidden in [
         "Chapter 16: Night Survey",
@@ -151,6 +189,47 @@ fn filter_chips_count_and_bookmarked_filters_the_rows() {
     ui.set_items(ModelRc::new(VecModel::from(vec![chapters().remove(0)])));
     settle();
     assert!(has_label(&ui, "No bookmarked chapters"));
+}
+
+#[test]
+fn the_toolbar_stays_under_the_title_bar_while_the_list_scrolls() {
+    i_slint_backend_testing::init_no_event_loop();
+    for width in [390., 1280.] {
+        let ui = detail(width);
+        ui.set_items(ModelRc::new(VecModel::from(
+            (0..60)
+                .map(|n| ItemRow {
+                    title: format!("Chapter {n}").into(),
+                    number: n.to_string().into(),
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>(),
+        )));
+        ui.window().set_size(LogicalSize::new(width, 800.));
+        settle();
+        let at = || {
+            ElementHandle::find_by_element_type_name(&ui, "ChapterToolbar")
+                .next()
+                .unwrap()
+                .absolute_position()
+                .y
+        };
+        let scroll = |by: f32| {
+            ElementHandle::find_by_element_id(&ui, "AppWindow::page-scroll")
+                .next()
+                .unwrap()
+                .scroll(0., by);
+            settle();
+        };
+        let start = at();
+        scroll(-900.);
+        let pinned = at();
+        assert!(pinned < start && pinned > 40., "pinned at {pinned}");
+        scroll(-200.);
+        assert!((at() - pinned).abs() < 0.5, "stays at {pinned}");
+        scroll(2000.);
+        assert!((at() - start).abs() < 0.5, "returns to {start}");
+    }
 }
 
 #[test]
@@ -169,15 +248,10 @@ fn chapter_rows_fit_phone_and_wide_windows() {
                 );
             }
         }
-        // Row buttons keep a 44px touch height; the chip row scrolls instead of
-        // overflowing.
+        // Row buttons keep a 44px touch height.
         for element in ElementHandle::find_by_element_type_name(&ui, "DownloadIconButton") {
             assert!(element.size().height >= 44. && element.size().width >= 44.);
         }
-        let chips = ElementHandle::find_by_element_id(&ui, "AppWindow::chapter-chips")
-            .next()
-            .expect("chip row");
-        assert!(chips.absolute_position().x + chips.size().width <= width + 0.5);
         for title in ["Night Survey", "Lanterns Under Ice"] {
             let text = ElementHandle::find_by_accessible_label(&ui, title)
                 .next()

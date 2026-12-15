@@ -154,6 +154,16 @@ impl ProgressWriter {
             .map_err(|_| "Reading checkpoint worker stopped".to_string())?
     }
 
+    /// Positions that are not being written yet.
+    pub(crate) fn pending(&self) -> Vec<ReadingProgress> {
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .cloned()
+            .collect()
+    }
+
     fn insert(&self, progress: ReadingProgress) {
         self.pending
             .lock()

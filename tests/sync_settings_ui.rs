@@ -63,7 +63,12 @@ fn shared_sync_page_fits_phone_and_desktop_and_dispatches_pairing_actions() {
     for (width, height) in [(390., 844.), (1280., 900.)] {
         ui.window().set_size(LogicalSize::new(width, height));
         settle();
-        for kind in ["PillButton", "SearchField", "SettingsRow"] {
+        for kind in [
+            "PillButton",
+            "SearchField",
+            "SettingsRow",
+            "SettingsActionRow",
+        ] {
             for element in ElementHandle::find_by_element_type_name(&ui, kind) {
                 let position = element.absolute_position();
                 let size = element.size();
@@ -90,6 +95,6 @@ fn shared_sync_page_fits_phone_and_desktop_and_dispatches_pairing_actions() {
             ("request".into(), false)
         ]
     );
-    click(&ui, "Create invite");
+    click(&ui, "Add a device");
     assert_eq!(events.borrow().last().unwrap().0, "invite");
 }

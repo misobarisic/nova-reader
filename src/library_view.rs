@@ -147,34 +147,44 @@ pub(super) fn category_counts(
         .collect()
 }
 
-/// The line under a grid title, and whether it is the "Completed" success line.
-pub(super) fn grid_detail(
-    read: usize,
-    total: usize,
-    publication: PublicationStatus,
-) -> (String, bool) {
+/// The highest chapter number of each series, as its source writes it.
+pub(super) fn latest_numbers(chapters: &[Chapter]) -> HashMap<&SeriesId, &str> {
+    let mut latest: HashMap<&SeriesId, (f64, &str)> = HashMap::new();
+    for chapter in chapters {
+        let Some(text) = chapter.number.as_deref().map(str::trim) else {
+            continue;
+        };
+        let Ok(number) = text.parse::<f64>() else {
+            continue;
+        };
+        let best = latest.entry(&chapter.id.series).or_insert((number, text));
+        if number > best.0 {
+            *best = (number, text);
+        }
+    }
+    latest
+        .into_iter()
+        .map(|(series, (_, text))| (series, text))
+        .collect()
+}
+
+/// The line under a grid title: what is new since the last visit, else how far
+/// the reader has come.
+pub(super) fn grid_detail(read: usize, total: usize, new: usize, latest: Option<&str>) -> String {
     if total == 0 {
-        return (String::new(), false);
+        return String::new();
+    }
+    if new > 0 {
+        let new = format!("{new} {}", text::tr("new"));
+        return match latest {
+            Some(latest) => format!("{new} · {} {latest}", text::tr("Ch.")),
+            None => new,
+        };
     }
     if read == 0 {
-        return (text::chapters_label(total), false);
+        return text::chapters_label(total);
     }
-    if read < total {
-        return (
-            format!(
-                "{} {} {} {total}",
-                text::tr("Ch."),
-                read + 1,
-                text::tr("of")
-            ),
-            false,
-        );
-    }
-    if publication == PublicationStatus::Completed {
-        (text::tr("Completed"), true)
-    } else {
-        (text::tr("Caught up"), false)
-    }
+    format!("{} {read} {} {total}", text::tr("Ch."), text::tr("of"))
 }
 
 /// The detail line of a list row: status, source and downloads.
@@ -264,25 +274,17 @@ mod tests {
 
     #[test]
     fn detail_lines_describe_reading_state() {
+        assert_eq!(grid_detail(12, 24, 0, Some("24")), "Ch. 12 of 24");
+        assert_eq!(grid_detail(18, 18, 0, None), "Ch. 18 of 18");
+        assert_eq!(grid_detail(37, 40, 3, Some("40")), "3 new · Ch. 40");
+        assert_eq!(grid_detail(37, 40, 3, None), "3 new");
+        assert_eq!(grid_detail(0, 94, 0, Some("94")), "94 chapters");
+        assert_eq!(grid_detail(0, 0, 0, None), "");
+        let mut chapters: Vec<_> = [9, 40, 11].map(|n| chapter("a", n, None)).into();
+        chapters[2].number = Some("extra".into());
         assert_eq!(
-            grid_detail(4, 12, PublicationStatus::Ongoing),
-            ("Ch. 5 of 12".into(), false)
-        );
-        assert_eq!(
-            grid_detail(12, 12, PublicationStatus::Ongoing),
-            ("Caught up".into(), false)
-        );
-        assert_eq!(
-            grid_detail(12, 12, PublicationStatus::Completed),
-            ("Completed".into(), true)
-        );
-        assert_eq!(
-            grid_detail(0, 94, PublicationStatus::Ongoing),
-            ("94 chapters".into(), false)
-        );
-        assert_eq!(
-            grid_detail(0, 0, PublicationStatus::Ongoing),
-            (String::new(), false)
+            latest_numbers(&chapters)[&SeriesId::new("source", "a")],
+            "40"
         );
         assert_eq!(
             list_detail("Reading", "mangadex", 3),
@@ -304,7 +306,6 @@ pub(super) struct SeriesFields {
     new_count: i32,
     downloaded_count: i32,
     detail: String,
-    detail_success: bool,
     list_detail: String,
     artwork_key: String,
     completed: i32,
@@ -322,7 +323,6 @@ impl SeriesFields {
             new_count: self.new_count,
             downloaded_count: self.downloaded_count,
             detail: self.detail.into(),
-            detail_success: self.detail_success,
             list_detail: self.list_detail.into(),
             poster,
             artwork_key: self.artwork_key.into(),
@@ -341,6 +341,7 @@ pub(super) struct SeriesContext<'a> {
     pub library: &'a HashMap<&'a SeriesId, &'a reader_domain::LibraryEntry>,
     pub downloaded: &'a HashMap<&'a SeriesId, usize>,
     pub chapter_ids: &'a HashMap<&'a SeriesId, Vec<&'a str>>,
+    pub latest: &'a HashMap<&'a SeriesId, &'a str>,
 }
 
 pub(super) fn series_fields(ctx: &SeriesContext, s: &Series) -> SeriesFields {
@@ -355,7 +356,14 @@ pub(super) fn series_fields(ctx: &SeriesContext, s: &Series) -> SeriesFields {
         .map(|bucket| text::tr(bucket.label()))
         .unwrap_or_default();
     let library = ctx.section == 0;
-    let grid = grid_detail(total - unread, total, s.publication_status);
+    let new = if library {
+        crate::chapter_news::unseen_count(
+            &s.id,
+            ctx.chapter_ids.get(&s.id).into_iter().flatten().copied(),
+        )
+    } else {
+        0
+    };
     SeriesFields {
         series_key: serde_json::to_string(&s.id).unwrap_or_default(),
         title: s.title.clone(),
@@ -370,23 +378,15 @@ pub(super) fn series_fields(ctx: &SeriesContext, s: &Series) -> SeriesFields {
             .unwrap_or_else(|| text::chapter_count(unread, total)),
         badge: s.id.source_id.clone(),
         bookmarked: ctx.library.contains_key(&s.id),
-        new_count: if library {
-            crate::chapter_news::unseen_count(
-                &s.id,
-                ctx.chapter_ids.get(&s.id).into_iter().flatten().copied(),
-            ) as i32
-        } else {
-            0
-        },
+        new_count: new as i32,
         downloaded_count: if library { downloaded as i32 } else { 0 },
         detail: if library && !gallery {
-            grid.0.clone()
+            grid_detail(total - unread, total, new, ctx.latest.get(&s.id).copied())
         } else if ctx.section == 3 {
             browse_page::catalogue_detail(s.publication_status, total)
         } else {
             String::new()
         },
-        detail_success: library && !gallery && grid.1,
         list_detail: if library {
             list_detail(&status_label, &s.id.source_id, downloaded)
         } else if ctx.section == 3 {
@@ -427,6 +427,8 @@ pub(super) struct Projection {
     pub filters: FilterSheet,
 }
 
+// The Library's view state, passed as it is held by the caller.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn project(
     snapshot: &ReaderState,
     query: &str,
@@ -476,6 +478,7 @@ pub(super) fn project(
         library: &library_by_id,
         downloaded: &downloaded,
         chapter_ids: &chapter_ids,
+        latest: &latest_numbers(&snapshot.chapters),
     };
     let items = rows.iter().map(|s| series_fields(&context, s)).collect();
     Projection {
@@ -846,7 +849,7 @@ pub(super) fn apply_filters(
         }
     }
     if !genres.is_empty() {
-        genres.sort_by(|a, b| a.2.to_lowercase().cmp(&b.2.to_lowercase()));
+        genres.sort_by_cached_key(|genre| genre.2.to_lowercase());
         sections.push((
             GENRE,
             text::tr("Genre"),

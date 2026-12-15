@@ -307,7 +307,7 @@ class AndroidPackagingTests(unittest.TestCase):
         for suffix, abis in packaging.VARIANTS.items():
             with self.subTest(suffix=suffix):
                 output = self.root / f"Nova-Reader-Android{suffix}-test.apk"
-                extract = suffix == "-universal"
+                extract = True
                 packaging.filter_apk(self.source, output, abis, extract_native_libs=extract)
                 packaging.verify_payload(self.source, output, abis, extract_native_libs=extract)
                 with ZipFile(output) as apk:
@@ -341,7 +341,7 @@ class AndroidPackagingTests(unittest.TestCase):
         for suffix, abis in packaging.VARIANTS.items():
             with self.subTest(variant=suffix):
                 output = self.root / f"release{suffix}.apk"
-                extract = suffix == "-universal"
+                extract = True
                 packaging.filter_apk(merged, output, abis, extract_native_libs=extract)
                 packaging.verify_payload(self.source, output, abis, extract_native_libs=extract)
 

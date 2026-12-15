@@ -1341,6 +1341,7 @@ mod tests {
         app.checkpoint_progress();
         app.checkpoint_progress();
         app.navigate(&ui, 4);
+        app.flush();
         let exited = app.services.domain.snapshot().unwrap();
         assert_eq!(exited.progress, before.progress);
         assert_eq!(exited.history, before.history);

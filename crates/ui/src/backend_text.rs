@@ -215,9 +215,7 @@ fn croatian_text(english: &str) -> Option<&'static str> {
         "Refresh your library to check for new chapters." => {
             "Osvježite biblioteku da provjerite ima li novih poglavlja."
         }
-        "No chapters are available for this title." => {
-            "Za ovaj naslov nema dostupnih poglavlja."
-        }
+        "No chapters are available for this title." => "Za ovaj naslov nema dostupnih poglavlja.",
         "Title is no longer available." => "Naslov više nije dostupan.",
         "Title is no longer in your library." => "Naslov više nije u vašoj biblioteci.",
         "Unknown title action." => "Nepoznata radnja s naslovom.",
@@ -855,7 +853,10 @@ pub fn titles_label(count: usize) -> String {
 /// Croatian "prije" takes the genitive: 1 minute, 2 minute, 5 minuta.
 pub fn minutes_ago(count: u64) -> String {
     if croatian() {
-        return format!("prije {count} {}", plural(count, "minute", "minute", "minuta"));
+        return format!(
+            "prije {count} {}",
+            plural(count, "minute", "minute", "minuta")
+        );
     }
     if count == 1 {
         "1 minute ago".to_owned()

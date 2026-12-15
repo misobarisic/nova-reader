@@ -4,7 +4,7 @@
 use reader_domain::{Bookmark, ChapterId, DomainStore, ReaderState, UpdateKind};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{Arc, LazyLock},
 };
 
@@ -273,22 +273,25 @@ pub(crate) fn stage(
 ) -> nova_sync::Result<Staged> {
     let domain = |kind: &str| domain_for(profile, kind);
     let projection = kind == UpdateKind::Projection;
+    // Every save compares every entry with its prior one.
+    let mut prior_progress: BTreeMap<&ChapterId, &reader_domain::ReadingProgress> = BTreeMap::new();
+    for progress in &before.progress {
+        prior_progress.entry(&progress.chapter).or_insert(progress);
+    }
     if kind == UpdateKind::Checkpoint {
         for progress in &mut state.progress {
-            if let Some(prior) = before
-                .progress
-                .iter()
-                .find(|prior| prior.chapter == progress.chapter)
+            if let Some(prior) = prior_progress.get(&progress.chapter).copied()
                 && prior.last_read_at > progress.last_read_at
             {
                 *progress = prior.clone();
             }
         }
+        let mut prior_history: BTreeMap<&ChapterId, &reader_domain::HistoryEntry> = BTreeMap::new();
+        for history in &before.history {
+            prior_history.entry(&history.chapter).or_insert(history);
+        }
         for history in &mut state.history {
-            if let Some(prior) = before
-                .history
-                .iter()
-                .find(|prior| prior.chapter == history.chapter)
+            if let Some(prior) = prior_history.get(&history.chapter).copied()
                 && prior.read_at > history.read_at
             {
                 *history = prior.clone();
@@ -300,10 +303,7 @@ pub(crate) fn stage(
     }
     if kind == UpdateKind::ManualProgress {
         for progress in &state.progress {
-            let prior = before
-                .progress
-                .iter()
-                .find(|p| p.chapter == progress.chapter);
+            let prior = prior_progress.get(&progress.chapter).copied();
             if prior != Some(progress) {
                 let action = ReadAction {
                     chapter: progress.chapter.clone(),
@@ -323,8 +323,9 @@ pub(crate) fn stage(
         }
     }
     if !projection {
+        let kept: BTreeSet<ChapterId> = state.progress.iter().map(|p| p.chapter.clone()).collect();
         for progress in &before.progress {
-            if !state.progress.iter().any(|p| p.chapter == progress.chapter) {
+            if !kept.contains(&progress.chapter) {
                 records.set(
                     &domain("read_actions"),
                     &key(&progress.chapter)?,

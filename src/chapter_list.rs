@@ -52,6 +52,7 @@ pub fn status(
     download_state: i32,
     download_fraction: f32,
     page: Option<usize>,
+    total: Option<usize>,
     gallery: bool,
 ) -> Option<(String, bool)> {
     let percent = (download_fraction.clamp(0., 1.) * 100.).round() as u32;
@@ -64,7 +65,36 @@ pub fn status(
     }
     let index = page?;
     let noun = text::tr(if gallery { "Image" } else { "Page" });
-    Some((format!("{noun} {}", index + 1), false))
+    // "Page 9 of 22" once the chapter's length is known.
+    let label = match total {
+        Some(total) if total > index => {
+            format!("{noun} {} {} {total}", index + 1, text::tr("of"))
+        }
+        _ => format!("{noun} {}", index + 1),
+    };
+    Some((label, false))
+}
+
+/// Where `query` first appears in `title`, ignoring case: the title up to the
+/// end of the match, and the match itself, for the search highlight.
+pub fn search_hit(title: &str, query: &str) -> Option<(String, String)> {
+    let query: Vec<char> = query.trim().chars().flat_map(char::to_lowercase).collect();
+    if query.is_empty() {
+        return None;
+    }
+    title.char_indices().find_map(|(start, _)| {
+        let mut wanted = query.iter();
+        for (offset, c) in title[start..].char_indices() {
+            if !c.to_lowercase().all(|c| wanted.next() == Some(&c)) {
+                return None;
+            }
+            if wanted.as_slice().is_empty() {
+                let end = start + offset + c.len_utf8();
+                return Some((title[..end].to_owned(), title[start..end].to_owned()));
+            }
+        }
+        None
+    })
 }
 
 /// How far into a partly read chapter the reader is, when its length is known.
@@ -106,24 +136,53 @@ mod tests {
     }
 
     #[test]
+    fn search_hit_ignores_case_and_keeps_the_titles_spelling() {
+        let hit = |title, query| search_hit(title, query);
+        assert_eq!(
+            hit("The second Tide", " tide"),
+            Some(("The second Tide".into(), "Tide".into()))
+        );
+        assert_eq!(
+            hit("Tide against tide", "TIDE"),
+            Some(("Tide".into(), "Tide".into()))
+        );
+        assert_eq!(hit("Čudna plima", "č"), Some(("Č".into(), "Č".into())));
+        assert_eq!(hit("The second tide", "moon"), None);
+        assert_eq!(hit("The second tide", "  "), None);
+    }
+
+    #[test]
     fn status_follows_download_priority_then_reading_position() {
         let page = Some(13);
         assert_eq!(
-            status(2, 0.35, page, false),
+            status(2, 0.35, page, None, false),
             Some(("Downloading 35%".into(), false))
         );
-        assert_eq!(status(1, 0., page, false), Some(("Queued".into(), false)));
         assert_eq!(
-            status(3, 0.6, page, false),
+            status(1, 0., page, None, false),
+            Some(("Queued".into(), false))
+        );
+        assert_eq!(
+            status(3, 0.6, page, None, false),
             Some(("Paused 60%".into(), false))
         );
-        assert_eq!(status(4, 0., page, false), Some(("Failed".into(), true)));
-        assert_eq!(status(0, 0., page, false), Some(("Page 14".into(), false)));
         assert_eq!(
-            status(5, 1., Some(2), true),
+            status(4, 0., page, None, false),
+            Some(("Failed".into(), true))
+        );
+        assert_eq!(
+            status(0, 0., page, None, false),
+            Some(("Page 14".into(), false))
+        );
+        assert_eq!(
+            status(5, 1., Some(2), None, true),
             Some(("Image 3".into(), false))
         );
-        assert_eq!(status(0, 0., None, false), None);
+        assert_eq!(status(0, 0., None, None, false), None);
+        assert_eq!(
+            status(0, 0., page, Some(32), false),
+            Some(("Page 14 of 32".into(), false))
+        );
         assert!((read_fraction(page, Some(32)) - 14. / 32.).abs() < 1e-6);
         assert_eq!(read_fraction(page, None), 0.);
     }

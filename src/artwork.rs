@@ -5,10 +5,10 @@ use reader_domain::Series;
 use reader_engine::{DecodeLimits, decode_display_image};
 use reader_sources::{CancelToken, PageAccess, SourceAvailability};
 use sha2::{Digest, Sha256};
-use slint::{Image, Model, Rgba8Pixel, SharedPixelBuffer};
+use slint::{Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer};
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     fs,
     io::Read,
     path::{Path, PathBuf},
@@ -58,6 +58,90 @@ thread_local! {
     // Image handles remain on the event loop. Their pixels are shared with the
     // single decoded LRU, never copied into a second full-size image cache.
     static UI_IMAGES: RefCell<BTreeMap<u64, BTreeMap<String, Image>>> = RefCell::default();
+    // Cover key → rows of the window's main list, with the row count it was
+    // built for. Covers are published and dropped while the list scrolls, and
+    // reading a row copies it: a pass over a large library per cover costs
+    // frames. Only a hint: `rows_with_keys` checks every hit.
+    static ITEM_ROWS: RefCell<(usize, HashMap<String, Vec<usize>>)> = RefCell::default();
+}
+
+/// Replace the window's main list (and forget where its covers were).
+pub(crate) fn set_items(ui: &AppWindow, items: ModelRc<crate::ItemRow>) {
+    ITEM_ROWS.with(|index| *index.borrow_mut() = Default::default());
+    ui.set_items(items);
+}
+
+/// Show `items` in the main list. A list of the same titles keeps its rows and
+/// only changed ones are written, so a background refresh rebuilds no cards;
+/// the result says whether that happened.
+pub(crate) fn update_items(ui: &AppWindow, items: Vec<crate::ItemRow>) -> bool {
+    let current = ui.get_items();
+    let same = !items.is_empty()
+        && current.row_count() == items.len()
+        && current.iter().zip(&items).all(|(old, new)| {
+            old.series_key == new.series_key
+                && old.artwork_key == new.artwork_key
+                && old.title == new.title
+                && old.number == new.number
+        });
+    if !same {
+        set_items(ui, ModelRc::new(slint::VecModel::from(items)));
+        return false;
+    }
+    for (index, mut item) in items.into_iter().enumerate() {
+        let Some(old) = current.row_data(index) else {
+            continue;
+        };
+        // A dropped cover leaves its row when it is evicted, so one that is
+        // still here stays valid.
+        if item.poster.size().width == 0 {
+            item.poster = old.poster.clone();
+        }
+        if old != item {
+            current.set_row_data(index, item);
+        }
+    }
+    true
+}
+
+/// The rows of the main list that carry any of `keys`. Reads those rows only,
+/// or the whole list once when the index does not describe it.
+fn rows_with_keys<'a>(
+    model: &ModelRc<crate::ItemRow>,
+    keys: impl Iterator<Item = &'a str> + Clone,
+) -> Vec<usize> {
+    ITEM_ROWS.with(|index| {
+        let mut index = index.borrow_mut();
+        let find = |index: &(usize, HashMap<String, Vec<usize>>)| {
+            if index.0 != model.row_count() {
+                return None;
+            }
+            let mut found = Vec::new();
+            for key in keys.clone() {
+                for &row in index.1.get(key)? {
+                    if model.row_data(row)?.artwork_key != key {
+                        return None;
+                    }
+                    found.push(row);
+                }
+            }
+            Some(found)
+        };
+        if let Some(found) = find(&index) {
+            return found;
+        }
+        let mut rows = HashMap::<String, Vec<usize>>::new();
+        for (row, item) in model.iter().enumerate() {
+            rows.entry(item.artwork_key.to_string())
+                .or_default()
+                .push(row);
+        }
+        *index = (model.row_count(), rows);
+        keys.filter_map(|key| index.1.get(key))
+            .flatten()
+            .copied()
+            .collect()
+    })
 }
 
 /// Source identity, local identity and the complete URL all isolate cache entries.
@@ -709,9 +793,8 @@ fn publish(ui: &AppWindow, key: &str, image: Image) {
         );
     }
     let model = ui.get_items();
-    for index in 0..model.row_count() {
+    for index in rows_with_keys(&model, std::iter::once(key)) {
         if let Some(mut row) = model.row_data(index)
-            && row.artwork_key.as_str() == key
             && row.poster != image
         {
             row.poster = image.clone();
@@ -793,9 +876,8 @@ fn forget_images(ui: &AppWindow, id: u64, keys: &BTreeSet<String>) {
         }
     });
     let model = ui.get_items();
-    for index in 0..model.row_count() {
+    for index in rows_with_keys(&model, keys.iter().map(String::as_str)) {
         if let Some(mut row) = model.row_data(index)
-            && keys.contains(row.artwork_key.as_str())
             && row.poster.size().width > 0
         {
             row.poster = Image::default();
@@ -836,21 +918,12 @@ fn trim_ui(ui: &AppWindow, id: u64, shared: &Shared) {
             .cloned()
             .collect::<BTreeSet<_>>()
     });
-    remove.extend(
-        ui.get_items()
-            .iter()
-            .filter(|row| !keep.contains(row.artwork_key.as_str()))
-            .map(|row| row.artwork_key.to_string()),
-    );
-    for model in [ui.get_downloaded_rows(), ui.get_download_queue()] {
-        remove.extend(
-            model
-                .iter()
-                .filter(|row| !keep.contains(row.artwork_key.as_str()))
-                .map(|row| row.artwork_key.to_string()),
-        );
-    }
-    if !keep.contains(ui.get_series_artwork_key().as_str()) {
+    // Every cover a list shows has its handle in `UI_IMAGES`, so the lists
+    // themselves need no pass: this runs for each loaded cover and once a
+    // second while scrolling, usually with nothing to drop.
+    if ui.get_series_poster().size().width > 0
+        && !keep.contains(ui.get_series_artwork_key().as_str())
+    {
         remove.insert(ui.get_series_artwork_key().to_string());
     }
     forget_images(ui, id, &remove);
@@ -1958,6 +2031,35 @@ mod tests {
         UI_IMAGES.with(|images| {
             images.borrow_mut().remove(&id);
         });
+    }
+
+    #[test]
+    fn covers_find_their_rows_after_the_list_changes() {
+        use slint::VecModel;
+        i_slint_backend_testing::init_no_event_loop();
+        let ui = AppWindow::new().unwrap();
+        let list = |keys: &[&str]| {
+            ModelRc::new(VecModel::from(
+                keys.iter()
+                    .map(|key| crate::ItemRow {
+                        artwork_key: (*key).into(),
+                        ..crate::ItemRow::default()
+                    })
+                    .collect::<Vec<_>>(),
+            ))
+        };
+        let rows = |keys: &[&str]| rows_with_keys(&ui.get_items(), keys.iter().copied());
+        set_items(&ui, list(&["a", "b", "a"]));
+        assert_eq!(rows(&["a"]), [0, 2]);
+        assert_eq!(rows(&["b", "missing"]), [1]);
+        // The same length in another order, with and without the setter.
+        set_items(&ui, list(&["b", "a", "b"]));
+        assert_eq!(rows(&["b"]), [0, 2]);
+        ui.set_items(list(&["a", "b", "c"]));
+        assert_eq!(rows(&["b"]), [1]);
+        assert_eq!(rows(&["c"]), [2]);
+        ui.set_items(ModelRc::default());
+        assert!(rows(&["a"]).is_empty());
     }
 
     #[test]
