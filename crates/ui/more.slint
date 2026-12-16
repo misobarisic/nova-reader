@@ -1,6 +1,7 @@
 // Reader destinations hosted in Nova's retained More landing/push-page pattern.
 // Layout, SettingsCard/SettingsLink rows and transitions follow Nova b69a1e5.
 import { Theme, Anim, SettingsStyle, SliderGesture, InterfaceStyle, Cinema } from "@NovaUiShared";
+import { LogsBridge } from "logs.slint";
 import { SettingsCard, PillButton } from "@NovaUiBase/settings-controls.slint";
 import { SettingsGroupBox } from "@NovaUiBase/system-list.slint";
 import { ScrollView } from "@NovaUiBase/scrollview.slint";
@@ -29,6 +30,8 @@ export component MorePage inherits Rectangle {
     callback update-automatic-changed(bool);
     callback update-release-requested();
     in-out property <bool> about-licenses-open;
+    in property <string> last-exit-title;
+    in property <string> last-exit-detail;
     in-out property <length> about-scroll-y;
     in-out property <length> about-licenses-scroll-y;
     in property <int> about-back-request;
@@ -65,8 +68,8 @@ export component MorePage inherits Rectangle {
     // Keyboard choice: a destination section, or 101-103 for group rows.
     private property <int> choice: root.narrow ? 7 : 9;
     // Visual order on both layouts; labels (200+) only appear on the wide index.
-    private property <[int]> wide-order: [201, 9, 24, 202, 19, 14, 16, 15, 203, 20, 21, 3, 11, 204, 18, 12, 22, 17, 205, 13];
-    private property <[int]> narrow-order: [7, 9, 24, 101, 102, 103, 19, 14, 16, 15, 20, 21, 3, 11, 18, 12, 22, 17, 13];
+    private property <[int]> wide-order: [201, 9, 24, 202, 19, 14, 16, 15, 203, 20, 21, 3, 11, 204, 18, 12, 22, 17, 205, 13, 25];
+    private property <[int]> narrow-order: [7, 9, 24, 101, 102, 103, 19, 14, 16, 15, 20, 21, 3, 11, 18, 12, 22, 17, 13, 25];
     private property <[int]> key-order: root.two-pane ? root.wide-order : root.narrow-order;
     pure function group-of(id: int) -> int {
         return id == 19 || id == 14 || id == 16 || id == 15 ? 1
@@ -83,7 +86,7 @@ export component MorePage inherits Rectangle {
             : id == 15 ? @tr("Look and feel") : id == 3 ? @tr("Sources") : id == 11 ? @tr("Categories")
             : id == 20 ? @tr("Sync") : id == 21 ? @tr("Downloads") : id == 17 ? @tr("Cache")
             : id == 22 ? @tr("Image limits") : id == 18 ? @tr("Screenshots & saved images")
-            : id == 12 ? @tr("Data") : id == 13 ? @tr("About")
+            : id == 12 ? @tr("Data") : id == 13 ? @tr("About") : id == 25 ? @tr("Logs")
             : id == 101 ? @tr("Experience") : id == 102 ? @tr("Library and sources")
             : id == 103 ? @tr("Storage and data") : id == 201 ? @tr("YOUR READING")
             : id == 202 ? @tr("EXPERIENCE") : id == 203 ? @tr("LIBRARY AND SOURCES")
@@ -101,11 +104,12 @@ export component MorePage inherits Rectangle {
             : id == 17 ? @tr("Chapter pages, artwork and storage limits")
             : id == 22 ? @tr("File size, dimensions and decoder memory")
             : id == 18 ? @tr("Saved image source, image format, quality and save folders")
-            : id == 12 ? @tr("Backup and import") : id == 13 ? @tr("Information about Nova Reader") : "";
+            : id == 12 ? @tr("Backup and import") : id == 13 ? @tr("Information about Nova Reader")
+            : id == 25 ? @tr("The saved app log, for bug reports") : "";
     }
     pure function kit-icon(id: int) -> int {
         return id == 7 ? 17 : id == 14 ? 14 : id == 16 ? 3 : id == 15 ? 6 : id == 3 ? 0 : id == 11 ? 1
-            : id == 20 ? 7 : id == 21 ? 8 : id == 17 ? 2 : id == 13 ? 15
+            : id == 20 ? 7 : id == 21 ? 8 : id == 17 ? 2 : id == 13 ? 15 : id == 25 ? 4
             : id == 101 ? 6 : id == 102 ? 1 : id == 103 ? 4 : -1;
     }
     pure function own-icon(id: int) -> image {
@@ -133,6 +137,8 @@ export component MorePage inherits Rectangle {
     pure function selectable(id: int) -> bool { return id < 200 && root.shown(id); }
     function pick(id: int) {
         root.choice = id;
+        // Logs opens its own page over everything (logs.slint), as in Nova.
+        if id == 25 { LogsBridge.opened(); return; }
         if id >= 101 && id <= 103 {
             root.settings-group = id - 100;
             root.navigate(10);
@@ -151,7 +157,8 @@ export component MorePage inherits Rectangle {
             : root.key-order[9] == id ? 9 : root.key-order[10] == id ? 10 : root.key-order[11] == id ? 11
             : root.key-order[12] == id ? 12 : root.key-order[13] == id ? 13 : root.key-order[14] == id ? 14
             : root.key-order[15] == id ? 15 : root.key-order[16] == id ? 16 : root.key-order[17] == id ? 17
-            : root.key-order[18] == id ? 18 : root.key-order[19] == id ? 19 : -1;
+            : root.key-order[18] == id ? 18 : root.key-order[19] == id ? 19
+            : root.key-order[20] == id ? 20 : -1;
     }
     pure function key-step(index: int, direction: int) -> int {
         let last = root.key-order.length - 1;
@@ -426,7 +433,7 @@ export component MorePage inherits Rectangle {
                     }
                     if root.two-pane: VerticalLayout {
                         spacing: 0px;
-                        for group[g] in [[9, 24], [19, 14, 16, 15], [20, 21, 3, 11], [18, 12, 22, 17], [13]]: VerticalLayout {
+                        for group[g] in [[9, 24], [19, 14, 16, 15], [20, 21, 3, 11], [18, 12, 22, 17], [13, 25]]: VerticalLayout {
                             private property <bool> any: root.shown(group[0]) || (group.length > 1 && root.shown(group[1]))
                                 || (group.length > 2 && root.shown(group[2])) || (group.length > 3 && root.shown(group[3]));
                             spacing: 0px;
@@ -488,14 +495,24 @@ export component MorePage inherits Rectangle {
                                 picked => { root.pick(id); }
                             }
                         }
-                        if root.shown(13): IndexGroup {
+                        if root.shown(13) || root.shown(25): IndexGroup {
                             IndexRow {
+                                height: root.shown(13) ? (InterfaceStyle.tv ? 72px : 56px) : 0px; visible: root.shown(13);
                                 title: root.title(13); icon-kind: 15;
                                 destination-id: "more:about";
                                 focused: SettingsStyle.keyboard-mode && root.choice == 13;
                                 interactive: root.landing-active;
                                 reveal(y, h) => { root.reveal-row(y, h); }
                                 picked => { root.pick(13); }
+                            }
+                            IndexRow {
+                                height: root.shown(25) ? (InterfaceStyle.tv ? 72px : 56px) : 0px; visible: root.shown(25);
+                                title: root.title(25); icon-kind: root.kit-icon(25);
+                                destination-id: "more:logs";
+                                focused: SettingsStyle.keyboard-mode && root.choice == 25;
+                                interactive: root.landing-active;
+                                reveal(y, h) => { root.reveal-row(y, h); }
+                                picked => { root.pick(25); }
                             }
                         }
                     }
@@ -627,6 +644,8 @@ export component MorePage inherits Rectangle {
             narrow: root.narrow;
             nav-viewport-width: root.width - root.pane-x;
             app_version: root.app-version;
+            last_exit_title: root.last-exit-title;
+            last_exit_detail: root.last-exit-detail;
             license_text_chunks: root.license-text-chunks;
             license_sources: root.license-sources;
             licenses_open <=> root.about-licenses-open;

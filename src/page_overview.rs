@@ -2,6 +2,7 @@
 use super::*;
 use crate::page_inventory::{Resource, ResourceKind};
 use crate::page_thumbnails::{Completion, PageThumbnails};
+use crate::perf::OnUi;
 
 pub(super) struct ReaderSnapshot {
     anchor: ResumeAnchor,
@@ -66,7 +67,7 @@ impl Controller {
                     self.chapter_cache.clone(),
                     Arc::new(move |completion| {
                         let owner = owner.clone();
-                        let _ = weak.upgrade_in_event_loop(move |ui| {
+                        let _ = weak.on_ui(move |ui| {
                             if let Some(app) = owner.upgrade() {
                                 app.publish_thumbnail(&ui, completion);
                             }
@@ -223,7 +224,7 @@ impl Controller {
             let weak = ui.as_weak();
             crate::profiles::spawn(move || {
                 let stored = services.downloads.page_inventory(&chapter);
-                let _ = weak.upgrade_in_event_loop(move |ui| {
+                let _ = weak.on_ui(move |ui| {
                     let Some(app) = owner.upgrade() else {
                         return;
                     };

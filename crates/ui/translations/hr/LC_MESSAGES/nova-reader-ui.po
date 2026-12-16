@@ -2740,3 +2740,33 @@ msgstr "{} se želi sinkronizirati s ovim uređajem."
 
 msgid "{} will be removed from sync on every paired device."
 msgstr "{} bit će uklonjen iz sinkronizacije na svakom uparenom uređaju."
+
+msgid "Clear log"
+msgstr "Očisti zapisnik"
+
+msgid "Copy log"
+msgstr "Kopiraj zapisnik"
+
+msgid "Latest lines"
+msgstr "Najnoviji retci"
+
+msgid "Logs"
+msgstr "Zapisnici"
+
+msgid "Open folder"
+msgstr "Otvorite mapu"
+
+msgid "Share log"
+msgstr "Podijeli zapisnik"
+
+msgid "The log is empty."
+msgstr "Zapisnik je prazan."
+
+msgid "The saved app log, for bug reports"
+msgstr "Spremljeni zapisnik aplikacije, za prijavu grešaka"
+
+msgid "Last time Nova Reader closed"
+msgstr "Kada se Nova Reader zadnji put zatvorio"
+
+msgid "More in More → Logs."
+msgstr "Više u Više → Zapisnici."

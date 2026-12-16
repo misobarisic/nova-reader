@@ -69,6 +69,12 @@ nova-update = { workspace = true, features = ["net"], optional = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 webp = { version = "=0.3.1", default-features = false }
 tempfile = "3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
+
+[target.'cfg(unix)'.dependencies]
+# stderr capture for the saved log (log_file.rs).
+libc = "0.2"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal", "wayland"] }

@@ -283,7 +283,7 @@ pub fn activate(domain: &reader_domain::DomainStore, id: &str) -> Result<(), Str
     apply_registry_profile();
     crate::content_presentation::reset();
     if let Err(error) = crate::reader_settings::init() {
-        eprintln!("Nova Reader: could not read reader settings for profile {id}: {error}");
+        tracing::warn!("could not read reader settings for profile {id}: {error}");
     }
     // A first activation has no baselines yet; seeding keeps defaults from
     // gaining LWW authority, and publishes nothing that already exists.

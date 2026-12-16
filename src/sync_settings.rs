@@ -403,7 +403,9 @@ fn documents_checked(
             match normalized {
                 Some(normalized) => *template = normalized,
                 None => {
-                    eprintln!("nova-reader: saved preferences {key} are invalid; using defaults");
+                    tracing::warn!(
+                        "nova-reader: saved preferences {key} are invalid; using defaults"
+                    );
                     invalid.insert(key.clone());
                 }
             }
@@ -874,7 +876,59 @@ pub fn refresh_ui(ui: &crate::AppWindow) -> Result<(), String> {
 
 /// Scope status describes account policy; disabling sync hides every badge.
 pub fn refresh_metadata(ui: &crate::AppWindow) -> Result<(), String> {
+    let (rows, enabled) = metadata_rows(&metadata_keys(ui))?;
+    apply_metadata(ui, rows, enabled);
+    Ok(())
+}
+
+fn metadata_keys(ui: &crate::AppWindow) -> [String; 2] {
     use slint::ComponentHandle;
+    let settings = ui.global::<crate::ReaderSettings>();
+    [
+        settings.get_series_settings_key().into(),
+        settings.get_series_mode_key().into(),
+    ]
+}
+
+fn apply_metadata(ui: &crate::AppWindow, rows: Vec<crate::SettingSyncInfo>, enabled: bool) {
+    use slint::ComponentHandle;
+    let settings = ui.global::<crate::ReaderSettingsSync>();
+    settings.set_enabled(enabled);
+    settings.set_rows(crate::sync_ui::reuse_model(settings.get_rows(), rows));
+}
+
+/// [`refresh_metadata`] built on a worker. The rows lock the sync store (held
+/// by sync exchanges and progress commits) and read a database row per title
+/// with its own settings; reader opens, settings steps and sync batches ran
+/// that on the UI thread. Overlapping requests coalesce into one more pass.
+pub fn refresh_metadata_in_background(ui: &crate::AppWindow) {
+    use crate::perf::OnUi;
+    use slint::ComponentHandle;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    static AGAIN: AtomicBool = AtomicBool::new(false);
+    if RUNNING.swap(true, Ordering::AcqRel) {
+        AGAIN.store(true, Ordering::Release);
+        return;
+    }
+    let keys = metadata_keys(ui);
+    let weak = ui.as_weak();
+    crate::profiles::spawn(move || {
+        let result = metadata_rows(&keys);
+        let _ = weak.on_ui(move |ui| {
+            match result {
+                Ok((rows, enabled)) => apply_metadata(&ui, rows, enabled),
+                Err(error) => tracing::warn!("could not read sync status: {error}"),
+            }
+            RUNNING.store(false, Ordering::Release);
+            if AGAIN.swap(false, Ordering::AcqRel) {
+                refresh_metadata_in_background(&ui);
+            }
+        });
+    });
+}
+
+fn metadata_rows(keys: &[String; 2]) -> Result<(Vec<crate::SettingSyncInfo>, bool), String> {
     let owner = nova_sync::local_store().map_err(|e| e.to_string())?;
     let store = owner.lock().unwrap_or_else(|e| e.into_inner());
     let mut documents = documents(&store).map_err(|e| e.to_string())?;
@@ -889,13 +943,9 @@ pub fn refresh_metadata(ui: &crate::AppWindow) -> Result<(), String> {
         serde_json::to_value(crate::download_cleanup::Settings::load().unwrap_or_default())
             .map_err(|e| e.to_string())?,
     );
-    for key in [
-        ui.global::<crate::ReaderSettings>()
-            .get_series_settings_key(),
-        ui.global::<crate::ReaderSettings>().get_series_mode_key(),
-    ] {
-        if let Some(value) = template(&key) {
-            documents.entry(key.to_string()).or_insert(value);
+    for key in keys {
+        if let Some(value) = template(key) {
+            documents.entry(key.clone()).or_insert(value);
         }
     }
     let mut rows = setting_rows(&store, documents)
@@ -933,10 +983,7 @@ pub fn refresh_metadata(ui: &crate::AppWindow) -> Result<(), String> {
             shared_supported: true,
         });
     }
-    let settings = ui.global::<crate::ReaderSettingsSync>();
-    settings.set_enabled(sync.enabled);
-    settings.set_rows(crate::sync_ui::reuse_model(settings.get_rows(), rows));
-    Ok(())
+    Ok((rows, sync.enabled))
 }
 pub fn init(ui: &crate::AppWindow) -> Result<(), String> {
     use slint::{ComponentHandle, Model};

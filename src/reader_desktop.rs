@@ -63,7 +63,7 @@ fn converge<G>(
     } else if lease.is_none() {
         match acquire() {
             Ok(acquired) => *lease = Some(acquired),
-            Err(error) => eprintln!("Reader keep awake unavailable: {error}"),
+            Err(error) => tracing::warn!("Reader keep awake unavailable: {error}"),
         }
     }
 }
@@ -81,7 +81,7 @@ pub fn keep_awake(wanted: bool) {
         match Worker::spawn(move |wanted| converge(&mut lease, wanted, &mut platform::acquire)) {
             Ok((worker, _)) => Some(worker),
             Err(error) => {
-                eprintln!("Reader keep awake worker unavailable: {error}");
+                tracing::warn!("Reader keep awake worker unavailable: {error}");
                 None
             }
         }
@@ -168,7 +168,7 @@ mod platform {
                 }
             };
             if let Err(error) = result {
-                eprintln!("Reader keep awake release: {error}");
+                tracing::warn!("Reader keep awake release: {error}");
             }
             // The guard also owns the last connection reference. Disconnecting
             // releases its request/cookie even if the explicit close failed.
@@ -199,7 +199,7 @@ mod platform {
         fn drop(&mut self) {
             // SAFETY: release the state on the thread that acquired it.
             if unsafe { SetThreadExecutionState(ES_CONTINUOUS) } == 0 {
-                eprintln!(
+                tracing::warn!(
                     "Reader keep awake release: {}",
                     std::io::Error::last_os_error()
                 );

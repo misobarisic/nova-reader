@@ -1,3 +1,4 @@
+use crate::perf::OnUi;
 use crate::reader_modes::{self, ModeChoice};
 use crate::{
     AppWindow, Appearance, EntryCategoryRow, ExtensionRow, ItemRow, PageRow, SettingRow, TileRow,
@@ -46,6 +47,12 @@ thread_local! {
 }
 
 static LIFECYCLE: OnceLock<Weak<Controller>> = OnceLock::new();
+/// A sync batch arrived while the reader covered the library.
+/// A sync batch's profile changes, held while a book was open.
+static PROFILES_SYNCED_WHILE_READING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static SYNCED_WHILE_READING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 #[path = "backup_actions.rs"]
 mod backup_actions;
 #[path = "gallery_presentation.rs"]
@@ -86,12 +93,30 @@ mod reader_scroll_admission;
 #[path = "thumbnail_cache_settings.rs"]
 mod thumbnail_cache_settings;
 #[cfg(target_os = "android")]
+/// Android Stop, SaveState and Destroy: the process may be killed next, so
+/// wait for the save, but at most `LIFECYCLE_WAIT`. Android delivers these on
+/// the UI thread, which also reads input: a save stuck behind a library
+/// rewrite or a sync commit held it for seconds, and a pending tap or key
+/// then gets the app killed as not responding.
 pub fn flush_lifecycle() {
     if let Some(app) = LIFECYCLE.get().and_then(Weak::upgrade) {
         app.metadata_refresh.pause();
-        app.flush();
+        app.flush_bounded(LIFECYCLE_WAIT);
     }
 }
+
+#[cfg(target_os = "android")]
+/// Android Pause: queue the save and return. Stop follows when the app
+/// really leaves the screen, and waits there.
+pub fn flush_lifecycle_soon() {
+    if let Some(app) = LIFECYCLE.get().and_then(Weak::upgrade) {
+        app.metadata_refresh.pause();
+        app.flush_detached();
+    }
+}
+
+#[cfg(target_os = "android")]
+const LIFECYCLE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 #[derive(Clone, Default)]
 struct Choice {
@@ -298,6 +323,77 @@ fn sleep_cancellable(cancel: &CancelToken, delay: std::time::Duration) -> bool {
     }
     !cancel.is_cancelled()
 }
+thread_local! {
+    /// The last geometry's page positions (`Reader::page_position`).
+    static GEOMETRY: std::cell::RefCell<Option<GeometryMemo>> = const { std::cell::RefCell::new(None) };
+}
+/// Page positions with every input they depend on. Validated by content on
+/// each use (one compare of the height list, cheap next to rebuilding it),
+/// so no mutation site has to remember to invalidate it.
+struct GeometryMemo {
+    ratios: Vec<f32>,
+    pages: usize,
+    width: u32,
+    gap: u32,
+    webtoon: bool,
+    boundaries: bool,
+    chapter: ChapterId,
+    segments: Vec<(usize, usize, ChapterId)>,
+    /// One more than the pages: the last entry is where the list ends.
+    positions: Vec<f32>,
+}
+impl GeometryMemo {
+    fn new(reader: &Reader) -> Self {
+        let width = reader.viewport_width.max(1.);
+        // The same left-to-right accumulation as `page_position_direct`
+        // (its sums start at -0.0), so every value is bit-identical.
+        let (mut ratios, mut gaps) = (-0_f32, -0_f32);
+        let positions = (0..=reader.ratios.len())
+            .map(|i| {
+                if i > 0 {
+                    ratios += reader.ratios[i - 1];
+                    gaps += reader.gap_after(i - 1) / width;
+                }
+                ratios + gaps
+            })
+            .collect();
+        Self {
+            ratios: reader.ratios.clone(),
+            pages: reader.pages.len(),
+            width: reader.viewport_width.to_bits(),
+            gap: reader.gap_pixels.to_bits(),
+            webtoon: reader.mode == ReadingMode::Webtoon,
+            boundaries: reader.chapter_boundaries,
+            chapter: reader.chapter.clone(),
+            segments: reader
+                .segments
+                .iter()
+                .map(|s| (s.start, s.end, s.chapter.clone()))
+                .collect(),
+            positions,
+        }
+    }
+    fn matches(&self, reader: &Reader) -> bool {
+        self.width == reader.viewport_width.to_bits()
+            && self.pages == reader.pages.len()
+            && self.gap == reader.gap_pixels.to_bits()
+            && self.webtoon == (reader.mode == ReadingMode::Webtoon)
+            && self.boundaries == reader.chapter_boundaries
+            && self.segments.len() == reader.segments.len()
+            && self.ratios.len() == reader.ratios.len()
+            && self
+                .ratios
+                .iter()
+                .zip(&reader.ratios)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+            && self
+                .segments
+                .iter()
+                .zip(&reader.segments)
+                .all(|(a, b)| a.0 == b.start && a.1 == b.end && a.2 == b.chapter)
+            && self.chapter == reader.chapter
+    }
+}
 struct Reader {
     chapter: ChapterId,
     source: Option<Source>,
@@ -380,7 +476,21 @@ impl Reader {
             self.gap_pixels
         }
     }
+    /// Where page `index` starts, in widths (`index == pages` is the end).
+    /// Webtoon scrolling asks this many times per frame, inside loops; each
+    /// answer re-added every earlier page and searched the chapter segments
+    /// twice per gap. Positions are now computed once per geometry and kept
+    /// (`GEOMETRY`); `page_position_direct` is the reference they match.
     fn page_position(&self, index: usize) -> f32 {
+        GEOMETRY.with(|memo| {
+            let mut memo = memo.borrow_mut();
+            if !memo.as_ref().is_some_and(|memo| memo.matches(self)) {
+                *memo = Some(GeometryMemo::new(self));
+            }
+            memo.as_ref().unwrap().positions[index]
+        })
+    }
+    fn page_position_direct(&self, index: usize) -> f32 {
         self.ratios[..index].iter().sum::<f32>()
             + (0..index)
                 .map(|i| self.gap_after(i) / self.viewport_width.max(1.))
@@ -396,7 +506,7 @@ impl Reader {
             positions
                 .iter()
                 .enumerate()
-                .all(|(i, p)| p.to_bits() == self.page_position(i).to_bits()),
+                .all(|(i, p)| p.to_bits() == self.page_position_direct(i).to_bits()),
             "batched positions must equal page_position"
         );
         positions
@@ -1706,6 +1816,76 @@ fn update_entry_membership(
     }
     Ok(())
 }
+type DomainWrite = Box<dyn FnOnce() + Send>;
+static DOMAIN_WRITER: std::sync::Mutex<Option<std::sync::mpsc::Sender<DomainWrite>>> =
+    std::sync::Mutex::new(None);
+
+/// Hand a job to the single domain-writer thread, starting it on first use.
+fn send_domain_write(job: DomainWrite) {
+    let mut writer = DOMAIN_WRITER.lock().unwrap_or_else(|e| e.into_inner());
+    let job = match writer.as_ref() {
+        Some(sender) => match sender.send(job) {
+            Ok(()) => return,
+            Err(std::sync::mpsc::SendError(job)) => job,
+        },
+        None => job,
+    };
+    let (sender, receiver) = std::sync::mpsc::channel::<DomainWrite>();
+    let spawned = std::thread::Builder::new()
+        .name("reader-domain-writer".into())
+        .spawn(move || {
+            for job in receiver {
+                job();
+            }
+        });
+    match spawned {
+        Ok(_) => {
+            let _ = sender.send(job);
+            *writer = Some(sender);
+        }
+        // No thread: store it here rather than lose the edit.
+        Err(_) => {
+            drop(writer);
+            job();
+        }
+    }
+}
+
+/// The finish of a chapter-row edit: the Downloads list redraws itself.
+fn entry_written(app: &Arc<Controller>, ui: &AppWindow, result: Result<()>) {
+    if let Err(message) = result {
+        ui.set_status(message.into());
+    } else if app.view().section == 7 {
+        app.download_list(ui);
+    } else {
+        app.render(ui);
+    }
+}
+
+/// The usual finish of a library edit: report a failure, draw the result.
+fn rendered(app: &Arc<Controller>, ui: &AppWindow, result: Result<()>) {
+    if let Err(message) = result {
+        ui.set_status(message.into());
+    }
+    app.render(ui);
+}
+
+/// Wait until every edit handed to the writer so far is stored.
+fn wait_domain_writes() {
+    if DOMAIN_WRITER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_none()
+    {
+        return;
+    }
+    let (done, finished) = std::sync::mpsc::channel();
+    send_domain_write(Box::new(move || {
+        let _ = done.send(());
+    }));
+    let _ = finished.recv();
+}
+
 struct Controller {
     services: Services,
     progress_checkpoint: crate::progress_checkpoint::ProgressWriter,
@@ -1735,12 +1915,25 @@ fn more_search_matches(text: &str, query: &str) -> bool {
 
 impl Controller {
     fn refresh_synced(self: &Arc<Self>, ui: &AppWindow) {
-        self.reconcile_profiles(ui);
+        // Two profile-directory reads and a new profiles model per batch;
+        // while a book is open that waits until it closes (`navigate`).
+        if self.view().section == 6 {
+            PROFILES_SYNCED_WHILE_READING.store(true, Ordering::Release);
+        } else {
+            self.reconcile_profiles(ui);
+        }
         let settings_package = { self.view().settings_package.clone() };
         if ui.get_section() == 8
             && let Some(package) = settings_package
         {
             crate::source_compression::select(ui, &package);
+        }
+        if self.view().section == 6 {
+            // The open book covers the library. Rebuilding every row for
+            // each sync batch held the UI thread (page turns, input) for
+            // nothing; leaving the book draws it once (`navigate`).
+            SYNCED_WHILE_READING.store(true, Ordering::Release);
+            return;
         }
         self.render(ui);
         self.refresh_download_states(ui);
@@ -1753,7 +1946,7 @@ impl Controller {
         let weak = ui.as_weak();
         crate::profiles::spawn(move || {
             let sources = app.browse_sources(adult);
-            let _ = weak.upgrade_in_event_loop(move |ui| {
+            let _ = weak.on_ui(move |ui| {
                 if app.generation.load(Ordering::Acquire) == generation
                     && app.view().section == 3
                     && !ui.get_source_catalog_open()
@@ -1786,7 +1979,7 @@ impl Controller {
         self.metadata_refresh
             .tick(self.services.clone(), move |done| {
                 let app = app.clone();
-                let _ = weak.upgrade_in_event_loop(move |ui| {
+                let _ = weak.on_ui(move |ui| {
                     if let Some(app) = app.upgrade()
                         && app.metadata_refresh_allowed(&ui)
                     {
@@ -1845,7 +2038,7 @@ impl Controller {
             let (bytes, files) = cache.usage();
             let failed = cache.clone();
             if weak
-                .upgrade_in_event_loop(move |ui| {
+                .on_ui(move |ui| {
                     cache.maintenance_busy.store(false, Ordering::Release);
                     let settings = ui.global::<crate::ImageStorageSettings>();
                     settings.set_chapter_cache_busy(false);
@@ -1874,14 +2067,45 @@ impl Controller {
             }
         });
     }
+    /// Save and wait: window close and profile switches, which must not go
+    /// on before the positions are stored.
     fn flush(&self) {
         self.checkpoint_library();
-        if let Err(error) = library_navigation::flush() {
-            eprintln!("Nova Reader: could not save Library location: {error}");
-        }
         self.checkpoint_progress();
+        self.save_queued();
+    }
+    /// Write what the checkpoints queued and wait for it (any thread), and
+    /// for the library edits already handed to the domain writer.
+    fn save_queued(&self) {
+        wait_domain_writes();
+        if let Err(error) = library_navigation::flush() {
+            tracing::warn!("could not save Library location: {error}");
+        }
         if let Err(error) = self.progress_checkpoint.flush(None) {
-            eprintln!("Nova Reader: could not save reading position: {error}");
+            tracing::warn!("could not save reading position: {error}");
+        }
+    }
+    /// Queue the positions and save them on a worker.
+    fn flush_detached(self: &Arc<Self>) {
+        self.checkpoint_library();
+        self.checkpoint_progress();
+        let app = self.clone();
+        crate::profiles::spawn(move || app.save_queued());
+    }
+    #[cfg(target_os = "android")]
+    /// Save on a worker and wait for it at most `limit`; a slower save goes
+    /// on in the background.
+    fn flush_bounded(self: &Arc<Self>, limit: std::time::Duration) {
+        self.checkpoint_library();
+        self.checkpoint_progress();
+        let app = self.clone();
+        let (done, saved) = std::sync::mpsc::channel();
+        crate::profiles::spawn(move || {
+            app.save_queued();
+            let _ = done.send(());
+        });
+        if saved.recv_timeout(limit).is_err() {
+            tracing::warn!("reading position still saving after {limit:?}");
         }
     }
     /// `flush` for leaving a screen: the next one is drawn at once, over the
@@ -1897,10 +2121,10 @@ impl Controller {
         let weak = ui.as_weak();
         crate::profiles::spawn(move || {
             if let Err(error) = library_navigation::flush() {
-                eprintln!("Nova Reader: could not save Library location: {error}");
+                tracing::warn!("could not save Library location: {error}");
             }
             let saved = app.progress_checkpoint.flush(None);
-            let _ = weak.upgrade_in_event_loop(move |ui| {
+            let _ = weak.on_ui(move |ui| {
                 match saved {
                     Ok(()) => {
                         let mut view = app.view();
@@ -1909,7 +2133,7 @@ impl Controller {
                         }
                     }
                     Err(error) => {
-                        eprintln!("Nova Reader: could not save reading position: {error}")
+                        tracing::warn!("could not save reading position: {error}")
                     }
                 }
                 let stale = {
@@ -1932,6 +2156,14 @@ impl Controller {
         &self,
         state: Arc<reader_domain::ReaderState>,
     ) -> Arc<reader_domain::ReaderState> {
+        type Overlay = (
+            std::sync::Weak<reader_domain::ReaderState>,
+            Vec<ReadingProgress>,
+            Arc<reader_domain::ReaderState>,
+        );
+        thread_local! {
+            static OVERLAY: std::cell::RefCell<Option<Overlay>> = const { std::cell::RefCell::new(None) };
+        }
         let unsaved: Vec<_> = self
             .progress_checkpoint
             .pending()
@@ -1945,13 +2177,33 @@ impl Controller {
             })
             .collect();
         if unsaved.is_empty() {
+            OVERLAY.with(|memo| memo.borrow_mut().take());
             return state;
         }
-        let mut state = (*state).clone();
-        for progress in unsaved {
-            state.set_progress(progress);
+        // The overlay deep-copies the whole state. Leaving a book renders
+        // while its position saves and again when the save lands; the same
+        // saved state with the same unsaved positions reuses one copy.
+        let reused = OVERLAY.with(|memo| {
+            memo.borrow()
+                .as_ref()
+                .filter(|(base, positions, _)| {
+                    base.upgrade()
+                        .is_some_and(|base| Arc::ptr_eq(&base, &state))
+                        && *positions == unsaved
+                })
+                .map(|(_, _, merged)| merged.clone())
+        });
+        if let Some(merged) = reused {
+            return merged;
         }
-        Arc::new(state)
+        let base = Arc::downgrade(&state);
+        let mut merged = (*state).clone();
+        for progress in unsaved.iter().cloned() {
+            merged.set_progress(progress);
+        }
+        let merged = Arc::new(merged);
+        OVERLAY.with(|memo| *memo.borrow_mut() = Some((base, unsaved, merged.clone())));
+        merged
     }
     fn checkpoint_progress(&self) {
         // Keep the take/enqueue handoff ordered with scroll updates and Android
@@ -1971,8 +2223,80 @@ impl Controller {
         if let Some(progress) = view.pending.take() {
             view.left_progress = Some(progress.clone());
             if let Err(error) = self.progress_checkpoint.enqueue(progress) {
-                eprintln!("Nova Reader: could not queue reading position: {error}");
+                tracing::warn!("could not queue reading position: {error}");
             }
+        }
+    }
+    /// Apply a library edit on the domain writer, then `done` on the UI
+    /// thread. Each edit clones the whole state, serializes it and commits it
+    /// (with the sync hook) and could wait for a commit already running;
+    /// taps (bookmark, add to library, mark read, remove from history) did
+    /// that on the UI thread. One ordered writer keeps edits in tap order.
+    fn write_domain(
+        self: &Arc<Self>,
+        ui: &AppWindow,
+        kind: reader_domain::UpdateKind,
+        edit: impl FnOnce(&mut reader_domain::ReaderState) -> reader_domain::Result<()> + Send + 'static,
+        done: impl FnOnce(&Arc<Self>, &AppWindow, Result<()>) + Send + 'static,
+    ) {
+        self.write_domain_with(ui, false, kind, edit, done);
+    }
+    /// [`Self::write_domain`] for edits to reading positions: the pending
+    /// checkpoint is stored first, or it would land after the edit and put
+    /// the old page back. Waiting for it was another UI-thread stall.
+    fn write_domain_after_checkpoint(
+        self: &Arc<Self>,
+        ui: &AppWindow,
+        kind: reader_domain::UpdateKind,
+        edit: impl FnOnce(&mut reader_domain::ReaderState) -> reader_domain::Result<()> + Send + 'static,
+        done: impl FnOnce(&Arc<Self>, &AppWindow, Result<()>) + Send + 'static,
+    ) {
+        self.checkpoint_progress();
+        self.write_domain_with(ui, true, kind, edit, done);
+    }
+    fn write_domain_with(
+        self: &Arc<Self>,
+        ui: &AppWindow,
+        checkpoint: bool,
+        kind: reader_domain::UpdateKind,
+        edit: impl FnOnce(&mut reader_domain::ReaderState) -> reader_domain::Result<()> + Send + 'static,
+        done: impl FnOnce(&Arc<Self>, &AppWindow, Result<()>) + Send + 'static,
+    ) {
+        // Tests drive the controller without an event loop: edit in place.
+        #[cfg(test)]
+        {
+            let result = if checkpoint {
+                self.progress_checkpoint.flush(None)
+            } else {
+                Ok(())
+            }
+            .and_then(|()| {
+                self.services
+                    .domain
+                    .update_with_kind(kind, edit)
+                    .map_err(error)
+            });
+            done(self, ui, result);
+        }
+        #[cfg(not(test))]
+        {
+            let app = self.clone();
+            let weak = ui.as_weak();
+            let profile = reader_domain::profile::active();
+            send_domain_write(Box::new(move || {
+                let result = if checkpoint {
+                    app.progress_checkpoint.flush(None)
+                } else {
+                    Ok(())
+                }
+                .and_then(|()| {
+                    reader_domain::profile::pinned(&profile, || {
+                        app.services.domain.update_with_kind(kind, edit)
+                    })
+                    .map_err(error)
+                });
+                let _ = weak.on_ui(move |ui| done(&app, &ui, result));
+            }));
         }
     }
     fn task<T: Send + 'static>(
@@ -1981,15 +2305,20 @@ impl Controller {
         work: impl FnOnce(&Arc<Self>, &CancelToken) -> Result<T> + Send + 'static,
         complete: impl FnOnce(&Arc<Self>, &AppWindow, T) + Send + 'static,
     ) {
-        self.flush();
+        // Queue the positions here; the worker stores them before `work`
+        // reads the library. Waiting for that save on the UI thread held
+        // every tap that starts a task behind a whole-library write.
+        self.checkpoint_library();
+        self.checkpoint_progress();
         let (generation, cancel) = self.invalidate();
         ui.set_busy(true);
         ui.set_status("".into());
         let app = self.clone();
         let weak = ui.as_weak();
         crate::profiles::spawn(move || {
+            app.save_queued();
             let result = work(&app, &cancel);
-            let _ = weak.upgrade_in_event_loop(move |ui| {
+            let _ = weak.on_ui(move |ui| {
                 if app.generation.load(Ordering::Acquire) != generation {
                     return;
                 }
@@ -2037,10 +2366,7 @@ impl Controller {
                     adult: package.nsfw,
                     ..choice
                 })),
-                Err(reason) => eprintln!(
-                    "Nova Reader: skipping source package {}: {reason}",
-                    package.id
-                ),
+                Err(reason) => tracing::warn!("skipping source package {}: {reason}", package.id),
             }
         }
         if !include_hidden {
@@ -2064,6 +2390,7 @@ impl Controller {
         ))
     }
     fn render(&self, ui: &AppWindow) {
+        let _timer = crate::perf::Timer::new("ui.render");
         match self.services.domain.shared() {
             Ok(s) => {
                 let s = self.with_unsaved_progress(s);
@@ -2082,6 +2409,7 @@ impl Controller {
             self.metadata_refresh.pause();
         }
         ui.set_section(view.section);
+        crate::perf::set_reading(view.section == 6);
         if view.section == 6 {
             ui.set_series_title(
                 reader_series_title(&view)
@@ -2765,7 +3093,7 @@ impl Controller {
     /// Open a source's catalogue; a non-empty `query` opens it searching.
     fn select_source_with(self: &Arc<Self>, ui: &AppWindow, index: i32, kind: &str, query: String) {
         // Cancel before an unavailable/disabled choice can return early.
-        self.flush();
+        self.flush_detached();
         self.invalidate();
         ui.set_busy(false);
         ui.set_status("".into());
@@ -2780,7 +3108,7 @@ impl Controller {
             };
             view.selected = index;
             if let Err(e) = view.source_browser.used(&choice.id) {
-                eprintln!("Nova Reader: {e}");
+                tracing::warn!("{e}");
             }
             view.source_filters = crate::source_filters::FilterSet::default();
             view.source_filters_loaded = false;
@@ -2860,6 +3188,10 @@ impl Controller {
         }
     }
     fn navigate(self: &Arc<Self>, ui: &AppWindow, section: i32) {
+        let _timer = crate::perf::Timer::new("ui.navigate");
+        if section != 6 && PROFILES_SYNCED_WHILE_READING.swap(false, Ordering::AcqRel) {
+            self.reconcile_profiles(ui);
+        }
         // The startup picker cannot be left without choosing a profile.
         if section != 24 && self.profile_selection_required(ui) {
             return;
@@ -2884,12 +3216,17 @@ impl Controller {
             crate::image_limits_ui::refresh(ui);
         }
         if section == 21
-            && let Ok(state) = self.services.domain.snapshot()
+            && let Ok(state) = self.services.domain.shared()
         {
             crate::download_cleanup::refresh(ui, &state);
         }
         if section == 3 {
             ui.set_source_catalog_open(false);
+        }
+        // About's "why it last closed" (Android keeps the reasons).
+        #[cfg(target_os = "android")]
+        if section == 13 {
+            crate::last_exit::publish(ui);
         }
         self.flush_in_background(ui);
         self.invalidate();
@@ -2924,10 +3261,15 @@ impl Controller {
             );
         } else if section == 7 {
             self.download_list(ui);
+        } else if section == 4 && SYNCED_WHILE_READING.swap(false, Ordering::AcqRel) {
+            // A sync arrived while a book was open (`refresh_synced`): the
+            // retained series page still shows what came before it.
+            self.render(ui);
         } else if section == 4 || section >= 9 {
             // These retained pages own their content. Publishing their route
             // must not deserialize/rebuild a potentially large library first.
             ui.set_section(section);
+            crate::perf::set_reading(false);
         } else {
             self.render(ui);
             if section == 5 {
@@ -3590,7 +3932,7 @@ impl Controller {
         let weak = ui.as_weak();
         crate::profiles::spawn(move || {
             std::thread::sleep(due.saturating_duration_since(std::time::Instant::now()));
-            let _ = weak.upgrade_in_event_loop(move |ui| {
+            let _ = weak.on_ui(move |ui| {
                 if let Some(app) = app.upgrade() {
                     app.retry_image_identity(&ui, &identity, due);
                 }
@@ -4188,7 +4530,7 @@ impl Controller {
             let completion = ImageCompletion(finished);
             let waiting = Arc::downgrade(&app);
             let availability = source.as_ref().map(Source::availability);
-            let _ = ui.upgrade_in_event_loop(move |ui| {
+            let _ = ui.on_ui(move |ui| {
                 let _completion = completion;
                 let Some(result) = handed.lock().unwrap_or_else(|e| e.into_inner()).take() else {
                     return;
@@ -4570,7 +4912,7 @@ impl Controller {
         let chapter = {
             let view = self.view();
             if step == 0 {
-                let state = self.services.domain.snapshot().unwrap_or_default();
+                let state = self.services.domain.shared().unwrap_or_default();
                 resume_chapter(&view.chapters, &state.progress).map(|c| c.id.clone())
             } else {
                 view.reader
@@ -4583,7 +4925,7 @@ impl Controller {
         };
         if let Some(chapter) = chapter {
             if step == 0 {
-                let completed = self.services.domain.snapshot().is_ok_and(|s| {
+                let completed = self.services.domain.shared().is_ok_and(|s| {
                     s.progress
                         .iter()
                         .any(|p| p.chapter == chapter && p.completed)
@@ -4660,7 +5002,7 @@ impl Controller {
                     }
                 }
                 let owner = app.clone();
-                let _ = weak.upgrade_in_event_loop(move |ui| owner.refresh_download_states(&ui));
+                let _ = weak.on_ui(move |ui| owner.refresh_download_states(&ui));
                 loop {
                     let before = app
                         .services
@@ -4676,7 +5018,7 @@ impl Controller {
                         Ok(Some(_)) => {}
                         Ok(None) => break,
                         Err(failure) => {
-                            eprintln!("Nova Reader download: {failure}");
+                            tracing::warn!("Nova Reader download: {failure}");
                             // Transient source failures are retried in place with
                             // backoff before the queue advances; a permanently
                             // failed job still moves on instead of blocking.
@@ -4736,7 +5078,7 @@ impl Controller {
                 }
             }
             drop(_serial);
-            let _ = weak.upgrade_in_event_loop(move |ui| app.refresh_download_states(&ui));
+            let _ = weak.on_ui(move |ui| app.refresh_download_states(&ui));
         });
     }
     fn entry_action(self: &Arc<Self>, ui: &AppWindow, key: &str, action: &str) {
@@ -4748,7 +5090,7 @@ impl Controller {
         }
         let result = (|| -> Result<()> {
             let id: reader_domain::SeriesId = serde_json::from_str(key).map_err(error)?;
-            let snapshot = self.services.domain.snapshot().map_err(error)?;
+            let snapshot = self.services.domain.shared().map_err(error)?;
             let series = snapshot
                 .series
                 .iter()
@@ -4851,17 +5193,22 @@ impl Controller {
                 action,
                 "mark-all-read" | "mark-all-unread" | "clear-all-positions"
             ) {
-                self.checkpoint_progress();
-                self.progress_checkpoint.flush(None)?;
                 if action == "clear-all-positions" {
                     // Clear every saved page in one durable edit; read state,
                     // History and bookmarks stay untouched.
-                    self.services
-                        .domain
-                        .update(|state| reset_series_positions(state, &id, now()).map(|_| ()))
-                        .map_err(error)?;
-                    self.render(ui);
-                    ui.set_status(text::tr("Chapter positions cleared.").into());
+                    let series = id.clone();
+                    self.write_domain_after_checkpoint(
+                        ui,
+                        reader_domain::UpdateKind::Local,
+                        move |state| reset_series_positions(state, &series, now()).map(|_| ()),
+                        |app, ui, result| {
+                            let cleared = result.is_ok();
+                            rendered(app, ui, result);
+                            if cleared {
+                                ui.set_status(text::tr("Chapter positions cleared.").into());
+                            }
+                        },
+                    );
                     return Ok(());
                 }
                 if !snapshot
@@ -4886,25 +5233,35 @@ impl Controller {
                     );
                     return Ok(());
                 }
-                let mut newly_read = Vec::new();
-                self.services
-                    .domain
-                    .update_manual_progress(|state| {
-                        newly_read = set_series_read(state, &id, action == "mark-all-read", now())?;
+                let newly_read = Arc::new(std::sync::Mutex::new(Vec::new()));
+                let found = newly_read.clone();
+                let read = action == "mark-all-read";
+                let series = id.clone();
+                self.write_domain_after_checkpoint(
+                    ui,
+                    reader_domain::UpdateKind::ManualProgress,
+                    move |state| {
+                        *found.lock().unwrap_or_else(|e| e.into_inner()) =
+                            set_series_read(state, &series, read, now())?;
                         Ok(())
-                    })
-                    .map_err(error)?;
-                if !newly_read.is_empty() {
-                    let services = self.services.clone();
-                    crate::profiles::spawn(move || {
-                        crate::download_cleanup::after_read(
-                            &services.domain,
-                            &services.downloads,
-                            &newly_read,
-                        )
-                    });
-                }
-                self.render(ui);
+                    },
+                    move |app, ui, result| {
+                        let newly_read = std::mem::take(
+                            &mut *newly_read.lock().unwrap_or_else(|e| e.into_inner()),
+                        );
+                        if result.is_ok() && !newly_read.is_empty() {
+                            let services = app.services.clone();
+                            crate::profiles::spawn(move || {
+                                crate::download_cleanup::after_read(
+                                    &services.domain,
+                                    &services.downloads,
+                                    &newly_read,
+                                )
+                            });
+                        }
+                        rendered(app, ui, result);
+                    },
+                );
                 return Ok(());
             }
             if action == "details" {
@@ -4960,7 +5317,7 @@ impl Controller {
                 self.render(ui);
             }
             if action == "categories" || action.starts_with("category:") {
-                let snapshot = self.services.domain.snapshot().map_err(error)?;
+                let snapshot = self.services.domain.shared().map_err(error)?;
                 let entry = snapshot
                     .library
                     .iter()
@@ -4986,25 +5343,29 @@ impl Controller {
     }
     fn item_action(self: &Arc<Self>, ui: &AppWindow, index: usize, action: &str) {
         if action == "clear-history" {
-            if let Err(e) = self.services.domain.update(|state| {
-                state.history.clear();
-                Ok(())
-            }) {
-                ui.set_status(error(e).into());
-            }
-            self.render(ui);
+            self.write_domain(
+                ui,
+                reader_domain::UpdateKind::Local,
+                |state| {
+                    state.history.clear();
+                    Ok(())
+                },
+                rendered,
+            );
             return;
         }
         let row = self.view().rows.get(index).cloned();
         if action == "remove-history" {
             if let Some(Row::Chapter(chapter)) = row {
-                if let Err(e) = self.services.domain.update(|state| {
-                    state.history.retain(|h| h.chapter != chapter.id);
-                    Ok(())
-                }) {
-                    ui.set_status(error(e).into());
-                }
-                self.render(ui);
+                self.write_domain(
+                    ui,
+                    reader_domain::UpdateKind::Local,
+                    move |state| {
+                        state.history.retain(|h| h.chapter != chapter.id);
+                        Ok(())
+                    },
+                    rendered,
+                );
             }
             return;
         }
@@ -5015,7 +5376,7 @@ impl Controller {
         if action == "download-next-5" {
             // This chapter and the next ones in reading order that are not on
             // disk or already waiting, five in all.
-            let targets = self.services.domain.snapshot().map(|state| {
+            let targets = self.services.domain.shared().map(|state| {
                 chapter_batch::to_download(
                     &state,
                     &chapter.series,
@@ -5096,65 +5457,77 @@ impl Controller {
             }
             "pause" => self.services.downloads.pause(&chapter).map_err(error),
             "cancel" => self.services.downloads.cancel(&chapter).map_err(error),
-            "bookmark" => self
-                .services
-                .domain
-                .update(|state| {
-                    if state.bookmarks.iter().any(|b| b.chapter == chapter) {
-                        state.bookmarks.retain(|b| b.chapter != chapter);
-                    } else {
-                        state.bookmarks.push(Bookmark {
-                            chapter,
-                            anchor: ResumeAnchor::new("0", 0, 0.0)?,
-                            note: String::new(),
-                        });
-                    }
-                    Ok(())
-                })
-                .map_err(error),
+            "bookmark" => {
+                self.write_domain(
+                    ui,
+                    reader_domain::UpdateKind::Local,
+                    move |state| {
+                        if state.bookmarks.iter().any(|b| b.chapter == chapter) {
+                            state.bookmarks.retain(|b| b.chapter != chapter);
+                        } else {
+                            state.bookmarks.push(Bookmark {
+                                chapter,
+                                anchor: ResumeAnchor::new("0", 0, 0.0)?,
+                                note: String::new(),
+                            });
+                        }
+                        Ok(())
+                    },
+                    entry_written,
+                );
+                return;
+            }
             "clear-progress" => {
-                self.checkpoint_progress();
-                self.progress_checkpoint.flush(None).and_then(|_| {
-                    self.services
-                        .domain
-                        .update(|state| {
-                            if let Some(progress) =
-                                state.progress.iter_mut().find(|p| p.chapter == chapter)
-                            {
-                                // No saved page: reopening starts at image one without
-                                // read/unread or History changing.
-                                progress.anchor = ResumeAnchor::cleared();
-                                progress.last_read_at = now();
-                            }
-                            Ok(())
-                        })
-                        .map_err(error)
-                })
+                self.write_domain_after_checkpoint(
+                    ui,
+                    reader_domain::UpdateKind::Local,
+                    move |state| {
+                        if let Some(progress) =
+                            state.progress.iter_mut().find(|p| p.chapter == chapter)
+                        {
+                            // No saved page: reopening starts at image one without
+                            // read/unread or History changing.
+                            progress.anchor = ResumeAnchor::cleared();
+                            progress.last_read_at = now();
+                        }
+                        Ok(())
+                    },
+                    entry_written,
+                );
+                return;
             }
             "read" => {
-                let mut newly_read = false;
-                let result = self
-                    .services
-                    .domain
-                    .update_manual_progress(|state| {
-                        newly_read = !state
-                            .progress
-                            .iter()
-                            .any(|p| p.chapter == chapter && p.completed);
-                        toggle_chapter_read(state, chapter.clone(), now())
-                    })
-                    .map_err(error);
-                if result.is_ok() && newly_read {
-                    let services = self.services.clone();
-                    crate::profiles::spawn(move || {
-                        crate::download_cleanup::after_read(
-                            &services.domain,
-                            &services.downloads,
-                            &[chapter],
-                        )
-                    });
-                }
-                result
+                let newly_read = Arc::new(AtomicBool::new(false));
+                let found = newly_read.clone();
+                let target = chapter.clone();
+                self.write_domain(
+                    ui,
+                    reader_domain::UpdateKind::ManualProgress,
+                    move |state| {
+                        found.store(
+                            !state
+                                .progress
+                                .iter()
+                                .any(|p| p.chapter == target && p.completed),
+                            Ordering::Relaxed,
+                        );
+                        toggle_chapter_read(state, target, now())
+                    },
+                    move |app, ui, result| {
+                        if result.is_ok() && newly_read.load(Ordering::Relaxed) {
+                            let services = app.services.clone();
+                            crate::profiles::spawn(move || {
+                                crate::download_cleanup::after_read(
+                                    &services.domain,
+                                    &services.downloads,
+                                    &[chapter],
+                                )
+                            });
+                        }
+                        entry_written(app, ui, result);
+                    },
+                );
+                return;
             }
             _ => return,
         };
@@ -5192,7 +5565,17 @@ impl Controller {
                         .map(|state| (jobs, state))
                         .map_err(error)
                 });
-            let _ = weak.upgrade_in_event_loop(move |ui| {
+            // What the Downloads page shows comes from these two; hashed here
+            // so an unchanged poll can skip its full rebuild on the UI thread.
+            let fingerprint = states.as_ref().ok().map(|(jobs, state)| {
+                use std::hash::{Hash, Hasher};
+                let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                serde_json::to_string(jobs)
+                    .unwrap_or_default()
+                    .hash(&mut hasher);
+                (hasher.finish(), Arc::as_ptr(state) as usize)
+            });
+            let _ = weak.on_ui(move |ui| {
                 let mut view = app.view();
                 view.download_refreshing = false;
                 let again = std::mem::take(&mut view.download_refresh_again);
@@ -5215,7 +5598,16 @@ impl Controller {
                 if refresh {
                     app.patch_chapter_downloads(&ui);
                 } else if app.view().section == 7 {
-                    app.publish_downloads(&ui);
+                    // The page's own edits (query, sort, selection) publish
+                    // directly; this poll rebuilt every row each 600 ms.
+                    static SHOWN: std::sync::Mutex<Option<(u64, usize)>> =
+                        std::sync::Mutex::new(None);
+                    let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
+                    if fingerprint.is_none() || *shown != fingerprint {
+                        *shown = fingerprint;
+                        drop(shown);
+                        app.publish_downloads(&ui);
+                    }
                 }
                 if again {
                     app.refresh_download_states(&ui);
@@ -6158,7 +6550,7 @@ fn wire_reader_context(app: &Arc<Controller>, ui: &AppWindow) {
             let conflict = conflict.clone();
             let owner = owner.clone();
             let pending_reply = ReplyOnDrop(Some(reply));
-            let _ = weak.upgrade_in_event_loop(move |ui| {
+            let _ = weak.on_ui(move |ui| {
                 let Some(conflict) = conflict.upgrade() else {
                     return;
                 };
@@ -6406,7 +6798,7 @@ fn wire_reader_context(app: &Arc<Controller>, ui: &AppWindow) {
                 let notice = notice.clone();
                 move |result: Result<()>| {
                     exporting.store(false, Ordering::Release);
-                    let _ = weak.upgrade_in_event_loop(move |ui| {
+                    let _ = weak.on_ui(move |ui| {
                         ui.set_reader_context_busy(false);
                         if selection_ticket
                             .as_ref()
@@ -6711,11 +7103,11 @@ pub fn run(services: Services) -> Result<()> {
     // Nova's About source-link guard and platform browser dispatch.
     ui.on_license_source_requested(move |url| {
         if !url.starts_with("https://") {
-            eprintln!("Nova Reader: refusing non-HTTPS license source URL");
+            tracing::warn!("refusing non-HTTPS license source URL");
             return;
         }
         if let Err(error) = crate::browser::open_browser(&url) {
-            eprintln!("Nova Reader: could not open license source page {url}: {error}");
+            tracing::warn!("could not open license source page {url}: {error}");
         }
     });
     let settings_section = crate::startup_trace::section("settings_restore");
@@ -6806,7 +7198,7 @@ pub fn run(services: Services) -> Result<()> {
     let wiring_section = crate::startup_trace::section("ui_callback_wiring");
     let weak = ui.as_weak();
     app.chapter_cache.on_gc(Arc::new(move || {
-        let _ = weak.upgrade_in_event_loop(|ui| {
+        let _ = weak.on_ui(|ui| {
             ui.global::<crate::ImageStorageSettings>()
                 .invoke_chapter_cache_refresh();
             ui.global::<crate::ImageStorageSettings>()
@@ -6983,7 +7375,7 @@ pub fn run(services: Services) -> Result<()> {
                         .map_err(error)?;
                     crate::source_filters::FilterSet::parse(response)
                 })();
-                let _ = weak.upgrade_in_event_loop(move |ui| {
+                let _ = weak.on_ui(move |ui| {
                     let mut view = app.view();
                     // The user may have chosen another source while this loaded.
                     if view.choices.get(view.selected).map(|c| c.id.as_str())
@@ -7094,7 +7486,7 @@ pub fn run(services: Services) -> Result<()> {
                             view.timeline.refresh = Some((done, series.len()));
                         }
                         let app = app.clone();
-                        let _ = progress.upgrade_in_event_loop(move |ui| {
+                        let _ = progress.on_ui(move |ui| {
                             timeline_page::publish_refresh(&app.view().timeline, &ui);
                         });
                     };
@@ -7113,7 +7505,7 @@ pub fn run(services: Services) -> Result<()> {
                 }
                 let app = worker.clone();
                 let token = token.clone();
-                let _ = finished.upgrade_in_event_loop(move |ui| {
+                let _ = finished.on_ui(move |ui| {
                     {
                         let mut view = app.view();
                         if !refresh_is_current(&view, &token) {
@@ -7157,25 +7549,26 @@ pub fn run(services: Services) -> Result<()> {
     wire!(on_toggle_library, |app, ui| {
         let series = { app.view().series.clone() };
         if let Some(series) = series {
-            let result = app.services.domain.update(|state| {
-                if state.library.iter().any(|l| l.series == series.id) {
-                    state.library.retain(|l| l.series != series.id);
-                } else {
-                    state.library.push(reader_domain::LibraryEntry {
-                        reading_status: Default::default(),
-                        series: series.id,
-                        categories: BTreeSet::new(),
-                        preferences: None,
-                        bookmarked: false,
-                        added_at: now(),
-                    });
-                }
-                Ok(())
-            });
-            if let Err(e) = result {
-                ui.set_status(error(e).into());
-            }
-            app.render(&ui);
+            app.write_domain(
+                &ui,
+                reader_domain::UpdateKind::Local,
+                move |state| {
+                    if state.library.iter().any(|l| l.series == series.id) {
+                        state.library.retain(|l| l.series != series.id);
+                    } else {
+                        state.library.push(reader_domain::LibraryEntry {
+                            reading_status: Default::default(),
+                            series: series.id,
+                            categories: BTreeSet::new(),
+                            preferences: None,
+                            bookmarked: false,
+                            added_at: now(),
+                        });
+                    }
+                    Ok(())
+                },
+                rendered,
+            );
         }
     });
     wire!(on_reader_reflow, |app, ui, width, height| app
@@ -7211,7 +7604,7 @@ pub fn run(services: Services) -> Result<()> {
             crate::android_documents::pick_import(
                 crate::android_documents::ImportKind::AddonZip,
                 move |result| {
-                    let _ = weak.upgrade_in_event_loop(move |ui| match result {
+                    let _ = weak.on_ui(move |ui| match result {
                         Ok(path) => app.install(&ui, path),
                         Err(e) if text::is_user_cancel(&e) => {}
                         Err(e) => ui.set_status(text::error(&e).into()),
@@ -7252,7 +7645,7 @@ pub fn run(services: Services) -> Result<()> {
                 crate::android_documents::ImportKind::ComicArchive
             };
             crate::android_documents::pick_import(kind, move |result| {
-                let _ = weak.upgrade_in_event_loop(move |ui| match result {
+                let _ = weak.on_ui(move |ui| match result {
                     Ok(path) => app.task(
                         &ui,
                         move |app, _| {
@@ -7287,7 +7680,7 @@ pub fn run(services: Services) -> Result<()> {
         let Ok(series) = serde_json::from_str::<reader_domain::SeriesId>(&key) else {
             return;
         };
-        if let Ok(snapshot) = app.services.domain.snapshot() {
+        if let Ok(snapshot) = app.services.domain.shared() {
             publish_title_menu(&app.view(), &snapshot, &series, &ui);
             // The Status, Categories and Layout pages' current choices.
             let entry = snapshot.library.iter().find(|entry| entry.series == series);
@@ -7363,25 +7756,34 @@ pub fn run(services: Services) -> Result<()> {
     });
     wire!(on_add_category, |app, ui, name| {
         if !name.trim().is_empty() {
-            let mut duplicate = false;
-            if let Err(e) = app.services.domain.update(|state| {
-                if category_exists(&state.categories, &name) {
-                    duplicate = true;
-                    return Ok(());
-                }
-                state.categories.push(reader_domain::Category {
-                    id: crate::categories::new_id().map_err(reader_domain::Error::Invalid)?,
-                    name: name.trim().into(),
-                });
-                Ok(())
-            }) {
-                ui.set_status(error(e).into());
-            } else if duplicate {
-                ui.set_status(text::tr("A category with that name already exists.").into());
-            } else {
-                ui.set_category_text("".into());
-                ui.set_status(text::tr("Category added.").into());
-            }
+            let duplicate = Arc::new(AtomicBool::new(false));
+            let found = duplicate.clone();
+            let name = name.to_string();
+            app.write_domain(
+                &ui,
+                reader_domain::UpdateKind::Local,
+                move |state| {
+                    if category_exists(&state.categories, &name) {
+                        found.store(true, Ordering::Release);
+                        return Ok(());
+                    }
+                    state.categories.push(reader_domain::Category {
+                        id: crate::categories::new_id().map_err(reader_domain::Error::Invalid)?,
+                        name: name.trim().into(),
+                    });
+                    Ok(())
+                },
+                move |_, ui, result| {
+                    if let Err(e) = result {
+                        ui.set_status(e.into());
+                    } else if duplicate.load(Ordering::Acquire) {
+                        ui.set_status(text::tr("A category with that name already exists.").into());
+                    } else {
+                        ui.set_category_text("".into());
+                        ui.set_status(text::tr("Category added.").into());
+                    }
+                },
+            );
         }
     });
     wire!(on_source_action, |app, ui, action| {
@@ -7407,9 +7809,12 @@ pub fn run(services: Services) -> Result<()> {
     let _updates_timer = crate::updates::install(&ui);
     {
         let app = app.clone();
-        ui.on_flush_progress(move || app.flush());
+        // Library Back on Android yields to the system, which finishes the
+        // Activity; its Stop then waits for this save (`flush_lifecycle`).
+        ui.on_flush_progress(move || app.flush_detached());
     }
     downloads::wire(&app, &ui);
+    crate::logs::install(&ui);
     let timer = slint::Timer::default();
     let checkpoint = app.clone();
     let refresh_ui = ui.as_weak();
@@ -7483,7 +7888,7 @@ pub fn run(services: Services) -> Result<()> {
                         .collect::<Vec<_>>()
                 });
                 if let Ok(queued) = queued {
-                    let _ = startup_ui.upgrade_in_event_loop(move |ui| {
+                    let _ = startup_ui.on_ui(move |ui| {
                         startup.download_many(&ui, queued);
                         startup.refresh_download_states(&ui);
                     });
@@ -9720,7 +10125,7 @@ mod tests {
             );
         }
         let each = started.elapsed().as_secs_f64() * 1e6 / 200.;
-        eprintln!("page_positions_us batched={batched:.1} per_page={each:.1}");
+        tracing::warn!("page_positions_us batched={batched:.1} per_page={each:.1}");
     }
 
     #[test]

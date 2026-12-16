@@ -371,6 +371,14 @@ impl ReaderState {
         self.progress.push(progress);
     }
 }
+/// A stored document from before explicit versioning (`decode` migrates it).
+fn legacy_schema(raw: &str) -> bool {
+    #[derive(Deserialize)]
+    struct Version {
+        schema_version: Option<u64>,
+    }
+    serde_json::from_str::<Version>(raw).map_or(true, |v| v.schema_version == Some(0))
+}
 fn decode(bytes: &[u8]) -> Result<ReaderState> {
     if bytes.len() > MAX_BACKUP_BYTES {
         return Err(Error::Invalid("metadata exceeds limit".into()));
@@ -423,8 +431,24 @@ impl DomainStore {
         profile::migrate_legacy()?;
         let active = profile::active();
         Self::forget();
-        let state = Self::read(&active)?;
-        Self::write_direct(&active, &state)?;
+        // Every launch rewrote the whole state (serialize, compress, commit)
+        // before the first frame. Storage reads either layout, so only a
+        // missing row, a schema-0 document or the not-yet-split sources need
+        // the rewrite; otherwise the decoded state is kept for the first read.
+        let raw = nova_storage::try_get_str(&profile::key_in(&active, STATE_KEY))?;
+        let sources = nova_storage::try_get_str(SOURCES_KEY)?;
+        let migrate = sources.is_none() || raw.as_deref().is_none_or(legacy_schema);
+        let mut state = raw
+            .map(|s| decode(s.as_bytes()))
+            .transpose()?
+            .unwrap_or_default();
+        if let Some(raw) = sources {
+            state.sources = serde_json::from_str(&raw)?;
+        }
+        if migrate {
+            Self::write_direct(&active, &state)?;
+        }
+        Self::remember(&active, &Arc::new(state));
         Ok(Self { _path: path })
     }
     fn read(profile: &str) -> Result<ReaderState> {

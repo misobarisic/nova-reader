@@ -1,5 +1,6 @@
 //! Event-loop adapter for the source-anchored capture leaf.
 use super::*;
+use crate::perf::OnUi;
 use reader_capture::selection::{Revision, Selection, Ticket};
 use reader_engine::PageSource as _;
 
@@ -288,7 +289,7 @@ fn refresh(
         if !ticket.current() {
             return;
         }
-        let _ = weak.upgrade_in_event_loop(move |ui| {
+        let _ = weak.on_ui(move |ui| {
             if !ticket.current()
                 || app.generation.load(Ordering::Acquire) != generation
                 || ui.get_section() != 6
@@ -826,7 +827,7 @@ mod tests {
         }
         let taken = DEVICE_SNAPSHOTS.load(std::sync::atomic::Ordering::Relaxed) - first;
         open_ms.sort_by(f64::total_cmp);
-        eprintln!(
+        tracing::warn!(
             "context_menu_open_ms median={:.2} all={open_ms:.2?} snapshots={taken}",
             open_ms[2]
         );
@@ -842,7 +843,7 @@ mod tests {
         let Ok(FrozenScreencap::Device(capture)) = resolve_deferred_screencap(ui, &stamp) else {
             panic!("a matching stamp resolves to a device capture");
         };
-        eprintln!(
+        tracing::warn!(
             "deferred_device_capture_ms={:.2} size={}x{}",
             started.elapsed().as_secs_f64() * 1000.,
             capture.width,

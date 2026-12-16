@@ -66,8 +66,8 @@ pub(crate) fn apply_language(language: Language) {
         }
     });
     if let Some(err) = failure {
-        eprintln!(
-            "Nova Reader: UI translations are not bundled in this build ({err}); \
+        tracing::warn!(
+            "UI translations are not bundled in this build ({err}); \
              the interface stays in English."
         );
     }

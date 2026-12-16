@@ -11,7 +11,8 @@
 //! not synced and not backed up. Rows from before scoping move to the default
 //! profile with the other legacy personal keys.
 use reader_domain::SeriesId;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{LazyLock, Mutex};
 
 const PREFIX: &str = "reader:seen-chapters:";
 
@@ -22,11 +23,27 @@ fn key(series: &SeriesId) -> String {
     )
 }
 
+/// Records already read, per profile and series. A Library render asked
+/// storage once per card (a database read and a JSON parse each), on the UI
+/// thread, for every render. This device is the records' only writer, so the
+/// memory copy stays true.
+type Records = HashMap<(String, String), Option<BTreeSet<String>>>;
+static RECORDS: LazyLock<Mutex<Records>> = LazyLock::new(Default::default);
+
+fn records() -> std::sync::MutexGuard<'static, Records> {
+    RECORDS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn load(series: &SeriesId) -> Option<BTreeSet<String>> {
-    reader_domain::profile::kv::try_get_str(&key(series))
+    let slot = (reader_domain::profile::active(), key(series));
+    if let Some(record) = records().get(&slot) {
+        return record.clone();
+    }
+    let record: Option<BTreeSet<String>> = reader_domain::profile::kv::try_get_str(&slot.1)
         .ok()
         .flatten()
-        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .and_then(|raw| serde_json::from_str(&raw).ok());
+    records().entry(slot).or_insert(record).clone()
 }
 
 /// How many of `chapters` arrived since the title was last opened; 0 for a
@@ -75,11 +92,23 @@ impl Visit {
         if self.seen.len() == before {
             return;
         }
-        if let Ok(raw) = serde_json::to_string(&self.seen)
-            && let Err(error) = reader_domain::profile::kv::try_set_str(&key(&self.series), &raw)
-        {
-            eprintln!("Nova Reader: could not remember seen chapters: {error}");
-        }
+        let slot = (reader_domain::profile::active(), key(&self.series));
+        records().insert(slot.clone(), Some(self.seen.clone()));
+        // The database commit runs from the detail render with the view
+        // locked; write on a worker. Sets only grow, and each write stores the
+        // newest one, so writers finishing out of order lose nothing.
+        static WRITER: Mutex<()> = Mutex::new(());
+        crate::profiles::spawn(move || {
+            let _writer = WRITER.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(Some(seen)) = records().get(&slot).cloned() else {
+                return;
+            };
+            if let Ok(raw) = serde_json::to_string(&seen)
+                && let Err(error) = reader_domain::profile::kv::try_set_str(&slot.1, &raw)
+            {
+                tracing::warn!("could not remember seen chapters: {error}");
+            }
+        });
     }
 }
 

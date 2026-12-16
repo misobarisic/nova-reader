@@ -1,6 +1,7 @@
 //! Session-only Library rows and device-local last category and filters,
 //! outside progress/sync.
 use super::*;
+use crate::perf::OnUi;
 use reader_domain::{Category, ReadingStatus};
 use serde::{Deserialize, Serialize};
 
@@ -63,7 +64,7 @@ impl SelectionRecord {
 impl State {
     pub(super) fn load() -> Self {
         let raw = reader_domain::profile::kv::try_get_str(KEY).unwrap_or_else(|error| {
-            eprintln!("Nova Reader: could not load Library location: {error}");
+            tracing::warn!("could not load Library location: {error}");
             None
         });
         Self::from_json(raw.as_deref())
@@ -224,7 +225,7 @@ impl Writer {
                     match command {
                         Command::Wake => {
                             if let Err(error) = result {
-                                eprintln!("Nova Reader: could not save Library location: {error}");
+                                tracing::warn!("could not save Library location: {error}");
                             }
                         }
                         Command::Barrier(ack) => {
@@ -288,7 +289,7 @@ impl Controller {
         match writer().and_then(|writer| writer.enqueue(view.library_navigation.selection_record()))
         {
             Ok(()) => view.library_navigation.dirty = false,
-            Err(error) => eprintln!("Nova Reader: could not queue Library location: {error}"),
+            Err(error) => tracing::warn!("could not queue Library location: {error}"),
         }
     }
     /// Switch the Library chip. The chip moves at once; the filtered, sorted
@@ -346,7 +347,7 @@ impl Controller {
                 &download_states,
                 &filters,
             );
-            let _ = weak.upgrade_in_event_loop(move |ui| {
+            let _ = weak.on_ui(move |ui| {
                 if PROJECTION_GENERATION.load(Ordering::Acquire) == generation {
                     app.apply_library_projection(&ui, &snapshot, projection);
                 }

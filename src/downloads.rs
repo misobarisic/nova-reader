@@ -1,6 +1,7 @@
 //! Download presentation and stable-identity actions. Poll manifests, never pages.
 use super::*;
 use crate::DownloadEntry;
+use crate::perf::OnUi;
 use reader_domain::{ReaderState, SeriesId};
 use reader_downloads::{ChapterDownload, JobStatus};
 use std::time::{Duration, Instant};
@@ -207,7 +208,7 @@ impl Controller {
                         app.services.downloads.pause(chapter).err().or(last)
                     })
                     .map(error);
-                let _ = weak.upgrade_in_event_loop(move |ui| {
+                let _ = weak.on_ui(move |ui| {
                     if let Some(failure) = failure {
                         ui.set_status(failure.into());
                     }
@@ -229,6 +230,7 @@ impl Controller {
             .iter()
             .map(|j| (&j.chapter, j))
             .collect();
+        let mut changed = false;
         for (index, entry) in view.rows.iter().enumerate() {
             let Row::Chapter(chapter) = entry else {
                 continue;
@@ -272,9 +274,15 @@ impl Controller {
                     .map(|(status, _)| status.into())
                     .unwrap_or_else(|| row.reading_status.clone());
                 model.set_row_data(index, row);
+                changed = true;
             }
         }
-        super::publish_chapter_filter_counts(ui);
+        // The counts copy every row into seven filtered models; with nothing
+        // changed (most 600 ms polls) that only made each visible row redo
+        // its bindings.
+        if changed {
+            super::publish_chapter_filter_counts(ui);
+        }
         publish_detail_queue(&view, ui);
     }
     pub(super) fn publish_downloads(&self, ui: &AppWindow) {
@@ -874,7 +882,7 @@ impl Controller {
                 }
                 Ok(())
             })();
-            let _ = weak.upgrade_in_event_loop(move |ui| {
+            let _ = weak.on_ui(move |ui| {
                 app.view().downloads.busy = false;
                 if let Err(e) = result {
                     ui.set_status(e.into());
@@ -904,7 +912,7 @@ impl Controller {
                 Some(onto) => app.services.downloads.move_onto(&id, onto),
                 None => app.services.downloads.move_before(&id, None),
             };
-            let _ = weak.upgrade_in_event_loop(move |ui| {
+            let _ = weak.on_ui(move |ui| {
                 if let Err(e) = result {
                     ui.set_status(error(e).into());
                 }

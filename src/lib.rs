@@ -24,6 +24,7 @@ pub mod content_presentation;
 mod decode_admission;
 #[cfg(not(target_os = "android"))]
 mod desktop_dialogs;
+mod diagnostics;
 mod download_background;
 pub mod download_cleanup;
 pub mod export_names;
@@ -31,11 +32,16 @@ mod i18n;
 pub mod image_limits;
 mod image_limits_ui;
 pub mod image_storage;
+#[cfg(any(target_os = "android", test))]
+mod last_exit;
+mod log_file;
+mod logs;
 mod metadata_refresh;
 pub mod page_inventory;
 pub mod page_store;
 pub mod page_thumbnails;
 mod paths;
+mod perf;
 pub mod profiles;
 mod progress_checkpoint;
 #[cfg(not(target_os = "android"))]
@@ -66,6 +72,12 @@ pub fn main_entry() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(code) = updates::helper_main() {
         std::process::exit(code);
     }
+    diagnostics::init();
+    // The data dir is known from here on (Android set it in `android_main`).
+    // last_exit reads the old log's age before the file is reopened.
+    #[cfg(target_os = "android")]
+    last_exit::begin();
+    log_file::start();
     if cli::run()? {
         return Ok(());
     }
@@ -84,6 +96,8 @@ pub fn main_entry() -> Result<(), Box<dyn std::error::Error>> {
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) {
     startup_trace::begin("android_main");
+    // Before anything can log or panic: logcat and the panic hook.
+    diagnostics::init();
     if let Some(path) = app.internal_data_path() {
         let _ = paths::ANDROID_DATA.set(path.join("nova-reader"));
     }
@@ -91,15 +105,22 @@ fn android_main(app: slint::android::AndroidApp) {
     slint::android::init_with_event_listener(app, |event| {
         use slint::android::android_activity::{MainEvent, PollEvent};
         match event {
+            PollEvent::Main(MainEvent::LowMemory) => last_exit::low_memory(),
             PollEvent::Main(MainEvent::Resume { .. }) => {
+                last_exit::in_front(true);
                 metadata_refresh::set_foreground(true);
                 nova_sync::set_foreground(true);
                 nova_sync::notify_network_change();
             }
             PollEvent::Main(MainEvent::Pause | MainEvent::Destroy) => {
+                last_exit::in_front(false);
                 metadata_refresh::set_foreground(false);
                 nova_sync::set_foreground(false);
-                app::flush_lifecycle();
+                if matches!(event, PollEvent::Main(MainEvent::Pause)) {
+                    app::flush_lifecycle_soon();
+                } else {
+                    app::flush_lifecycle();
+                }
             }
             // The process can be killed after Stop/SaveState without Destroy;
             // persist the reading position and any settling swipe before then.
@@ -112,6 +133,6 @@ fn android_main(app: slint::android::AndroidApp) {
     .expect("initialize Android UI");
     startup_trace::mark("android.backend_initialized");
     if let Err(error) = main_entry() {
-        eprintln!("Nova Reader: {error}");
+        tracing::warn!("{error}");
     }
 }

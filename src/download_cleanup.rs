@@ -83,7 +83,7 @@ pub(crate) fn remove_orphans(
         Ok::<_, String>(())
     })();
     if let Err(error) = result {
-        eprintln!("Nova Reader: removing downloads of deleted profiles failed: {error}");
+        tracing::warn!("removing downloads of deleted profiles failed: {error}");
     }
 }
 
@@ -181,7 +181,7 @@ pub(crate) fn after_read(domain: &DomainStore, downloads: &DownloadStore, chapte
         Ok::<_, String>(())
     })();
     if let Err(error) = result {
-        eprintln!("Nova Reader: download cleanup failed: {error}");
+        tracing::warn!("download cleanup failed: {error}");
     }
 }
 

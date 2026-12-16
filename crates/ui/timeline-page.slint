@@ -588,9 +588,15 @@ export component TimelinePage inherits Rectangle {
                 opacity: self.arrive;
                 animate arrive { duration: Anim.enabled && Anim.transitions ? Anim.transition_slide : 0ms; easing: ease-out; }
                 init => { self.arrive = 1; }
-                TimelineLine {
+                line := TimelineLine {
                     width: 100%; height: 100%;
                     entry: entry; history: root.history; timeline: root.timeline;
+                    // Bounded like the library cards' retry (40 tries, 6 s): a
+                    // cover that never arrives kept every such row asking every
+                    // 150 ms for as long as the page stayed open.
+                    property <int> artwork-retries: 0;
+                    property <int> artwork-for: entry.index;
+                    changed artwork-for => { self.artwork-retries = 0; }
                     init => { if entry.kind != 0 && entry.poster.width == 0 { TimelineBridge.request-artwork(entry.index, entry.index + 1); } }
                     picked => { TimelineBridge.entry-picked(entry.index); }
                     series-picked => { TimelineBridge.series-picked(entry.index); }
@@ -599,8 +605,8 @@ export component TimelinePage inherits Rectangle {
                     // A busy, bounded artwork queue may decline a request; retry
                     // while the cover is still empty.
                     Timer {
-                        interval: 150ms; running: entry.kind != 0 && entry.kind != 3 && entry.kind != 4 && entry.poster.width == 0;
-                        triggered => { TimelineBridge.request-artwork(entry.index, entry.index + 1); }
+                        interval: 150ms; running: entry.kind != 0 && entry.kind != 3 && entry.kind != 4 && entry.poster.width == 0 && line.artwork-retries < 40;
+                        triggered => { line.artwork-retries += 1; TimelineBridge.request-artwork(entry.index, entry.index + 1); }
                     }
                 }
             }

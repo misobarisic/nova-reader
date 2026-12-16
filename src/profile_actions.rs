@@ -2,6 +2,7 @@
 //! the startup picker. Durable identity and storage live in `crate::profiles`;
 //! this module only reconciles the screen with a selection change.
 use super::*;
+use crate::perf::OnUi;
 use crate::{ProfileRow, ProfilesBridge, profiles};
 
 /// The untouched default is stored as "Default" and translated when shown.
@@ -139,7 +140,7 @@ impl Controller {
                 .and_then(|_| {
                     crate::sync::apply_remote(&services.domain).map_err(|e| e.to_string())
                 });
-            let _ = weak.upgrade_in_event_loop(move |ui| {
+            let _ = weak.on_ui(move |ui| {
                 if let Err(error) = published.and(projected) {
                     ui.set_status(
                         format!("{}: {error}", text::tr("Could not apply synced changes")).into(),

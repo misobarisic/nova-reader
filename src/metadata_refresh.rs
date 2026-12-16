@@ -418,7 +418,7 @@ fn deadline(id: &SeriesId) -> Option<i64> {
 fn defer(id: &SeriesId, until: i64) {
     let _guard = DEADLINE_WRITES.lock().unwrap_or_else(|e| e.into_inner());
     if let Err(error) = nova_storage::try_set_str(&key(id), &until.to_string()) {
-        eprintln!("Nova Reader: could not save metadata refresh deadline: {error}");
+        tracing::warn!("could not save metadata refresh deadline: {error}");
     }
 }
 fn reserve_retry(id: &SeriesId, wall_now: i64) -> bool {
@@ -432,7 +432,7 @@ fn reserve_retry(id: &SeriesId, wall_now: i64) -> bool {
         &key(id),
         &wall_now.saturating_add(FAILURE_INTERVAL).to_string(),
     ) {
-        eprintln!("Nova Reader: could not reserve metadata refresh: {error}");
+        tracing::warn!("could not reserve metadata refresh: {error}");
         return false;
     }
     true

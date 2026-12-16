@@ -255,7 +255,7 @@ pub(super) fn platform(ui: &AppWindow) {
         prefs.keep_awake,
         prefs.cutout,
     ) {
-        eprintln!("Nova Reader: {error}");
+        tracing::warn!("{error}");
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -610,9 +610,7 @@ impl Controller {
         }
         self.publish_reader_controls(ui);
         self.request_images(ui, index);
-        if let Err(error) = crate::sync_settings::refresh_metadata(ui) {
-            ui.set_status(error.into());
-        }
+        crate::sync_settings::refresh_metadata_in_background(ui);
         platform(ui);
     }
 
@@ -875,32 +873,49 @@ impl Controller {
                     (p.chapter, p.anchor)
                 });
                 if let Some((chapter, anchor)) = point {
-                    let mut bookmarked = false;
-                    match self.services.domain.update(|s| {
-                        if s.bookmarks.iter().any(|b| b.chapter == chapter) {
-                            s.bookmarks.retain(|b| b.chapter != chapter);
-                        } else {
-                            s.bookmarks.push(Bookmark {
-                                chapter: chapter.clone(),
-                                anchor: anchor.clone(),
-                                note: String::new(),
-                            });
-                            bookmarked = true;
-                        }
-                        Ok(())
-                    }) {
-                        Ok(()) => {
-                            if let Some(reader) = self.view().reader.as_mut() {
+                    // Saved on the domain writer, off the page being read.
+                    let bookmarked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    let set = bookmarked.clone();
+                    let edited = chapter.clone();
+                    self.write_domain(
+                        ui,
+                        reader_domain::UpdateKind::Local,
+                        move |s| {
+                            if s.bookmarks.iter().any(|b| b.chapter == edited) {
+                                s.bookmarks.retain(|b| b.chapter != edited);
+                            } else {
+                                s.bookmarks.push(Bookmark {
+                                    chapter: edited,
+                                    anchor,
+                                    note: String::new(),
+                                });
+                                set.store(true, std::sync::atomic::Ordering::Release);
+                            }
+                            Ok(())
+                        },
+                        move |app, ui, result| match result {
+                            Ok(()) => {
+                                let bookmarked =
+                                    bookmarked.load(std::sync::atomic::Ordering::Acquire);
+                                let mut view = app.view();
+                                let Some(reader) = view.reader.as_mut() else {
+                                    return;
+                                };
                                 if bookmarked {
-                                    reader.bookmarked_chapters.insert(chapter);
+                                    reader.bookmarked_chapters.insert(chapter.clone());
                                 } else {
                                     reader.bookmarked_chapters.remove(&chapter);
                                 }
+                                // The toggle shows the chapter now on screen.
+                                let current = reader.progress_record().chapter == chapter;
+                                drop(view);
+                                if current {
+                                    ui.set_reader_bookmarked(bookmarked);
+                                }
                             }
-                            ui.set_reader_bookmarked(bookmarked);
-                        }
-                        Err(e) => ui.set_status(error(e).into()),
-                    }
+                            Err(message) => ui.set_status(message.into()),
+                        },
+                    );
                 }
             }
             "screencap" => {

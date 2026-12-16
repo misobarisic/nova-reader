@@ -1,5 +1,6 @@
 //! Immediate reader route; preparation, persistence barriers and metadata stay on workers.
 use super::*;
+use crate::perf::OnUi;
 
 /// Ascending natural reading order: numeric chapter numbers first, then the
 /// source-provided order for unnumbered or equal chapters. Never trust
@@ -85,7 +86,7 @@ fn prepare_inventory(
         .cloned();
     let completed = progress.as_ref().is_some_and(|p| p.completed);
     if let Err(error) = crate::reader_settings::load_series(&chapter.series) {
-        eprintln!("Nova Reader: reader settings unavailable: {error}");
+        tracing::warn!("reader settings unavailable: {error}");
     }
     let mode_choice = reader_modes::load(
         &chapter.series,
@@ -285,7 +286,7 @@ impl Controller {
                     cancel.check().map_err(error)?;
                     reader_engine::with_current_limits(|| prepare(&app, chapter, &cancel))
                 });
-            let _ = weak.upgrade_in_event_loop(move |ui| {
+            let _ = weak.on_ui(move |ui| {
                 if app.generation.load(Ordering::Acquire) != generation || app.view().section != 6 {
                     return;
                 }

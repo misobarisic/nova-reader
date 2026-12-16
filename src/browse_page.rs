@@ -3,6 +3,7 @@
 //! window's existing Browse properties alias the bridge, so the catalogue's
 //! paging, filters and back navigation keep their paths in `app.rs`.
 use super::*;
+use crate::perf::OnUi;
 use nova_reader_ui::{BrowseBridge, FilterGroup, PageMenuItem, SearchSection, SourceRow};
 use reader_sources::CancelToken;
 use std::collections::VecDeque;
@@ -341,7 +342,7 @@ impl Controller {
                         return;
                     }
                     let app = app.clone();
-                    let _ = weak.upgrade_in_event_loop(move |ui| {
+                    let _ = weak.on_ui(move |ui| {
                         app.global_result(&ui, generation, index, result);
                     });
                 }

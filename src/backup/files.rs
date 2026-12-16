@@ -263,7 +263,7 @@ impl Outcome {
     pub(crate) fn discard(&self, services: &Services) {
         for chapter in &self.created {
             if let Err(error) = services.downloads.remove(chapter) {
-                eprintln!(
+                tracing::warn!(
                     "Nova Reader restore: could not discard {}: {error}",
                     chapter.local_id
                 );

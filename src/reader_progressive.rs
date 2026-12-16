@@ -1,6 +1,7 @@
 //! Provisional JPEG XL pixels. Only the ordinary strict completion owns loaded
 //! state, retention, checkpoints and cache publication.
 use super::*;
+use crate::perf::OnUi;
 use std::time::{Duration, Instant};
 
 // At most a resident, pending and conversion copy (plus the renderer's previous
@@ -84,7 +85,7 @@ impl Mailbox {
         let mailbox = self.clone();
         if self
             .ui
-            .upgrade_in_event_loop(move |ui| {
+            .on_ui(move |ui| {
                 let frame = {
                     let mut pending = mailbox.pending.lock().unwrap_or_else(|e| e.into_inner());
                     if pending.stopped {
@@ -197,7 +198,7 @@ impl Cleanup {
     pub(super) fn clear(self) {
         let mailbox = self.0;
         let ui = mailbox.ui.clone();
-        let _ = ui.upgrade_in_event_loop(move |ui| {
+        let _ = ui.on_ui(move |ui| {
             let Some(owner) = mailbox.app.upgrade() else {
                 return;
             };

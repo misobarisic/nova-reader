@@ -823,13 +823,20 @@ impl Controller {
             "remove-session" => {
                 // One domain update removes every read of the session.
                 let chapters = self.timeline_chapters(index);
-                if let Err(e) = self.services.domain.update(|state| {
-                    state.history.retain(|h| !chapters.contains(&h.chapter));
-                    Ok(())
-                }) {
-                    ui.set_status(error(e).into());
-                }
-                self.render(ui);
+                self.write_domain(
+                    ui,
+                    reader_domain::UpdateKind::Local,
+                    move |state| {
+                        state.history.retain(|h| !chapters.contains(&h.chapter));
+                        Ok(())
+                    },
+                    |app, ui, result| {
+                        if let Err(message) = result {
+                            ui.set_status(message.into());
+                        }
+                        app.render(ui);
+                    },
+                );
             }
             _ => {
                 // Per-chapter actions keep their existing paths.

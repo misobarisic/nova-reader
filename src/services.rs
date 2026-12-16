@@ -291,7 +291,7 @@ impl Services {
             &id,
             dto.presentation.as_deref(),
         ) {
-            eprintln!("Nova Reader: could not save content presentation hint: {error}");
+            tracing::warn!("could not save content presentation hint: {error}");
         }
         Self::series_domain(id, dto)
     }
@@ -302,7 +302,7 @@ impl Services {
         if let Err(error) =
             crate::content_presentation::Settings::record_hint(&id, dto.presentation.as_deref())
         {
-            eprintln!("Nova Reader: could not save content presentation hint: {error}");
+            tracing::warn!("could not save content presentation hint: {error}");
         }
         Self::series_domain(id, dto)
     }

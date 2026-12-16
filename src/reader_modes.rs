@@ -116,8 +116,8 @@ pub fn load(series: &SeriesId, legacy: Option<ReadingMode>) -> Result<ModeChoice
         return match serde_json::from_str::<Record>(&raw) {
             Ok(record) if record.schema_version == 1 => Ok(record.choice),
             _ => {
-                eprintln!(
-                    "Nova Reader: invalid reader mode preference; preserving record and using Default"
+                tracing::warn!(
+                    "invalid reader mode preference; preserving record and using Default"
                 );
                 Ok(ModeChoice::Default)
             }
@@ -128,9 +128,7 @@ pub fn load(series: &SeriesId, legacy: Option<ReadingMode>) -> Result<ModeChoice
         if write(series, choice).is_err() {
             // The old library record is already durable. Failure to migrate
             // its representation must not prevent offline chapter reading.
-            eprintln!(
-                "Nova Reader: could not migrate reader mode; keeping the saved library preference"
-            );
+            tracing::warn!("could not migrate reader mode; keeping the saved library preference");
         }
         return Ok(choice);
     }

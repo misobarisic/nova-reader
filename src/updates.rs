@@ -139,7 +139,7 @@ mod imp {
 
         fn open_url(&self, url: &str) {
             if let Err(error) = crate::browser::open_browser(url) {
-                eprintln!("Nova Reader: could not open release: {error}");
+                tracing::warn!("could not open release: {error}");
             }
         }
 

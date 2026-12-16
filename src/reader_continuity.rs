@@ -1,6 +1,7 @@
 //! Chapter metadata prefetch and bounded, in-place reader page-model growth.
 //! Encoded pixels still flow through the existing image worker and its budgets.
 use super::*;
+use crate::perf::OnUi;
 
 const MAX_SEGMENTS: usize = 3;
 /// How close to a chapter edge its neighbour's metadata starts loading. Pixel
@@ -582,7 +583,7 @@ impl Controller {
             cancel.clone(),
             Box::new(move || {
                 let result = prepare_chapter(&services, chapter.clone(), title, &cancel);
-                let _ = weak.upgrade_in_event_loop(move |ui| {
+                let _ = weak.on_ui(move |ui| {
                     let Some(app) = app.upgrade() else {
                         return;
                     };

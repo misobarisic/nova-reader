@@ -749,7 +749,7 @@ mod tests {
                     Some(pixels) => assert!(*pixels == image.pixels, "cached pixels must match"),
                 }
             }
-            eprintln!(
+            tracing::warn!(
                 "editor_refresh cached={cached} ms={timings:.1?} mean={:.1}",
                 timings.iter().sum::<f64>() / 5.
             );
@@ -827,7 +827,7 @@ mod tests {
                         times.push(started.elapsed().as_secs_f64() * 1000.);
                         capture.viewport.y += 200.;
                     }
-                    eprintln!(
+                    tracing::warn!(
                         "capture_refresh 720x{height} {name} scale={scale:?}: first {:.1} ms, later mean {:.1} ms, decodes {}",
                         times[0],
                         times[1..].iter().sum::<f64>() / 4.,
@@ -951,7 +951,7 @@ mod tests {
         }
         let after = started.elapsed();
         assert_eq!(transport.reads.load(Ordering::Acquire), 4);
-        eprintln!(
+        tracing::warn!(
             "capture compositor open/preview/native export, 20 ms fixture request: uncached {before:?}, session reuse {after:?}; requests 3 -> 1"
         );
     }

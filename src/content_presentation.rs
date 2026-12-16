@@ -81,7 +81,7 @@ fn read(series: &SeriesId) -> Result<Settings, String> {
     match serde_json::from_str::<Record>(&raw) {
         Ok(record) if record.schema_version == 1 => Ok(record.settings),
         _ => {
-            eprintln!("Nova Reader: invalid content presentation record; using Default");
+            tracing::warn!("invalid content presentation record; using Default");
             Ok(Settings::default())
         }
     }

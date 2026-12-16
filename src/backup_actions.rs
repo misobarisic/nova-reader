@@ -3,6 +3,7 @@
 //! `crate::backup`; this module only turns clicks into calls and results into
 //! rows, and reconciles the screen after data changed under it.
 use super::*;
+use crate::perf::OnUi;
 use crate::{
     BackupBridge, BackupMapping, BackupOption,
     backup::{
@@ -312,7 +313,7 @@ fn run<T: Send + 'static>(
     let (weak, app, state) = (ui.as_weak(), app.clone(), state.clone());
     profiles::spawn(move || {
         let result = work(&services);
-        let _ = weak.upgrade_in_event_loop(move |ui| {
+        let _ = weak.on_ui(move |ui| {
             let bridge = ui.global::<BackupBridge>();
             bridge.set_busy(false);
             let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
@@ -334,7 +335,7 @@ fn size_label(bytes: u64) -> String {
 /// Everything on screen and in memory that a restore may have changed.
 fn refresh_after(app: &Arc<Controller>, ui: &AppWindow) {
     if let Err(error) = crate::reader_settings::init() {
-        eprintln!("Nova Reader: could not read reader settings after a restore: {error}");
+        tracing::warn!("could not read reader settings after a restore: {error}");
     }
     app.reset_profile_view(ui);
     app.publish_profiles(ui);
@@ -413,7 +414,7 @@ fn start_export(
                 ui.global::<BackupBridge>().set_busy(true);
                 crate::android_documents::export_backup(staged_file, move |result| {
                     let _ = std::fs::remove_file(cleanup);
-                    let _ = weak.upgrade_in_event_loop(move |ui| {
+                    let _ = weak.on_ui(move |ui| {
                         let bridge = ui.global::<BackupBridge>();
                         bridge.set_busy(false);
                         bridge.set_status(
@@ -628,7 +629,7 @@ pub(super) fn wire(app: &Arc<Controller>, ui: &AppWindow) {
             crate::android_documents::pick_import(
                 crate::android_documents::ImportKind::BackupFile,
                 move |result| {
-                    let _ = weak.upgrade_in_event_loop(move |ui| match result {
+                    let _ = weak.on_ui(move |ui| match result {
                         Ok(path) => start_open(&app, &ui, &state, path),
                         Err(e) if text::is_user_cancel(&e) => {}
                         Err(e) => ui

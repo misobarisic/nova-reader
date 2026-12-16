@@ -8,6 +8,7 @@
 use super::*;
 use crate::capture_settings::{CaptureFormat, CapturePreferences, SaveSourcePreference};
 use crate::page_inventory::ResourceKind;
+use crate::perf::OnUi;
 use crate::reader_export::{ExportImage, PageFacts};
 use slint::SharedString;
 
@@ -451,7 +452,7 @@ pub(super) fn resolve_simple_detail(app: &Arc<Controller>, ui: &AppWindow, index
     crate::profiles::spawn(move || {
         let detail = target.simple_detail(&plan, &cancel);
         let current = target.current.clone();
-        let _ = weak.upgrade_in_event_loop(move |ui| {
+        let _ = weak.on_ui(move |ui| {
             if current() && ui.get_reader_context_visible() && ui.get_reader_context_page() == index
             {
                 ui.set_reader_context_save_detail(detail.into());
@@ -490,7 +491,7 @@ pub(super) fn open_sheet(app: &Arc<Controller>, ui: &AppWindow, state: &SheetSta
     let prefer_cached = preferences.save_source == SaveSourcePreference::PreferCached;
     crate::profiles::spawn(move || {
         let choices = target.choices(&cancel);
-        let _ = weak.upgrade_in_event_loop(move |ui| {
+        let _ = weak.on_ui(move |ui| {
             let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
             let Some(sheet) = guard.as_mut().filter(|sheet| {
                 sheet.index == index && sheet.page_id == target.page_id && (sheet.current)()

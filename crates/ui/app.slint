@@ -1,6 +1,8 @@
 export { SettingsSync, SettingSyncInfo } from "settings-sync.slint";
 import { SettingSyncBadge } from "settings-sync.slint";
 import { ProfilesBridge } from "profiles.slint";
+import { LogsBridge, LogsPanel } from "logs.slint";
+export { LogsBridge } from "logs.slint";
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 import { Spinner } from "std-widgets.slint";
 import { Theme, Cinema, Anim, SettingsStyle, ControlInput, SliderGesture } from "@NovaUiShared";
@@ -79,9 +81,14 @@ export { SettingRow } from "@NovaUiShared";
 import { SettingRow } from "@NovaUiShared";
 
 export component AppWindow inherits Window {
+    // Closing the Logs page hands focus back to More, which opened it.
+    private property <bool> logs-open: LogsBridge.open;
+    changed logs-open => { if !self.logs-open { more-page.focus_shell(); } }
     title: "Nova Reader";
     in-out property <bool> touch-menus <=> ControlInput.touch-feedback;
     in property <string> app-version;
+    in property <string> last-exit-title;
+    in property <string> last-exit-detail;
     in-out property <[OverviewTile]> overview-tiles;
     in-out property <string> overview-title;
     in-out property <string> overview-subtitle;
@@ -465,9 +472,11 @@ export component AppWindow inherits Window {
     private property <bool> reader-gallery-committing;
     animate reader-page-opacity { duration: root.reader-page-motion && ReaderSettings.page-animations ? 150ms : 0ms; easing: ease-out; }
     public function animate-reader-page() { if root.reading-mode != 0 && ReaderSettings.page-animations && !root.reader-gallery-committing { root.reader-page-motion = false; root.reader-page-entered = false; reader-page-animation-timer.start(); } }
-    reader-page-animation-timer := Timer { interval: 16ms; triggered => { root.reader-page-motion = true; root.reader-page-entered = true; } }
+    // One-shot: a Slint Timer runs from creation unless told otherwise, and
+    // these two woke the app 60 + 10 times a second for the whole session.
+    reader-page-animation-timer := Timer { interval: 16ms; running: false; triggered => { self.stop(); root.reader-page-motion = true; root.reader-page-entered = true; } }
     public function flash-reader-page() { if ReaderSettings.page-flash { root.reader-flash-active = true; reader-flash-timer.restart(); } }
-    reader-flash-timer := Timer { interval: 100ms; triggered => { root.reader-flash-active = false; } }
+    reader-flash-timer := Timer { interval: 100ms; running: false; triggered => { self.stop(); root.reader-flash-active = false; } }
     in-out property <float> zoom: 1;
     in property <bool> can-previous;
     in property <bool> can-next;
@@ -1583,6 +1592,7 @@ export component AppWindow inherits Window {
                             visible: root.section == 4 || (root.section >= 9 && root.section <= 22) || root.section == 24;
                             section: root.section; narrow: root.mobile-ui;
                             app-version: root.app-version; status: root.status;
+                            last-exit-title: root.last-exit-title; last-exit-detail: root.last-exit-detail;
                             license-text-chunks: root.license-text-chunks;
                             license-sources: root.license-sources;
                             about-licenses-open <=> root.about-licenses-open;
@@ -1840,6 +1850,11 @@ export component AppWindow inherits Window {
         safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
         safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
         choice(index) => { root.resolve-download-confirm(index); }
+    }
+    if LogsBridge.open: LogsPanel {
+        width: root.width; height: root.height;
+        safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
+        safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
     }
     if root.update-dialog-shown: UpdateDialog {
         width: 100%; height: 100%;

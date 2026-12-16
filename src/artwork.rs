@@ -1,4 +1,5 @@
 //! Bounded cover loading. Only the event-loop publication creates Slint images.
+use crate::perf::OnUi;
 use crate::{AppWindow, services::Services};
 use nova_reader_ui::backend_text as text;
 use reader_domain::Series;
@@ -463,7 +464,7 @@ impl Drop for ArtworkLoader {
                 images.borrow_mut().remove(&id);
             });
         } else {
-            let _ = self.ui.upgrade_in_event_loop(move |_| {
+            let _ = self.ui.on_ui(move |_| {
                 UI_IMAGES.with(|images| {
                     images.borrow_mut().remove(&id);
                 });
@@ -538,7 +539,7 @@ fn start_fetch_workers(
                     let write_task = task.clone();
                     let publish_shared = shared.clone();
                     let (acknowledge, receipt) = mpsc::sync_channel(1);
-                    let _ = ui.upgrade_in_event_loop(move |ui| {
+                    let _ = ui.on_ui(move |ui| {
                         // At most one small decoded completion per fetch worker.
                         let _receipt = Completion(acknowledge);
                         if !publish_shared.current(&task) {
@@ -616,7 +617,7 @@ fn start_cache_worker(
                     let usage = cache_usage(&encoded);
                     let shared = worker_shared.clone();
                     let status = maintenance_status.clone();
-                    let _ = ui.upgrade_in_event_loop(move |ui| {
+                    let _ = ui.on_ui(move |ui| {
                         if shared
                             .maintenance
                             .lock()
@@ -1536,7 +1537,7 @@ impl nova_cache::gc::Backend for ArtworkBackend {
         self.shared.queue_maintenance(false);
     }
     fn failed(&self, error: &std::io::Error) {
-        eprintln!("artwork cache maintenance failed: {error}");
+        tracing::warn!("artwork cache maintenance failed: {error}");
     }
 }
 
@@ -1747,7 +1748,7 @@ mod tests {
             !shared.cache_writes.lock().unwrap().pending.is_empty(),
             "unprocessed optional cache writes cannot block the grid"
         );
-        eprintln!(
+        tracing::warn!(
             "8 neutral posters with40ms transport: serial {serial:?}, concurrent fast-card paint {:?}, peak requests {}",
             fast_ready.get().unwrap(),
             transport.peak.load(Ordering::Acquire)
@@ -2989,7 +2990,7 @@ mod tests {
             assert!(image.size().width <= 460 && image.size().height <= 690);
             assert!(loader.cached_image(&item).is_some());
             assert!(shared.requests.lock().unwrap().failed.is_empty());
-            eprintln!(
+            tracing::warn!(
                 "{mode} {label} poster decoded and published: {}x{}",
                 image.size().width,
                 image.size().height

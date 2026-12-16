@@ -106,7 +106,7 @@ impl ProgressWriter {
                     match command {
                         Command::Wake => {
                             if let Err(error) = result {
-                                eprintln!("Nova Reader: could not save reading position: {error}");
+                                tracing::warn!("could not save reading position: {error}");
                             }
                         }
                         Command::Barrier(ack) => {
@@ -114,7 +114,7 @@ impl ProgressWriter {
                         }
                         Command::Stop => {
                             if let Err(error) = result {
-                                eprintln!("Nova Reader: final reading checkpoint failed: {error}");
+                                tracing::warn!("final reading checkpoint failed: {error}");
                             }
                             break;
                         }

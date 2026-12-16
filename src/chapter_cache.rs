@@ -80,7 +80,7 @@ impl gc::Backend for Backend {
         }
     }
     fn failed(&self, error: &io::Error) {
-        eprintln!("Nova Reader chapter cache: {error}");
+        tracing::warn!("Nova Reader chapter cache: {error}");
     }
 }
 #[derive(Clone)]

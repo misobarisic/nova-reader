@@ -1,5 +1,6 @@
 //! Reader's event-loop adapter for the shared sync settings surface.
 //! Endpoint setup, shutdown, projection and clipboard I/O stay on workers.
+use crate::perf::OnUi;
 use crate::{
     AppWindow, ReaderSyncSettings, SyncInspectorRow, SyncInvite, SyncPeer, services::Services,
 };
@@ -74,9 +75,7 @@ impl SyncController {
             nova_sync::request_local_sync();
             if let Some(controller) = weak.upgrade() {
                 let next = controller.clone();
-                let _ = controller
-                    .ui
-                    .upgrade_in_event_loop(move |ui| next.refresh_status(&ui));
+                let _ = controller.ui.on_ui(move |ui| next.refresh_status(&ui));
             }
         });
 
@@ -215,7 +214,7 @@ impl SyncController {
                 crate::android_sync::scan_invite(move |result| {
                     if let Some(controller) = weak.upgrade() {
                         let next = controller.clone();
-                        let _ = controller.ui.upgrade_in_event_loop(move |ui| match result {
+                        let _ = controller.ui.on_ui(move |ui| match result {
                             Ok(ticket) => next.join(&ui, &ticket),
                             // Backing out of the camera is a choice, not a failure.
                             Err(error) if text::is_user_cancel(&error) => {}
@@ -332,7 +331,7 @@ impl SyncController {
             let valid = || valid_start(&weak, generation);
             let result = nova_sync::foreground_engine_guarded(valid, restart);
             let next = controller.clone();
-            let _ = controller.ui.upgrade_in_event_loop(move |ui| {
+            let _ = controller.ui.on_ui(move |ui| {
                 if !valid_start(&Arc::downgrade(&next), generation) {
                     return;
                 }
@@ -361,7 +360,7 @@ impl SyncController {
         engine.set_pair_callback(Arc::new(move |event| {
             if let Some(controller) = weak.upgrade() {
                 let next = controller.clone();
-                let _ = controller.ui.upgrade_in_event_loop(move |ui| {
+                let _ = controller.ui.on_ui(move |ui| {
                     next.pair_event(&ui, event, generation);
                 });
             }
@@ -420,10 +419,16 @@ impl SyncController {
         if ui.get_section() == 20 || ui.global::<crate::ReaderSettingsSync>().get_open() {
             self.refresh_status(ui);
         }
+        // try_lock: a save or a sync exchange holds this store while it
+        // clones and commits it. Waiting here held the UI thread (input and
+        // page drawing) on every such commit; the next tick looks again.
         let pending = nova_sync::local_store().ok().is_some_and(|owner| {
-            owner
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
+            let store = match owner.try_lock() {
+                Ok(store) => store,
+                Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+                Err(std::sync::TryLockError::WouldBlock) => return false,
+            };
+            store
                 .pending_domains()
                 .iter()
                 .any(|domain| crate::sync::handles_projection_domain(domain))
@@ -455,16 +460,22 @@ impl SyncController {
         let controller = self.clone();
         let generation = self.generation.load(Ordering::Acquire);
         std::thread::spawn(move || {
+            // Whether this pass carried settings. `refresh_ui` re-reads every
+            // preference document and rewires its editor on the UI thread;
+            // most batches are reading progress and need none of it.
+            let mut settings = false;
             let result = loop {
                 controller.pending.store(false, Ordering::Release);
-                let result = nova_sync::flush_persistence()
-                    .and_then(|_| crate::sync::apply_remote(&controller.services.domain));
+                let result = nova_sync::flush_persistence().and_then(|_| {
+                    settings |= settings_pending();
+                    crate::sync::apply_remote(&controller.services.domain)
+                });
                 if result.is_err() || !controller.pending.load(Ordering::Acquire) {
                     break result;
                 }
             };
             let next = controller.clone();
-            let published = controller.ui.upgrade_in_event_loop(move |ui| {
+            let published = controller.ui.on_ui(move |ui| {
                 next.projecting.store(false, Ordering::Release);
                 if !current_generation(&next, generation) {
                     if next.pending.load(Ordering::Acquire) && !next.closed.load(Ordering::Acquire)
@@ -491,7 +502,7 @@ impl SyncController {
                 }
                 match result {
                     Ok(()) => {
-                        if let Err(error) = crate::sync_settings::refresh_ui(&ui) {
+                        if settings && let Err(error) = crate::sync_settings::refresh_ui(&ui) {
                             next.notice(&ui, "Could not apply synced settings", &error);
                         }
                         (next.refresh)(&ui);
@@ -528,7 +539,7 @@ impl SyncController {
         std::thread::spawn(move || {
             let result = crate::sync_addons::reconcile(&controller.services, cancel);
             let next = controller.clone();
-            let published = controller.ui.upgrade_in_event_loop(move |ui| {
+            let published = controller.ui.on_ui(move |ui| {
                 next.addon_busy.store(false, Ordering::Release);
                 if !current_generation(&next, generation) {
                     if !next.closed.load(Ordering::Acquire) && nova_sync::read_settings().enabled {
@@ -589,8 +600,24 @@ impl SyncController {
         }
     }
 
-    fn refresh_status(&self, ui: &AppWindow) {
-        let settings = nova_sync::read_settings();
+    /// Redraw the Sync page. `peer_names` and `peer_last_seen` lock the
+    /// sync store, which every save and sync exchange holds while it
+    /// commits; with the page open the tick waited for that on the UI
+    /// thread. Read on a worker, draw the newest read here.
+    fn refresh_status(self: &Arc<Self>, ui: &AppWindow) {
+        #[cfg(test)]
+        self.apply_status(ui, read_status());
+        #[cfg(not(test))]
+        {
+            let _ = ui;
+            latest(&STATUS, self, read_status, |controller, ui, status| {
+                controller.apply_status(ui, status)
+            });
+        }
+    }
+
+    fn apply_status(self: &Arc<Self>, ui: &AppWindow, status: Status) {
+        let Status { settings, engine } = status;
         let global = ui.global::<ReaderSyncSettings>();
         global.set_sync_enabled(settings.enabled);
         // The field holds raw text while editing; overwriting it with the
@@ -602,40 +629,22 @@ impl SyncController {
         global.set_sync_local_discovery(settings.enable_local_discovery);
         global.set_sync_interval_index(interval_index(settings.interval_secs));
         global.set_sync_background(settings.background_enabled);
-        if let Some(engine) = nova_sync::engine().filter(|_| settings.enabled) {
-            let names = engine.peer_names();
-            let status = engine.status();
-            let peers = engine
-                .peers()
-                .into_iter()
-                .map(|id| {
-                    let mut last_seen = engine
-                        .peer_last_seen(&id)
-                        .map_or_else(|| text::tr("Never connected"), ago);
-                    if let Some(attempt) = status.peer_attempts.get(&id) {
-                        if attempt.in_flight {
-                            last_seen = text::tr("Syncing…");
-                        } else if attempt.last_error.is_some() {
-                            last_seen = text::tr("Waiting to retry");
-                        }
-                    }
-                    SyncPeer {
-                        name: names.get(&id).cloned().unwrap_or_default().into(),
-                        id: id.into(),
-                        last_seen: last_seen.into(),
-                    }
-                })
-                .collect::<Vec<_>>();
-            global.set_sync_identity(engine.identity().into());
+        if let Some(EngineStatus {
+            identity,
+            status,
+            peers,
+            invites,
+        }) = engine
+        {
+            global.set_sync_identity(identity.into());
             global.set_sync_peers(reuse_model(global.get_sync_peers(), peers));
-            let invites = engine.invites();
             let shown = self
                 .shown_invite
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .clone();
             // Expired or cancelled elsewhere: the ticket would no longer pair.
-            if shown.is_some_and(|id| !invites.iter().any(|i| i.id == id)) {
+            if shown.is_some_and(|id| !invites.contains(&id)) {
                 self.clear_invite(ui);
                 global.set_sync_link_notice("".into());
             }
@@ -643,7 +652,7 @@ impl SyncController {
                 global.get_sync_invites(),
                 invites
                     .into_iter()
-                    .map(|i| SyncInvite { id: i.id.into() })
+                    .map(|id| SyncInvite { id: id.into() })
                     .collect(),
             ));
             let mut rendered = status_text(&status);
@@ -670,7 +679,7 @@ impl SyncController {
                 ));
             }
             global.set_sync_status(rendered.into());
-            if let Some(peer) = engine.take_removed_notice() {
+            if let Some(peer) = nova_sync::engine().and_then(|e| e.take_removed_notice()) {
                 self.notice(ui, "A device removed this connection", &peer);
             }
         } else {
@@ -683,53 +692,42 @@ impl SyncController {
                 "".into()
             });
         }
-        if let Err(error) = crate::sync_settings::refresh_metadata(ui) {
-            self.notice(ui, "Could not read sync status", &error);
-        }
+        crate::sync_settings::refresh_metadata_in_background(ui);
         if global.get_sync_inspector_active() {
             self.inspector(ui);
         }
     }
 
-    fn inspector(&self, ui: &AppWindow) {
-        let Ok(owner) = nova_sync::local_store() else {
-            return;
-        };
-        let store = owner.lock().unwrap_or_else(|e| e.into_inner());
-        let pending = store.pending_domains();
-        let digest = store.digest();
-        let rows = store
-            .domains()
-            .into_iter()
-            .map(|domain| {
-                let total = digest.get(&domain).map_or(0, |rows| rows.len());
-                let live = store.records(&domain).len();
-                SyncInspectorRow {
-                    title: domain.clone().into(),
-                    detail: format!(
-                        "{live} {} · {} {}",
-                        text::tr("records"),
-                        total.saturating_sub(live),
-                        text::tr("retained deletions")
-                    )
-                    .into(),
-                    status: text::tr(if pending.contains(&domain) {
-                        "Pending local application"
-                    } else {
-                        "Applied locally; peer delivery is unknown"
-                    })
-                    .into(),
-                }
-            })
-            .collect::<Vec<_>>();
-        let global = ui.global::<ReaderSyncSettings>();
-        global.set_sync_inspector_rows(reuse_model(global.get_sync_inspector_rows(), rows));
-        let query = global.get_sync_inspector_query().to_lowercase();
-        let chapters = inspector_chapters(store.records(&crate::sync::domain("resume")), &query);
-        global.set_sync_inspector_episodes(reuse_model(
-            global.get_sync_inspector_episodes(),
-            chapters,
-        ));
+    /// The inspector reads the whole sync store under its lock: on a worker.
+    fn inspector(self: &Arc<Self>, ui: &AppWindow) {
+        let query = ui
+            .global::<ReaderSyncSettings>()
+            .get_sync_inspector_query()
+            .to_lowercase();
+        #[cfg(test)]
+        if let Some(rows) = read_inspector(&query) {
+            apply_inspector(ui, rows);
+        }
+        #[cfg(not(test))]
+        {
+            *INSPECTOR_QUERY.lock().unwrap_or_else(|e| e.into_inner()) = query;
+            latest(
+                &INSPECTOR,
+                self,
+                || {
+                    let query = INSPECTOR_QUERY
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .clone();
+                    read_inspector(&query)
+                },
+                |_, ui, rows| {
+                    if let Some(rows) = rows {
+                        apply_inspector(ui, rows);
+                    }
+                },
+            );
+        }
     }
 
     fn copy(self: &Arc<Self>, _ui: &AppWindow, value: &str) {
@@ -741,13 +739,176 @@ impl SyncController {
         copy_text(value, move |result| {
             if let Some(controller) = weak.upgrade() {
                 let next = controller.clone();
-                let _ = controller.ui.upgrade_in_event_loop(move |ui| match result {
+                let _ = controller.ui.on_ui(move |ui| match result {
                     Ok(()) => next.notice(&ui, "Copied", ""),
                     Err(error) => next.notice(&ui, "Could not copy", &error),
                 });
             }
         });
     }
+}
+
+/// Coalesces Sync page reads: one worker at a time, and a read is drawn
+/// only if no newer request came while it ran (the next read draws then),
+/// so an older read never puts back a value a newer one replaced.
+#[cfg(not(test))]
+struct Latest {
+    request: AtomicU64,
+    running: AtomicBool,
+}
+
+#[cfg(not(test))]
+static STATUS: Latest = Latest {
+    request: AtomicU64::new(0),
+    running: AtomicBool::new(false),
+};
+#[cfg(not(test))]
+static INSPECTOR: Latest = Latest {
+    request: AtomicU64::new(0),
+    running: AtomicBool::new(false),
+};
+#[cfg(not(test))]
+static INSPECTOR_QUERY: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+#[cfg(not(test))]
+fn latest<T: Send + 'static>(
+    gate: &'static Latest,
+    controller: &Arc<SyncController>,
+    read: fn() -> T,
+    draw: fn(&Arc<SyncController>, &AppWindow, T),
+) {
+    gate.request.fetch_add(1, Ordering::AcqRel);
+    if gate.running.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let controller = controller.clone();
+    let spawned = std::thread::Builder::new()
+        .name("reader-sync-status".into())
+        .spawn(move || {
+            loop {
+                let seen = gate.request.load(Ordering::Acquire);
+                let value = read();
+                let next = controller.clone();
+                let _ = controller.ui.on_ui(move |ui| {
+                    if gate.request.load(Ordering::Acquire) == seen {
+                        draw(&next, &ui, value);
+                    }
+                });
+                gate.running.store(false, Ordering::Release);
+                if gate.request.load(Ordering::Acquire) == seen
+                    || gate.running.swap(true, Ordering::AcqRel)
+                {
+                    break;
+                }
+            }
+        });
+    if spawned.is_err() {
+        gate.running.store(false, Ordering::Release);
+    }
+}
+
+/// Whether remote settings records wait to be applied (worker only: this
+/// locks the sync store). A failed read assumes they do.
+fn settings_pending() -> bool {
+    let Ok(owner) = nova_sync::local_store() else {
+        return true;
+    };
+    let store = owner.lock().unwrap_or_else(|e| e.into_inner());
+    store
+        .pending_domains()
+        .contains(&crate::sync_settings::domain())
+}
+
+/// What the Sync page shows; read off the UI thread.
+struct Status {
+    settings: nova_sync::SyncSettings,
+    engine: Option<EngineStatus>,
+}
+
+struct EngineStatus {
+    identity: String,
+    status: nova_sync::SyncStatus,
+    peers: Vec<SyncPeer>,
+    invites: Vec<String>,
+}
+
+fn read_status() -> Status {
+    let settings = nova_sync::read_settings();
+    let engine = nova_sync::engine()
+        .filter(|_| settings.enabled)
+        .map(|engine| {
+            let names = engine.peer_names();
+            let status = engine.status();
+            let peers = engine
+                .peers()
+                .into_iter()
+                .map(|id| {
+                    let mut last_seen = engine
+                        .peer_last_seen(&id)
+                        .map_or_else(|| text::tr("Never connected"), ago);
+                    if let Some(attempt) = status.peer_attempts.get(&id) {
+                        if attempt.in_flight {
+                            last_seen = text::tr("Syncing…");
+                        } else if attempt.last_error.is_some() {
+                            last_seen = text::tr("Waiting to retry");
+                        }
+                    }
+                    SyncPeer {
+                        name: names.get(&id).cloned().unwrap_or_default().into(),
+                        id: id.into(),
+                        last_seen: last_seen.into(),
+                    }
+                })
+                .collect::<Vec<_>>();
+            EngineStatus {
+                identity: engine.identity(),
+                invites: engine.invites().into_iter().map(|i| i.id).collect(),
+                status,
+                peers,
+            }
+        });
+    Status { settings, engine }
+}
+
+type InspectorRows = (Vec<SyncInspectorRow>, Vec<SyncInspectorRow>);
+
+fn read_inspector(query: &str) -> Option<InspectorRows> {
+    let owner = nova_sync::local_store().ok()?;
+    let store = owner.lock().unwrap_or_else(|e| e.into_inner());
+    let pending = store.pending_domains();
+    let digest = store.digest();
+    let rows = store
+        .domains()
+        .into_iter()
+        .map(|domain| {
+            let total = digest.get(&domain).map_or(0, |rows| rows.len());
+            let live = store.records(&domain).len();
+            SyncInspectorRow {
+                title: domain.clone().into(),
+                detail: format!(
+                    "{live} {} · {} {}",
+                    text::tr("records"),
+                    total.saturating_sub(live),
+                    text::tr("retained deletions")
+                )
+                .into(),
+                status: text::tr(if pending.contains(&domain) {
+                    "Pending local application"
+                } else {
+                    "Applied locally; peer delivery is unknown"
+                })
+                .into(),
+            }
+        })
+        .collect::<Vec<_>>();
+    let chapters = inspector_chapters(store.records(&crate::sync::domain("resume")), query);
+    Some((rows, chapters))
+}
+
+fn apply_inspector(ui: &AppWindow, (rows, chapters): InspectorRows) {
+    let global = ui.global::<ReaderSyncSettings>();
+    global.set_sync_inspector_rows(reuse_model(global.get_sync_inspector_rows(), rows));
+    global.set_sync_inspector_episodes(reuse_model(global.get_sync_inspector_episodes(), chapters));
 }
 
 /// Update `current` in place when it is already a `VecModel`, so a periodic
@@ -844,7 +1005,7 @@ fn ago(stamp: u64) -> String {
     let seconds = crate::services::now().max(0) as u64;
     ago_elapsed(seconds.saturating_sub(stamp))
 }
-fn ago_elapsed(elapsed: u64) -> String {
+pub(crate) fn ago_elapsed(elapsed: u64) -> String {
     if elapsed < 60 {
         text::tr("Just now")
     } else if elapsed < 3600 {

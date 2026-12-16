@@ -106,6 +106,30 @@ fn plural(n: u64, one: &'static str, few: &'static str, many: &'static str) -> &
 
 /// Croatian for a fixed backend-built string; unknown keys stay English.
 /// Returns an owned string so callers can keep composing it.
+/// The Logs page header: how many lines it shows and the file.
+pub fn logs_summary(lines: usize, path: &str) -> String {
+    if croatian() {
+        let n = lines as u64;
+        format!(
+            "{} {lines} {} · {path}",
+            plural(n, "Posljednji", "Posljednja", "Posljednjih"),
+            plural(n, "redak", "retka", "redaka"),
+        )
+    } else if lines == 1 {
+        format!("Last line · {path}")
+    } else {
+        format!("Last {lines} lines · {path}")
+    }
+}
+
+pub fn logs_folder_opened(path: &str) -> String {
+    if croatian() {
+        format!("Mapa zapisnika otvorena: {path}")
+    } else {
+        format!("Log folder opened: {path}")
+    }
+}
+
 pub fn tr(message: &str) -> String {
     if croatian() {
         croatian_text(message).unwrap_or(message).to_owned()
@@ -116,6 +140,20 @@ pub fn tr(message: &str) -> String {
 
 fn croatian_text(english: &str) -> Option<&'static str> {
     Some(match english {
+        // ---- Logs page and About's last exit (ported from Nova) ----------
+        "Log copied." => "Zapisnik je kopiran.",
+        "Could not copy the log." => "Nije moguće kopirati zapisnik.",
+        "No app can share the log." => "Nijedna aplikacija ne može podijeliti zapisnik.",
+        "Log cleared." => "Zapisnik je obrisan.",
+        "Could not clear the log." => "Nije moguće obrisati zapisnik.",
+        "Could not read the log." => "Nije moguće pročitati zapisnik.",
+        "Could not open the log folder." => "Nije moguće otvoriti mapu zapisnika.",
+        "Nova Reader log" => "Zapisnik aplikacije Nova Reader",
+        "Nova Reader crashed" => "Nova Reader se srušio",
+        "Nova Reader stopped responding" => "Nova Reader je prestao reagirati",
+        "The device ran low on memory" => "Uređaju je ponestalo memorije",
+        "Android closed Nova Reader" => "Android je zatvorio Nova Reader",
+        "Nova Reader closed unexpectedly" => "Nova Reader se neočekivano zatvorio",
         // ---- Fragments composed by callers --------------------------------
         " (disabled)" => " (onemogućeno)",
         "Ch." => "Pogl.",

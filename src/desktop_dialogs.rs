@@ -1,6 +1,7 @@
 //! Nova's native addon picker worker; only bounded bytes reach the installer.
 
 use crate::AppWindow;
+use crate::perf::OnUi;
 use nova_reader_ui::backend_text as text;
 use slint::ComponentHandle;
 
@@ -26,7 +27,7 @@ pub(crate) fn pick_zip(ui: &AppWindow, install: impl FnOnce(&AppWindow, Vec<u8>)
             return;
         };
         let status_window = weak.clone();
-        let _ = status_window.upgrade_in_event_loop(move |ui| {
+        let _ = status_window.on_ui(move |ui| {
             ui.set_status(text::tr("Reading addon ZIP…").into());
         });
         let result = (|| {
@@ -88,7 +89,7 @@ pub(crate) fn pick_path(
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let path = request.dialog();
-        let delivered = weak.upgrade_in_event_loop(move |ui| {
+        let delivered = weak.on_ui(move |ui| {
             ACTIVE.store(false, Ordering::Release);
             if let Some(path) = path {
                 selected(&ui, path);
@@ -107,7 +108,7 @@ fn deliver(
 ) {
     // The weak window is Reader's equivalent of Nova's current-root check:
     // an old dialog cannot install into a replacement application window.
-    let _ = weak.upgrade_in_event_loop(move |ui| {
+    let _ = weak.on_ui(move |ui| {
         ui.set_addon_zip_import_busy(false);
         match result {
             Ok(Some(bytes)) => install(&ui, bytes),

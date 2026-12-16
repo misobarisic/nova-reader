@@ -65,7 +65,7 @@ pub(crate) fn prepare_license_text(app: &AppWindow) {
         let chunks = match decode_license_catalog() {
             Ok(catalog) => license_text_chunks(&catalog),
             Err(error) => {
-                eprintln!("Nova Reader: could not decode bundled license catalog: {error}");
+                tracing::warn!("could not decode bundled license catalog: {error}");
                 return;
             }
         };

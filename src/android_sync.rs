@@ -37,7 +37,7 @@ pub(crate) fn schedule_background(enabled: bool) {
         )?;
         Ok(())
     }) {
-        eprintln!("Reader background sync schedule: {error}");
+        tracing::warn!("Reader background sync schedule: {error}");
     }
 }
 
@@ -53,7 +53,7 @@ pub(crate) fn set_network_observer(enabled: bool) {
         )?;
         Ok(())
     }) {
-        eprintln!("Reader sync network observer: {error}");
+        tracing::warn!("Reader sync network observer: {error}");
     }
 }
 

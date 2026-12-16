@@ -84,7 +84,7 @@ impl Monitor {
                 .spawn(move || monitor.watch())
             {
                 activity.watching = false;
-                eprintln!("Reader download notification worker: {error}");
+                tracing::warn!("Reader download notification worker: {error}");
             }
         }
         self.changed.notify_all();

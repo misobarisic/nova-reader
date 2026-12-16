@@ -76,6 +76,7 @@ forward_globals!(
     ImageLimitSettings,
     ImageStorageSettings,
     LibraryBridge,
+    LogsBridge,
     ProfilesBridge,
     ReaderSettings,
     ReaderSettingsSync,

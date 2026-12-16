@@ -1,5 +1,6 @@
 //! Thumbnail-only maintenance within the shared chapter cache namespace.
 use super::*;
+use crate::perf::OnUi;
 
 impl Controller {
     pub(super) fn thumbnail_cache_maintenance(self: &Arc<Self>, ui: &AppWindow, clear: bool) {
@@ -29,7 +30,7 @@ impl Controller {
             let (chapter_bytes, chapter_files) = cache.usage();
             let failed = cache.clone();
             if weak
-                .upgrade_in_event_loop(move |ui| {
+                .on_ui(move |ui| {
                     cache.maintenance_busy.store(false, Ordering::Release);
                     let settings = ui.global::<crate::ImageStorageSettings>();
                     settings.set_thumbnail_cache_busy(false);

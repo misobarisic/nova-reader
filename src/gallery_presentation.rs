@@ -1,6 +1,7 @@
 //! Gallery routing above the existing chapter and reader identities.
 use super::*;
 use crate::page_inventory::Inventory;
+use crate::perf::OnUi;
 
 fn load(
     services: &Services,
@@ -129,7 +130,10 @@ impl Controller {
                 view.section
             }
         };
-        self.flush();
+        // Queue the positions here; the gallery worker saves them before it
+        // reads (`load_gallery`), off the UI thread.
+        self.checkpoint_library();
+        self.checkpoint_progress();
         self.clear_overview_images(ui);
         let (generation, cancel) = self.invalidate();
         {
@@ -168,6 +172,9 @@ impl Controller {
         let services = self.services.clone();
         let weak = ui.as_weak();
         crate::profiles::spawn(move || {
+            if let Some(app) = owner.upgrade() {
+                app.save_queued();
+            }
             let mut series = request.series;
             if request.resolve_metadata
                 && let Ok(state) = services.domain.snapshot()
@@ -183,7 +190,7 @@ impl Controller {
                     load(&services, &series, request.chapter.as_ref(), &cancel)?;
                 Ok((groups, inventory))
             })();
-            let _ = weak.upgrade_in_event_loop(move |ui| {
+            let _ = weak.on_ui(move |ui| {
                 let Some(app) = owner.upgrade() else {
                     return;
                 };
@@ -471,7 +478,7 @@ impl Controller {
         let weak = ui.as_weak();
         crate::profiles::spawn(move || {
             let result = services.details(&series, &cancel);
-            let _ = weak.upgrade_in_event_loop(move |ui| {
+            let _ = weak.on_ui(move |ui| {
                 let Some(app) = owner.upgrade() else {
                     return;
                 };

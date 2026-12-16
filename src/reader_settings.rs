@@ -400,8 +400,8 @@ fn read<T: serde::de::DeserializeOwned + Default>(
         }
         _ => {
             // Do not replace a newer or damaged record until a deliberate edit.
-            eprintln!(
-                "Nova Reader: invalid reader settings at {key}; preserving record and using defaults"
+            tracing::warn!(
+                "invalid reader settings at {key}; preserving record and using defaults"
             );
             Ok(T::default())
         }
@@ -436,6 +436,8 @@ pub fn reload_global() -> Result<(), String> {
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     cache.global = loaded;
     cache.series = refreshed;
+    // Edits still on their way to storage stay what the reader shows.
+    writer::overlay(&mut cache);
     Ok(())
 }
 /// An owned snapshot is safe to retain on workers; this never accesses storage.
@@ -492,11 +494,23 @@ fn commit_global(
     cache.global = next.clone();
     Ok(next)
 }
+/// Reader-setting edits (sliders and toggles, one per arrow key or pointer
+/// move) take effect in the cache at once and are saved by [`writer`]: the
+/// save locks the sync store, which a sync exchange or progress commit can
+/// hold, and commits to the database, which held the UI thread per step.
 pub fn update(key: &str, value: i32) -> Result<ReaderSettings, String> {
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let mut next = cache.global.clone();
     next.change(key, value)?;
     let previous = cache.global.clone();
+    #[cfg(not(test))]
+    {
+        next.validate()?;
+        cache.global = next.clone();
+        writer::queue_global(previous, next.clone());
+        Ok(next)
+    }
+    #[cfg(test)]
     commit_global(&mut cache, next, |value| {
         crate::sync_settings::persist_preferences(SETTINGS_KEY, &previous, value)
     })
@@ -508,6 +522,7 @@ pub fn save(next: ReaderSettings) -> Result<ReaderSettings, String> {
         crate::sync_settings::persist_preferences(SETTINGS_KEY, &previous, value)
     })
 }
+#[cfg_attr(not(test), allow(dead_code))]
 fn commit_series(
     cache: &mut Cache,
     series: &SeriesId,
@@ -525,6 +540,14 @@ pub fn update_series(series: &SeriesId, key: &str, value: i32) -> Result<SeriesO
     let previous = cache.series.get(series).cloned().unwrap_or_default();
     let mut next = previous.clone();
     next.change(key, value)?;
+    #[cfg(not(test))]
+    {
+        next.validate()?;
+        cache.series.insert(series.clone(), next.clone());
+        writer::queue_series(series.clone(), previous, next.clone());
+        Ok(next)
+    }
+    #[cfg(test)]
     commit_series(&mut cache, series, next, |value| {
         crate::sync_settings::persist_preferences(&series_sync_key(series), &previous, value)
     })
@@ -533,9 +556,164 @@ pub fn reset_series(series: &SeriesId) -> Result<SeriesOverrides, String> {
     load_series(series)?;
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let previous = cache.series.get(series).cloned().unwrap_or_default();
+    #[cfg(not(test))]
+    {
+        let next = SeriesOverrides::default();
+        cache.series.insert(series.clone(), next.clone());
+        writer::queue_series(series.clone(), previous, next.clone());
+        Ok(next)
+    }
+    #[cfg(test)]
     commit_series(&mut cache, series, SeriesOverrides::default(), |value| {
         crate::sync_settings::persist_preferences(&series_sync_key(series), &previous, value)
     })
+}
+
+/// One ordered background saver for [`update`], [`update_series`] and
+/// [`reset_series`]. Edits to one document coalesce: a burst of slider steps
+/// becomes one save from the first step's `previous` to the last step's
+/// value, which keeps the field-wise merge with remote values intact.
+// Tests save synchronously (`update`), so the writer is idle there.
+#[cfg_attr(test, allow(dead_code))]
+mod writer {
+    use super::*;
+
+    struct Edit<T> {
+        profile: String,
+        previous: T,
+        next: T,
+    }
+    #[derive(Default)]
+    struct Queue {
+        global: Option<Edit<ReaderSettings>>,
+        series: HashMap<SeriesId, Edit<SeriesOverrides>>,
+        running: bool,
+    }
+    static QUEUE: LazyLock<Mutex<Queue>> = LazyLock::new(|| Mutex::new(Queue::default()));
+
+    fn queue() -> std::sync::MutexGuard<'static, Queue> {
+        QUEUE.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(super) fn queue_global(previous: ReaderSettings, next: ReaderSettings) {
+        let profile = reader_domain::profile::active();
+        let mut queue = queue();
+        match &mut queue.global {
+            Some(edit) if edit.profile == profile => edit.next = next,
+            slot => {
+                *slot = Some(Edit {
+                    profile,
+                    previous,
+                    next,
+                })
+            }
+        }
+        start(queue);
+    }
+
+    pub(super) fn queue_series(series: SeriesId, previous: SeriesOverrides, next: SeriesOverrides) {
+        let profile = reader_domain::profile::active();
+        let mut queue = queue();
+        match queue.series.get_mut(&series) {
+            Some(edit) if edit.profile == profile => edit.next = next,
+            _ => {
+                queue.series.insert(
+                    series,
+                    Edit {
+                        profile,
+                        previous,
+                        next,
+                    },
+                );
+            }
+        }
+        start(queue);
+    }
+
+    /// Put unsaved edits of the active profile back over a reload.
+    pub(super) fn overlay(cache: &mut Cache) {
+        let profile = reader_domain::profile::active();
+        let queue = queue();
+        if let Some(edit) = queue.global.as_ref().filter(|e| e.profile == profile) {
+            cache.global = edit.next.clone();
+        }
+        for (series, edit) in &queue.series {
+            if edit.profile == profile {
+                cache.series.insert(series.clone(), edit.next.clone());
+            }
+        }
+    }
+
+    fn start(mut queue: std::sync::MutexGuard<'static, Queue>) {
+        if queue.running {
+            return;
+        }
+        queue.running = true;
+        drop(queue);
+        let spawned = std::thread::Builder::new()
+            .name("reader-settings-save".into())
+            .spawn(run);
+        if spawned.is_err() {
+            // No thread: save here rather than lose the edit.
+            run();
+        }
+    }
+
+    fn run() {
+        loop {
+            let (global, series) = {
+                let mut queue = queue();
+                if queue.global.is_none() && queue.series.is_empty() {
+                    queue.running = false;
+                    return;
+                }
+                (queue.global.take(), std::mem::take(&mut queue.series))
+            };
+            if let Some(edit) = global {
+                let saved = reader_domain::profile::pinned(&edit.profile, || {
+                    crate::sync_settings::persist_preferences(
+                        SETTINGS_KEY,
+                        &edit.previous,
+                        &edit.next,
+                    )
+                });
+                match saved {
+                    // Storage merged in remote values: show them, unless a
+                    // newer edit is already queued over this one.
+                    // Lock order everywhere: CACHE, then QUEUE.
+                    Ok(effective) => {
+                        let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+                        if queue().global.is_none()
+                            && reader_domain::profile::active() == edit.profile
+                        {
+                            cache.global = effective;
+                        }
+                    }
+                    Err(error) => tracing::warn!("could not save reader settings: {error}"),
+                }
+            }
+            for (id, edit) in series {
+                let saved = reader_domain::profile::pinned(&edit.profile, || {
+                    crate::sync_settings::persist_preferences(
+                        &series_sync_key(&id),
+                        &edit.previous,
+                        &edit.next,
+                    )
+                });
+                match saved {
+                    Ok(effective) => {
+                        let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+                        if !queue().series.contains_key(&id)
+                            && reader_domain::profile::active() == edit.profile
+                        {
+                            cache.series.insert(id, effective);
+                        }
+                    }
+                    Err(error) => tracing::warn!("could not save series reader settings: {error}"),
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

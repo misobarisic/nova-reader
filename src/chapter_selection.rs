@@ -89,40 +89,57 @@ impl Controller {
             }
         };
         match op {
+            // Saved on the domain writer; the page redraws when it lands.
             "mark-read" if !selected.is_empty() => {
-                let mut newly_read = Vec::new();
-                if let Err(e) = self.services.domain.update_manual_progress(|state| {
-                    newly_read = chapter_batch::mark_read(state, &selected, now());
-                    Ok(())
-                }) {
-                    ui.set_status(error(e).into());
-                } else if !newly_read.is_empty() {
-                    let services = self.services.clone();
-                    crate::profiles::spawn(move || {
-                        crate::download_cleanup::after_read(
-                            &services.domain,
-                            &services.downloads,
-                            &newly_read,
-                        )
-                    });
-                }
+                let newly_read = Arc::new(std::sync::Mutex::new(Vec::new()));
+                let read = newly_read.clone();
+                let services = self.services.clone();
+                self.write_domain(
+                    ui,
+                    reader_domain::UpdateKind::ManualProgress,
+                    move |state| {
+                        *read.lock().unwrap_or_else(|e| e.into_inner()) =
+                            chapter_batch::mark_read(state, &selected, now());
+                        Ok(())
+                    },
+                    move |app, ui, result| {
+                        let newly_read = std::mem::take(
+                            &mut *newly_read.lock().unwrap_or_else(|e| e.into_inner()),
+                        );
+                        if result.is_ok() && !newly_read.is_empty() {
+                            crate::profiles::spawn(move || {
+                                crate::download_cleanup::after_read(
+                                    &services.domain,
+                                    &services.downloads,
+                                    &newly_read,
+                                )
+                            });
+                        }
+                        finish_edit(app, ui, result);
+                    },
+                );
+                return;
             }
             "mark-unread" if !selected.is_empty() => {
-                if let Err(e) = self.services.domain.update_manual_progress(|state| {
-                    chapter_batch::mark_unread(state, &selected, now());
-                    Ok(())
-                }) {
-                    ui.set_status(error(e).into());
-                }
+                self.write_domain(
+                    ui,
+                    reader_domain::UpdateKind::ManualProgress,
+                    move |state| {
+                        chapter_batch::mark_unread(state, &selected, now());
+                        Ok(())
+                    },
+                    finish_edit,
+                );
+                return;
             }
             "bookmark" if !selected.is_empty() => {
-                if let Err(e) = self
-                    .services
-                    .domain
-                    .update(|state| chapter_batch::toggle_bookmarks(state, &selected))
-                {
-                    ui.set_status(error(e).into());
-                }
+                self.write_domain(
+                    ui,
+                    reader_domain::UpdateKind::Local,
+                    move |state| chapter_batch::toggle_bookmarks(state, &selected),
+                    finish_edit,
+                );
+                return;
             }
             // Single-chapter actions: the row's own path, found by identity.
             "read-previous" | "clear-progress" | "download-next-5" if selected.len() == 1 => {
@@ -186,4 +203,12 @@ pub(super) fn publish(view: &View, ui: &AppWindow) {
         set.iter()
             .any(|chapter| view.download_states.contains_key(chapter))
     }));
+}
+
+/// Report a failed edit and redraw the page with what is stored.
+fn finish_edit(app: &Arc<Controller>, ui: &AppWindow, result: Result<()>) {
+    if let Err(message) = result {
+        ui.set_status(message.into());
+    }
+    app.render(ui);
 }

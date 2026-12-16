@@ -248,7 +248,7 @@ fn load(ui: &AppWindow) -> Result<Preferences, String> {
                 Err(e) => {
                     // A cosmetic preference must not prevent opening the reader.
                     // Keep the raw value until a deliberate successful user edit.
-                    eprintln!("Nova Reader: invalid appearance preferences: {e}");
+                    tracing::warn!("invalid appearance preferences: {e}");
                     ui.set_status(
                         nova_reader_ui::backend_text::tr(
                             "Could not read appearance preferences; using defaults.",

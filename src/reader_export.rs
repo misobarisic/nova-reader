@@ -1386,7 +1386,7 @@ mod tests {
             let capture =
                 ExportImage::from_rgba_with_preferences(width, height, &pixels, &preferences)
                     .unwrap();
-            eprintln!(
+            tracing::warn!(
                 "jxl_export format={format:?} total_ms={:.1} bytes={}",
                 started.elapsed().as_secs_f64() * 1000.,
                 capture.bytes.len()
@@ -1394,14 +1394,14 @@ mod tests {
             let limits = reader_engine::current_limits();
             let started = std::time::Instant::now();
             let inspected = reader_engine::inspect_image(&capture.bytes, limits).unwrap();
-            eprintln!(
+            tracing::warn!(
                 "  inspect_ms={:.2}",
                 started.elapsed().as_secs_f64() * 1000.
             );
             assert_eq!((inspected.width, inspected.height), (width, height));
             let started = std::time::Instant::now();
             let decoded = reader_engine::decode_image(&capture.bytes, limits).unwrap();
-            eprintln!(
+            tracing::warn!(
                 "  full_decode_ms={:.1}",
                 started.elapsed().as_secs_f64() * 1000.
             );
