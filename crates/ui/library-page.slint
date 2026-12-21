@@ -9,6 +9,7 @@ import { Spinner } from "std-widgets.slint";
 import { ItemRow, LibraryFilterOption, LibraryFilterSection, LibraryPagerCategory } from "@NovaUiShared";
 import { Appearance } from "@NovaUiShared";
 import { SeriesGrid, LibraryPagerPage, LibraryViewSwitch } from "library-cards.slint";
+import { EmptyState } from "empty-state.slint";
 import { ScrollToTop } from "scroll-to-top.slint";
 import { LibrarySearchReveal } from "library-search.slint";
 import { CinemaIconButton, CinemaFocusRing } from "cinema-controls.slint";
@@ -266,6 +267,8 @@ export component LibraryPage inherits Rectangle {
     callback sort-changed();
     callback search(string);
     callback close-search();
+    // The empty library's way to the sources.
+    callback browse();
     callback toggle-search();
     callback submitted();
     callback picked(int);
@@ -725,17 +728,25 @@ export component LibraryPage inherits Rectangle {
                     Spinner { width: 24px; height: 24px; }
                     Text { min-width: 0px; text: @tr("Loading…"); color: Theme.current.text_secondary; }
                 }
-                if root.items.length == 0 && !root.busy: Rectangle {
-                    min-height: 220px;
-                    VerticalLayout {
-                        alignment: center; spacing: 12px;
-                        Rectangle {
-                            height: 56px;
-                            Image { source: @image-url("../../assets/icons/navigation/library.svg"); width: 48px; height: 48px; x: (parent.width - self.width) / 2; y: 4px; image-fit: contain; colorize: Theme.current.text_muted; }
-                        }
-                        // A search or category with no matches is not an empty library.
-                        Text { min-width: 0px; text: root.filtered ? @tr("No titles match") : @tr("Your next story starts here"); color: Theme.current.text_primary; font-size: Cinema.fs-section; font-weight: 700; wrap: word-wrap; horizontal-alignment: center; }
-                        Text { min-width: 0px; text: root.active-filters.length > 0 ? @tr("Try fewer filters, or a different search or category.") : root.filtered ? @tr("Try a different search or category.") : @tr("Install a source in Browse, or import a local chapter in More."); color: Theme.current.text_secondary; wrap: word-wrap; horizontal-alignment: center; }
+                // Why the grid is empty decides the action: 1 a search, 2
+                // filters, 3 a category without titles, 0 nothing saved yet.
+                if root.items.length == 0 && !root.busy: EmptyState {
+                    private property <int> reason: root.query != "" ? 1 : root.active-filters.length > 0 ? 2 : root.category-index != 0 ? 3 : 0;
+                    icon: @image-url("../../assets/icons/navigation/library.svg");
+                    title: root.filtered ? @tr("No titles match") : @tr("Your next story starts here");
+                    body: root.active-filters.length > 0 ? @tr("Try fewer filters, or a different search or category.")
+                        : root.filtered ? @tr("Try a different search or category.")
+                        : @tr("Install a source in Browse, or import a local chapter in More.");
+                    action-primary: self.reason == 0;
+                    action-label: self.reason == 1 ? @tr("Clear search")
+                        : self.reason == 2 ? @tr("Clear filters")
+                        : self.reason == 3 ? @tr("Show all titles")
+                        : @tr("Open Browse");
+                    action => {
+                        if self.reason == 1 { root.close-search(); }
+                        else if self.reason == 2 { root.clear-filters(); }
+                        else if self.reason == 3 { root.pick-category(0); }
+                        else { root.browse(); }
                     }
                 }
             }

@@ -2779,3 +2779,12 @@ msgstr "Kada se Nova Reader zadnji put zatvorio"
 
 msgid "More in More → Logs."
 msgstr "Više u Više → Zapisnici."
+
+msgid "Clear filters"
+msgstr "Očisti filtre"
+
+msgid "Show all titles"
+msgstr "Prikaži sve naslove"
+
+msgid "Open Browse"
+msgstr "Otvori Pregledavanje"

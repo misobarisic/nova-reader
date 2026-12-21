@@ -37,6 +37,7 @@ export component LibraryModule inherits Window {
         sort-changed => { LibraryBridge.sort-changed(); }
         search(q) => { LibraryBridge.search(q); }
         close-search => { LibraryBridge.close-search(); }
+        browse => { LibraryBridge.browse(); }
         toggle-search => { LibraryBridge.toggle-search(); }
         submitted => { LibraryBridge.submitted(); }
         picked(i) => { LibraryBridge.picked(i); }

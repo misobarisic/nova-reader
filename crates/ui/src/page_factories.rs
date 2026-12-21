@@ -18,6 +18,12 @@ pub(crate) fn install(app: &crate::generated::AppWindow) {
         on_viewport_changed => invoke_library_viewport_changed(key, fraction, y),
         on_checkpoint => invoke_library_checkpoint(),
     );
+    let weak = app.as_weak();
+    bridge.on_browse(move || {
+        if let Some(app) = weak.upgrade() {
+            app.invoke_navigate(3);
+        }
+    });
     // A hold or right-click opens the same title menu as the detail
     // screen's ⋯, its top-left corner at the pointer (the menu is 288px
     // wide and kept on screen) and growing from the pointer.
