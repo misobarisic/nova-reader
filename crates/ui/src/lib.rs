@@ -11,8 +11,8 @@ pub use nova_reader_ui_shared::{
     Appearance, BackupBridge, BackupMapping, BackupOption, BrowseBridge, CaptureSettings,
     DownloadCleanupSettings, EntryCategoryRow, ExtensionRow, FilterGroup, FilterPill,
     ImageLimitSettings, ImageStorageSettings, ItemRow, LibraryBridge, LibraryFilterOption,
-    LibraryFilterSection, PageMenuItem, ReaderSyncSettings, SearchSection, SettingRow,
-    SettingSyncInfo, SettingsPages, SheetItem, ShelfEntry, SourceRow, SyncContent,
+    LibraryFilterSection, LibraryPagerCategory, PageMenuItem, ReaderSyncSettings, SearchSection,
+    SettingRow, SettingSyncInfo, SettingsPages, SheetItem, ShelfEntry, SourceRow, SyncContent,
     SyncInspectorRow, SyncInvite, SyncPeer, ThemePalette, TimelineBridge, TimelineEntry,
 };
 // One sync-badge global for the window and every page; Rust keeps the name

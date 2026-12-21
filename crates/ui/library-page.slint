@@ -6,9 +6,9 @@ import { Theme, Cinema, SettingsStyle, Anim } from "@NovaUiShared";
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 import { LibraryScroll } from "@NovaUiBase/library-scroll.slint";
 import { Spinner } from "std-widgets.slint";
-import { ItemRow, LibraryFilterOption, LibraryFilterSection } from "@NovaUiShared";
+import { ItemRow, LibraryFilterOption, LibraryFilterSection, LibraryPagerCategory } from "@NovaUiShared";
 import { Appearance } from "@NovaUiShared";
-import { SeriesGrid, LibraryViewSwitch } from "library-cards.slint";
+import { SeriesGrid, LibraryPagerPage, LibraryViewSwitch } from "library-cards.slint";
 import { LibrarySearchReveal } from "library-search.slint";
 import { CinemaIconButton, CinemaFocusRing } from "cinema-controls.slint";
 import { LibraryFilterButton, LibraryActiveFilters, LibraryFilterSheet } from "library-filters.slint";
@@ -180,6 +180,9 @@ component CategoryTab inherits Rectangle {
     in property <string> label;
     in property <string> count;
     in property <bool> selected;
+    // While a category swipe moves the pages, how much of the highlight this
+    // tab has (0..1); -1 leaves it to `selected`.
+    in property <float> lit: -1;
     callback picked;
     callback reveal(length, length);
     // Measured at the selected weight, so selecting never widens a tab or
@@ -208,8 +211,8 @@ component CategoryTab inherits Rectangle {
     }
     Rectangle {
         y: parent.height - 2px; width: 100%; height: 2px;
-        background: Theme.current.accent; opacity: root.selected ? 1 : 0;
-        animate opacity { duration: Anim.hover_fast; }
+        background: Theme.current.accent; opacity: root.lit >= 0 ? root.lit : root.selected ? 1 : 0;
+        animate opacity { duration: root.lit >= 0 ? 0ms : Anim.hover_fast; }
     }
     key := FocusScope {
         key-pressed(e) => {
@@ -234,6 +237,10 @@ export component LibraryPage inherits Rectangle {
     // Titles per category, parallel to `categories`.
     in property <[int]> category-counts;
     in property <int> category-index;
+    // The neighbouring categories' cards for the swipe; built for `pager-category` and stale for any other.
+    in property <LibraryPagerCategory> pager-prev;
+    in property <LibraryPagerCategory> pager-next;
+    in property <int> pager-category: -1;
     in property <string> heading;
     in property <string> caption;
     in property <string> status;
@@ -374,7 +381,16 @@ export component LibraryPage inherits Rectangle {
         checkpoint-timer.stop();
         restore-timer.stop(); restore-timer.start();
     }
-    changed restore-serial => { root.defer-restore(root.restore-index, root.restore-fraction, root.scroll-y); }
+    changed restore-serial => {
+        if root.pager-held {
+            root.pager-arrived = true;
+            root.defer-restore(root.held-deep ? root.restore-index : -1, root.restore-fraction, root.held-y);
+            // The header must not move for the frame before the restore runs.
+            root.scroll-y = root.held-y;
+        } else {
+            root.defer-restore(root.restore-index, root.restore-fraction, root.scroll-y);
+        }
+    }
     changed width => { if !root.restoring { root.defer-restore(root.remembered-index, root.remembered-fraction, root.remembered-y); } }
     changed height => { if !root.restoring { root.defer-restore(root.remembered-index, root.remembered-fraction, root.remembered-y); } }
     init => { root.defer-restore(root.restore-index, root.restore-fraction, root.scroll-y); }
@@ -391,7 +407,10 @@ export component LibraryPage inherits Rectangle {
             lib-scroll.stop();
             // Two layout turns settle model dimensions and the native offset.
             if root.restore-pass < 2 { root.restore-pass += 1; self.start(); }
-            else { root.restoring = false; root.remember-position(); }
+            else {
+                root.restoring = false; root.remember-position();
+                if root.pager-arrived { root.pager-release(); }
+            }
         }
     }
     checkpoint-timer := Timer { interval: 250ms; running: false; triggered => { self.stop(); if !root.restoring { root.checkpoint(); } } }
@@ -400,118 +419,219 @@ export component LibraryPage inherits Rectangle {
         lib-scroll.stop();
         root.category-selected(index);
     }
-    // A sideways swipe over the grid steps to the neighbouring category (no
-    // wrap). The grid follows the finger a little, the old titles hide, and
-    // the new ones slide in from the swiped side: horizontally only, never
-    // diagonally.
+    // Pager-like category swipe, as in Nova: the grid follows the finger 1:1
+    // with the neighbouring categories beside it; released past half the
+    // width, or flicked, the neighbour slides in and is held (`pager-held`)
+    // until the category's own grid takes over in place. Without a neighbour
+    // that way the grid only gives a little.
     private property <bool> swipe-motion: Anim.enabled && Anim.transitions;
+    private property <length> pager-gap: 32px;
     private property <length> swipe-shift: 0px;
-    private property <float> swipe-fade: 1;
     private property <bool> swipe-snap: false;
-    private property <bool> swipe-pending: false;
-    // Axis of the drag the swipe handler caught: 0 undecided, 1 sideways
-    // (category swipe), 2 steep (the page scrolls; see lib-swipe).
-    private property <int> swipe-axis: 0;
-    private property <length> swipe-start-y;
-    private property <length> swipe-last-y;
-    private property <duration> swipe-last-t;
-    private property <float> swipe-velocity;
-    animate swipe-shift { duration: root.swipe-snap || !root.swipe-motion ? 0ms : Anim.transition_slide; easing: ease-out; }
-    animate swipe-fade { duration: root.swipe-snap || !root.swipe-motion ? 0ms : Anim.transition_fade; easing: ease-out; }
-    property <length> swipe-drag-dx: lib-swipe.swiping && root.swipe-axis == 1
-        ? lib-swipe.current-position.x - lib-swipe.pressed-position.x : 0px;
-    function swipe-reveal() {
-        root.swipe-pending = false;
-        root.swipe-snap = false;
-        root.swipe-shift = 0px;
-        root.swipe-fade = 1;
+    private property <bool> swipe-out: false;
+    private property <duration> swipe-out-time: 160ms;
+    animate swipe-shift { duration: root.swipe-snap || !root.swipe-motion ? 0ms : root.swipe-out ? root.swipe-out-time : 180ms; easing: ease-out; }
+    swipe-settle := Timer { interval: 16ms; running: false; triggered => { self.stop(); root.swipe-snap = false; root.swipe-shift = 0px; } }
+    private property <bool> swipe-live: false;
+    private property <float> swipe-v: 0;
+    private property <length> swipe-vx;
+    private property <duration> swipe-vt;
+    private property <length> swipe-x0;
+    private property <length> swipe-y0;
+    private property <duration> swipe-t0;
+    private property <int> swipe-dir: 0;
+    // The finger's speed, px per ms (positive: rightwards). Moves are reported
+    // from the press on, also for drags the list then takes to scroll and that
+    // never end in a swipe, so a new press starts afresh.
+    function swipe-track(x: length, press-x: length, press-y: length) {
+        let t = animation-tick();
+        if root.swipe-live && (press-x != root.swipe-x0 || press-y != root.swipe-y0) { root.swipe-live = false; }
+        if root.swipe-live {
+            let dt = (t - root.swipe-vt) / 1ms;
+            if dt > 0 {
+                let v = (x - root.swipe-vx) / 1px / dt;
+                root.swipe-v = dt > 48 ? v : root.swipe-v * 0.35 + v * 0.65;
+            }
+        } else {
+            root.swipe-live = true;
+            root.swipe-v = 0;
+            root.swipe-x0 = press-x;
+            root.swipe-y0 = press-y;
+            root.swipe-t0 = t;
+        }
+        root.swipe-vx = x;
+        root.swipe-vt = t;
     }
-    swipe-settle := Timer { interval: 16ms; running: false; triggered => { self.stop(); root.swipe-snap = false; } }
-    // The titles normally arrive well before this; an unchanged list (or a
-    // slow source) still comes back.
-    swipe-fallback := Timer { interval: 400ms; running: false; triggered => { self.stop(); if root.swipe-pending { root.swipe-reveal(); } } }
-    changed items => { if root.swipe-pending { swipe-fallback.stop(); root.swipe-reveal(); } }
-    function swipe-category(d: int) {
-        let v = clamp(root.category-index + d, 0, root.categories.length - 1);
-        if v == root.category-index { return; }
+    pure function swipe-has(d: int) -> bool {
+        return root.category-index + d >= 0 && root.category-index + d < root.categories.length;
+    }
+    pure function swipe-offset(dx: length) -> length {
+        return root.swipe-has(dx < 0 ? 1 : -1) ? dx : Math.clamp(dx * 0.3, -40px, 40px);
+    }
+    function swipe-release(dx: length, x: length) {
+        root.swipe-live = false;
+        let now = animation-tick();
+        // A finger that rested before lifting does not flick.
+        let recent = now - root.swipe-vt > 80ms ? 0 : root.swipe-v;
+        let span = (now - root.swipe-t0) / 1ms;
+        let average = span > 0 && span < 200 ? (x - root.swipe-x0) / 1px / span : 0;
+        let v = Math.abs(average) > Math.abs(recent) ? average : recent;
+        let d = dx < 0 ? 1 : -1;
+        let go = dx != 0px && root.swipe-has(d)
+            && (Math.abs(dx) > lib-scroll.width / 2 || (v * d < -0.25 && Math.abs(dx) > 10px)
+                || (span < 300 && Math.abs(dx) > 20px));
+        // Hold the grid where the finger left it, then move it from there.
         root.swipe-snap = true;
-        root.swipe-pending = true;
-        root.swipe-shift = d * 48px;
-        root.swipe-fade = 0;
-        swipe-settle.stop(); swipe-settle.start();
-        swipe-fallback.stop(); swipe-fallback.start();
-        root.pick-category(v);
+        root.swipe-shift = root.swipe-offset(dx);
+        if go {
+            root.swipe-dir = d;
+            let left = (lib-scroll.width + root.pager-gap - Math.abs(root.swipe-offset(dx))) / 1px;
+            root.swipe-out-time = Math.clamp(left / Math.max(Math.abs(v), 1.2), 80, 200) * 1ms;
+            swipe-settle.stop();
+            if root.swipe-motion { swipe-out-begin.restart(); swipe-out-begin.start(); }
+            else { root.pager-land(d); }
+        } else {
+            swipe-settle.stop(); swipe-settle.start();
+        }
     }
+    swipe-out-begin := Timer {
+        interval: 16ms; running: false;
+        triggered => {
+            self.stop();
+            root.swipe-snap = false;
+            root.swipe-out = true;
+            root.swipe-shift = -root.swipe-dir * (lib-scroll.width + root.pager-gap);
+            swipe-out-done.restart(); swipe-out-done.start();
+        }
+    }
+    swipe-out-done := Timer {
+        interval: root.swipe-out-time; running: false;
+        triggered => { self.stop(); root.swipe-out = false; root.pager-land(root.swipe-dir); }
+    }
+    // The finger's sideways travel, from whichever handler owns the swipe.
+    private property <length> edge-drag-dx: 0px;
+    property <length> swipe-drag-dx: lib-swipe.swiping ? lib-swipe.current-position.x - lib-swipe.pressed-position.x : root.edge-drag-dx;
+    private property <length> page-x: (root.swipe-motion ? root.swipe-shift : 0px) + root.swipe-offset(root.swipe-drag-dx);
+    // Pages. With the title scrolled away a category returns to its remembered
+    // row; with the title showing, every page starts at its top, so the title
+    // and the lane never move because of a swipe.
+    private property <bool> pager-ready: root.pager-category == root.category-index;
+    private property <bool> hero-gone: root.scroll-y <= -root.hero-span;
+    private property <bool> pager-held: false;
+    private property <bool> pager-arrived: false;
+    private property <[ItemRow]> held-cards: [];
+    private property <bool> held-deep;
+    private property <length> held-top;
+    private property <length> held-y;
+    // Keeps room to stay scrolled past the title; see `lib-scroll`.
+    private property <bool> hero-held: false;
+    pure function page-deep(page: LibraryPagerCategory) -> bool { return root.hero-gone && page.start >= 0; }
+    pure function page-cards(page: LibraryPagerCategory) -> [ItemRow] {
+        return !root.pager-ready ? [] : root.page-deep(page) ? page.deep : page.cards;
+    }
+    pure function page-top(page: LibraryPagerCategory) -> length {
+        return root.page-deep(page) ? library-header.height - page.fraction * library-grid.row-stride
+            : root.grid-top + 4px + max(root.scroll-y, -root.hero-span);
+    }
+    function pager-land(d: int) {
+        root.swipe-snap = true;
+        if !root.swipe-has(d) { swipe-settle.stop(); swipe-settle.start(); return; }
+        let page = d > 0 ? root.pager-next : root.pager-prev;
+        root.held-cards = root.page-cards(page);
+        root.held-top = root.page-top(page);
+        root.held-deep = root.pager-ready && root.page-deep(page);
+        root.held-y = max(root.scroll-y, -root.hero-span);
+        root.selected-filter-left = root.target-filter-left;
+        root.selected-filter-width = root.target-filter-width;
+        root.tab-hold = true;
+        tab-hold-timer.restart(); tab-hold-timer.start();
+        root.pager-arrived = false;
+        root.pager-held = true;
+        pager-fallback.restart(); pager-fallback.start();
+        root.pick-category(root.category-index + d);
+        root.hero-held = root.held-y < 0px;
+        root.swipe-shift = 0px;
+        swipe-settle.stop(); swipe-settle.start();
+    }
+    function pager-release() {
+        pager-fallback.stop();
+        root.pager-arrived = false;
+        root.pager-held = false;
+        if root.scroll-y >= 0px { root.hero-held = false; }
+    }
+    // The grid normally arrives well before this.
+    pager-fallback := Timer { interval: 600ms; running: false; triggered => { root.pager-release(); } }
+
+    // The lane follows the pages: the underline passes from the selected tab
+    // to the next with the swipe, and the lane glides to keep the point
+    // between them centred.
+    private property <bool> pager-live: root.page-x != 0px || root.pager-held;
+    private property <float> pager-p: root.pager-held ? 0 : Math.clamp(Math.abs(root.page-x) / Math.max(1px, lib-scroll.width + root.pager-gap), 0, 1);
+    private property <int> pager-d: root.page-x < 0px ? 1 : -1;
+    private property <int> pager-target: root.page-x != 0px && root.swipe-has(root.pager-d) ? root.category-index + root.pager-d : -1;
+    private property <length> target-filter-left;
+    private property <length> target-filter-width;
+    private property <bool> tab-hold: false;
+    tab-hold-timer := Timer { interval: 250ms; running: false; triggered => { self.stop(); root.tab-hold = false; } }
+    pure function tab-lit(i: int) -> float {
+        if !root.pager-live && !root.tab-hold { return -1; }
+        if i == root.category-index { return 1 - (root.pager-target == -1 ? 0 : root.pager-p); }
+        if i == root.pager-target { return root.pager-p; }
+        return 0;
+    }
+    changed pager-live => { if root.pager-live { rail-glide.start(); } }
     private property <length> selected-filter-left;
     private property <length> selected-filter-width;
     function reveal-filter(left: length, w: length) {
         root.selected-filter-left = left;
         root.selected-filter-width = w;
-        let min-x = min(0px, filter-rail.width - filter-rail.content-width);
-        filter-rail.content-x = max(min-x, min(0px, filter-rail.content-x));
-        if left < -filter-rail.content-x { filter-rail.content-x = -left; }
-        else if left + w > -filter-rail.content-x + filter-rail.width {
-            filter-rail.content-x = max(filter-rail.width - filter-rail.content-width, filter-rail.width - left - w);
+        rail-glide.start();
+    }
+    rail-glide := Timer {
+        interval: 16ms; running: false;
+        triggered => {
+            let from = root.selected-filter-left + root.selected-filter-width / 2;
+            let to = root.target-filter-left + root.target-filter-width / 2;
+            let centre = root.pager-target == -1 ? from : from + (to - from) * root.pager-p;
+            let min-x = min(0px, filter-rail.width - filter-rail.content-width);
+            let goal = max(min-x, min(0px, filter-rail.width / 2 - centre));
+            let gap = goal - filter-rail.content-x;
+            if Math.abs(gap) < 0.5px || !Anim.enabled {
+                filter-rail.content-x = goal;
+                if !root.pager-live { self.stop(); }
+            } else { filter-rail.content-x += gap * 0.35; }
         }
     }
     library-body := Rectangle {
         x: root.gutter; y: root.narrow ? 8px : 28px;
         width: max(1px, parent.width - 2 * root.gutter); height: max(1px, parent.height - self.y);
         clip: true;
-        lib-swipe := SwipeGestureHandler {
-            width: 100%; height: 100%;
-            enabled: root.categories.length > 1 && !root.search-open;
-            handle-swipe-left: true; handle-swipe-right: true;
-            // Slint hands this handler every drag up to ~63° from horizontal.
-            // Only drags within ~30° switch categories; a steeper one (a thumb
-            // arc) scrolls the page 1:1 and hands its speed to the list.
-            moved => {
-                let dx = self.current-position.x - self.pressed-position.x;
-                let dy = self.current-position.y - self.pressed-position.y;
-                if root.swipe-axis == 0 {
-                    root.swipe-axis = Math.abs(dx) > Math.abs(dy) * 1.7 ? 1 : 2;
-                    if root.swipe-axis == 2 {
-                        lib-scroll.stop();
-                        root.swipe-start-y = root.scroll-y - dy;
-                        root.swipe-last-y = self.current-position.y;
-                        root.swipe-last-t = animation-tick();
-                        root.swipe-velocity = 0;
-                    }
-                }
-                if root.swipe-axis == 2 {
-                    lib-scroll.pan-to(root.swipe-start-y + dy);
-                    let t = animation-tick();
-                    let dt = (t - root.swipe-last-t) / 1ms;
-                    if dt > 0 {
-                        let v = (self.current-position.y - root.swipe-last-y) / 1px / dt;
-                        root.swipe-velocity = dt > 48 ? v : root.swipe-velocity * 0.35 + v * 0.65;
-                        root.swipe-last-y = self.current-position.y;
-                        root.swipe-last-t = t;
-                    }
-                }
-            }
-            swiped => {
-                let dx = self.current-position.x - self.pressed-position.x;
-                if root.swipe-axis == 1 {
-                    if dx < -56px { root.swipe-category(1); } else if dx > 56px { root.swipe-category(-1); }
-                } else if root.swipe-axis == 2 {
-                    // A finger that rested before lifting does not fling.
-                    let rest = (animation-tick() - root.swipe-last-t) / 1ms;
-                    lib-scroll.fling(rest > 80 ? 0 : root.swipe-velocity);
-                }
-                root.swipe-axis = 0;
-            }
-            changed swiping => { if !self.swiping { root.swipe-axis = 0; } }
         lib-scroll := LibraryScroll {
             // A category swipe that has started keeps the drag: vertical drift
             // can no longer turn it into a scroll.
             interactive: !lib-swipe.swiping;
             width: 100%; height: 100%;
-            content-height: library-content.preferred-height;
+            // A swipe between categories keeps a scrolled-away title away, also
+            // where the new category is too short to scroll that far itself.
+            content-height: root.hero-held ? max(library-content.preferred-height, self.visible-height + root.hero-span) : library-content.preferred-height;
             content-y <=> root.scroll-y;
             changed content-y => {
                 if !root.restoring { root.remember-position(); checkpoint-timer.stop(); checkpoint-timer.start(); }
+                // Back at the title, a short category is its own height again.
+                if self.content-y >= 0px && !root.pager-held { root.hero-held = false; }
             }
+            // A sideways swipe steps to the neighbouring category. The handler
+            // sits inside the scroller, which decides first: a drag that goes
+            // mostly vertical scrolls natively (the direction check is the
+            // Flickable patch, see vendor/i-slint-core/NOVA_PATCH.md), one that
+            // goes mostly sideways reaches this handler.
+            lib-swipe := SwipeGestureHandler {
+                x: 0px; y: 0px; width: 100%; height: max(library-content.preferred-height, lib-scroll.visible-height);
+                enabled: root.categories.length > 1 && !root.search-open && !root.pager-held;
+                handle-swipe-left: true; handle-swipe-right: true;
+                moved => { root.swipe-track(self.current-position.x, self.pressed-position.x, self.pressed-position.y); }
+                swiped => { root.swipe-release(self.current-position.x - self.pressed-position.x, self.current-position.x); }
+                cancelled => { root.swipe-release(0px, self.current-position.x); }
             // Title row, at the top of the content so it scrolls away with
             // it; `grid-top` leaves its room. First in the tree, so keyboard
             // focus reaches it before the grid.
@@ -578,9 +698,8 @@ export component LibraryPage inherits Rectangle {
                 }
             }
             library-content := VerticalLayout {
-                x: (root.swipe-motion ? root.swipe-shift : 0px)
-                    + Math.clamp(root.swipe-drag-dx * 0.3, -40px, 40px);
-                opacity: root.swipe-fade;
+                x: root.page-x; y: 0px;
+                opacity: root.pager-held ? 0 : 1;
                 width: 100%; spacing: 16px; alignment: start;
                 padding-top: root.grid-top;
                 padding-bottom: 18px + root.bottom-padding;
@@ -618,7 +737,27 @@ export component LibraryPage inherits Rectangle {
                     }
                 }
             }
+            }
         }
+        // The neighbouring pages beside the swiped grid (see `page-x`), under
+        // the lane like the grid itself.
+        pager := Rectangle {
+            width: 100%; height: 100%; clip: true;
+            visible: root.pager-held || root.page-x != 0px;
+            if root.pager-held: LibraryPagerPage {
+                width: parent.width; height: parent.height; geometry: library-grid.geometry;
+                cards: root.held-cards; top: root.held-top;
+            }
+            if !root.pager-held && root.swipe-has(-1): LibraryPagerPage {
+                x: root.page-x - parent.width - root.pager-gap;
+                width: parent.width; height: parent.height; geometry: library-grid.geometry;
+                cards: root.page-cards(root.pager-prev); top: root.page-top(root.pager-prev);
+            }
+            if !root.pager-held && root.swipe-has(1): LibraryPagerPage {
+                x: root.page-x + parent.width + root.pager-gap;
+                width: parent.width; height: parent.height; geometry: library-grid.geometry;
+                cards: root.page-cards(root.pager-next); top: root.page-top(root.pager-next);
+            }
         }
         // The category lane (and search), painted over its room in the
         // content; see `header-shift`.
@@ -660,6 +799,9 @@ export component LibraryPage inherits Rectangle {
                             for category[i] in root.categories: CategoryTab {
                                 label: category; selected: i == root.category-index;
                                 count: i < root.category-counts.length ? root.category-counts[i] : "";
+                                lit: root.tab-lit(i);
+                                property <bool> pager-target: root.pager-target == i;
+                                changed pager-target => { if self.pager-target { root.target-filter-left = self.x; root.target-filter-width = self.width; } }
                                 picked => { root.pick-category(i); }
                                 reveal(left,w) => { root.reveal-filter(left,w); }
                             }
@@ -687,6 +829,21 @@ export component LibraryPage inherits Rectangle {
                 }
             }
         }
+    }
+    // The gutters sit outside the clipped body, so a swipe that starts at the
+    // screen edge would miss `lib-swipe`; these strips cover them.
+    for side in [0, 1]: edge-swipe := SwipeGestureHandler {
+        x: side == 0 ? 0px : root.width - root.gutter; y: library-body.y;
+        width: root.gutter; height: library-body.height;
+        enabled: lib-swipe.enabled;
+        handle-swipe-left: true; handle-swipe-right: true;
+        changed swiping => { if !self.swiping { root.edge-drag-dx = 0px; } }
+        moved => {
+            root.swipe-track(self.current-position.x, self.pressed-position.x, self.pressed-position.y);
+            if self.swiping { root.edge-drag-dx = self.current-position.x - self.pressed-position.x; }
+        }
+        swiped => { root.edge-drag-dx = 0px; root.swipe-release(self.current-position.x - self.pressed-position.x, self.current-position.x); }
+        cancelled => { root.edge-drag-dx = 0px; root.swipe-release(0px, self.current-position.x); }
     }
     if root.sort-menu-open: LibrarySortMenu {
         width: root.width; height: root.height;

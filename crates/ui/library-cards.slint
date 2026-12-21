@@ -79,6 +79,8 @@ export component LibraryCard inherits Rectangle {
     in property <bool> in-library-badge;
     in property <bool> context-enabled;
     in property <bool> overlay-caption;
+    // A picture of the card: no focus, hover or taps.
+    in property <bool> inert;
     callback picked;
     callback context-requested(length,length);
     accessible-role: button; accessible-label: root.card.title;
@@ -240,6 +242,7 @@ export component LibraryCard inherits Rectangle {
         }
     }
     scope := FocusScope {
+        enabled: !root.inert;
         changed has-focus => { if self.has-focus { SettingsStyle.reveal_control(root.absolute-position.y, root.height, false); } }
         key-pressed(e) => {
             if root.context-enabled && (e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift)) { if !e.repeat { SettingsStyle.keyboard-mode = true; root.context-requested(root.absolute-position.x + root.width / 2,root.absolute-position.y + root.height / 2); } return accept; }
@@ -247,9 +250,35 @@ export component LibraryCard inherits Rectangle {
         }
     }
     hover := ReaderImageInteraction {
+        visible: !root.inert;
         context-enabled: root.context-enabled;
         tapped => { root.picked(); }
         context-requested(x,y) => { root.context-requested(x,y); }
+    }
+}
+
+// Where a grid puts its cards, for pages drawn beside it.
+export struct GridGeometry {
+    columns: int, item-width: length, column-gap: length, stride: length, card-height: length,
+    list-view: bool,
+}
+
+// A neighbouring category's first screenful, laid out as the Library's grid
+// lays out its cards. Inert: it only shows during a category swipe.
+export component LibraryPagerPage inherits Rectangle {
+    in property <[ItemRow]> cards;
+    in property <GridGeometry> geometry;
+    // Where the first row sits.
+    in property <length> top;
+    accessible-role: none;
+    for card[i] in root.cards: Rectangle {
+        private property <length> row-y: root.top + Math.floor(i / root.geometry.columns) * root.geometry.stride;
+        x: Math.mod(i, root.geometry.columns) * (root.geometry.item-width + root.geometry.column-gap);
+        y: self.row-y;
+        width: root.geometry.item-width; height: root.geometry.card-height;
+        if self.row-y < root.height: LibraryCard {
+            card: card; list-view: root.geometry.list-view; library-style: true; inert: true;
+        }
     }
 }
 
@@ -287,6 +316,10 @@ export component SeriesGrid inherits Rectangle {
         : root.list-view ? 138px : root.item-width * 3 / 2 + (root.overlay-caption ? 0px : 76px);
     private property <length> stride: root.card-height + root.row-gap;
     out property <length> row-stride: root.stride;
+    out property <GridGeometry> geometry: {
+        columns: root.columns, item-width: root.item-width, column-gap: root.column-gap,
+        stride: root.stride, card-height: root.card-height, list-view: root.list-view,
+    };
     private property <int> first-row: max(0, Math.floor((root.viewport-top - root.absolute-position.y) / root.stride) - 2);
     private property <int> last-row: max(0, Math.ceil((root.viewport-top + root.viewport-height - root.absolute-position.y) / root.stride) + 2);
     height: root.items.length > 0 ? Math.ceil(root.items.length / root.columns) * root.stride - root.row-gap + 4px : 0px;

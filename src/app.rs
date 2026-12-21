@@ -33,9 +33,12 @@ mod downloads;
 mod browse_page;
 #[path = "library_navigation.rs"]
 mod library_navigation;
+#[path = "library_pager.rs"]
+mod library_pager;
 #[path = "library_view.rs"]
 mod library_view;
 pub(crate) use browse_page::set_global_posters;
+pub(crate) use library_pager::set_posters as set_pager_posters;
 #[path = "timeline_groups.rs"]
 mod timeline_groups;
 #[path = "timeline_page.rs"]
@@ -1721,6 +1724,8 @@ struct View {
     filters_active: bool,
     saved_catalogue: Option<CatalogueState>,
     artwork_rows: Vec<Option<Series>>,
+    /// Cover keys of the Library's swipe pages, kept beside the visible ones.
+    pager_artwork: BTreeSet<String>,
     artwork_seen: BTreeMap<usize, std::time::Instant>,
     artwork_pruned: Option<std::time::Instant>,
     /// Updates and History: grouping state and the published lines.
@@ -2991,6 +2996,9 @@ impl Controller {
             ui.set_library_restore_fraction(position.fraction);
             ui.set_library_restore_serial(ui.get_library_restore_serial().wrapping_add(1));
         }
+        if view.section == 0 {
+            self.schedule_library_pages(ui);
+        }
         ui.set_has_more(view.section == 3 && view.has_more);
         ui.set_catalogue_page_error(view.catalogue_page_error.clone().into());
         ui.set_sources(ModelRc::new(VecModel::from(
@@ -3177,6 +3185,12 @@ impl Controller {
                 .filter(|(_, t)| now.duration_since(**t).as_millis() <= 600)
                 .filter_map(|(i, _)| view.artwork_rows.get(*i).and_then(|s| s.as_ref()))
                 .map(crate::artwork::key)
+                .chain(
+                    view.pager_artwork
+                        .iter()
+                        .filter(|_| view.section == 0)
+                        .cloned(),
+                )
                 .filter(|key| !key.is_empty())
                 .collect::<BTreeSet<_>>();
             self.artwork.retain(&desired);

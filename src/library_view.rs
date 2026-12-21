@@ -427,6 +427,14 @@ pub(super) struct Projection {
     pub filters: FilterSheet,
 }
 
+/// One category's titles in order, with the indexes their cards need.
+pub(super) struct Selection {
+    pub rows: Vec<Series>,
+    filters: FilterSheet,
+    counts: HashMap<SeriesId, (usize, usize)>,
+    buckets: HashMap<SeriesId, reader_domain::ReadingStatus>,
+}
+
 // The Library's view state, passed as it is held by the caller.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn project(
@@ -439,12 +447,39 @@ pub(super) fn project(
     download_states: &BTreeMap<ChapterId, reader_downloads::JobStatus>,
     filters: &Filters,
 ) -> Projection {
+    let selection = select(
+        snapshot,
+        query,
+        category_id,
+        status,
+        sort_code,
+        reversed,
+        download_states,
+        filters,
+    );
+    let items = selection.fields(snapshot, &selection.rows, download_states);
+    Projection {
+        rows: selection.rows,
+        items,
+        filters: selection.filters,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn select(
+    snapshot: &ReaderState,
+    query: &str,
+    category_id: Option<&str>,
+    status: Option<reader_domain::ReadingStatus>,
+    sort_code: i32,
+    reversed: bool,
+    download_states: &BTreeMap<ChapterId, reader_downloads::JobStatus>,
+    filters: &Filters,
+) -> Selection {
     let counts = series_chapter_counts(&snapshot.chapters, &snapshot.progress);
     let buckets = buckets(snapshot, &counts);
     let series_by_id: HashMap<&SeriesId, &Series> =
         snapshot.series.iter().map(|s| (&s.id, s)).collect();
-    let library_by_id: HashMap<&SeriesId, &reader_domain::LibraryEntry> =
-        snapshot.library.iter().map(|l| (&l.series, l)).collect();
     let rows: Vec<Series> = snapshot
         .library
         .iter()
@@ -458,33 +493,47 @@ pub(super) fn project(
         .collect();
     let (mut rows, sheet) = apply_filters(snapshot, rows, filters, &counts, download_states);
     sort(&mut rows, sort_code, reversed, snapshot, &counts);
-    let mut downloaded: HashMap<&SeriesId, usize> = HashMap::new();
-    for (chapter, status) in download_states {
-        if *status == reader_downloads::JobStatus::Complete {
-            *downloaded.entry(&chapter.series).or_default() += 1;
-        }
-    }
-    let mut chapter_ids: HashMap<&SeriesId, Vec<&str>> = HashMap::new();
-    for chapter in &snapshot.chapters {
-        chapter_ids
-            .entry(&chapter.id.series)
-            .or_default()
-            .push(chapter.id.local_id.as_str());
-    }
-    let context = SeriesContext {
-        section: 0,
-        counts: &counts,
-        buckets: &buckets,
-        library: &library_by_id,
-        downloaded: &downloaded,
-        chapter_ids: &chapter_ids,
-        latest: &latest_numbers(&snapshot.chapters),
-    };
-    let items = rows.iter().map(|s| series_fields(&context, s)).collect();
-    Projection {
+    Selection {
         rows,
-        items,
         filters: sheet,
+        counts,
+        buckets,
+    }
+}
+
+impl Selection {
+    /// The cards of `rows`, some or all of this selection's titles.
+    pub(super) fn fields(
+        &self,
+        snapshot: &ReaderState,
+        rows: &[Series],
+        download_states: &BTreeMap<ChapterId, reader_downloads::JobStatus>,
+    ) -> Vec<SeriesFields> {
+        let library_by_id: HashMap<&SeriesId, &reader_domain::LibraryEntry> =
+            snapshot.library.iter().map(|l| (&l.series, l)).collect();
+        let mut downloaded: HashMap<&SeriesId, usize> = HashMap::new();
+        for (chapter, status) in download_states {
+            if *status == reader_downloads::JobStatus::Complete {
+                *downloaded.entry(&chapter.series).or_default() += 1;
+            }
+        }
+        let mut chapter_ids: HashMap<&SeriesId, Vec<&str>> = HashMap::new();
+        for chapter in &snapshot.chapters {
+            chapter_ids
+                .entry(&chapter.id.series)
+                .or_default()
+                .push(chapter.id.local_id.as_str());
+        }
+        let context = SeriesContext {
+            section: 0,
+            counts: &self.counts,
+            buckets: &self.buckets,
+            library: &library_by_id,
+            downloaded: &downloaded,
+            chapter_ids: &chapter_ids,
+            latest: &latest_numbers(&snapshot.chapters),
+        };
+        rows.iter().map(|s| series_fields(&context, s)).collect()
     }
 }
 

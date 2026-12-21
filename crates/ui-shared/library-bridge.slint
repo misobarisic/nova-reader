@@ -19,6 +19,16 @@ export struct LibraryFilterSection {
     options: [LibraryFilterOption],
 }
 
+// A neighbouring category's page beside the grid during a swipe: its first
+// cards, and its cards from the row it was left at (`start` is that index, -1
+// for the top; `fraction` how much of the row is scrolled off).
+export struct LibraryPagerCategory {
+    cards: [ItemRow],
+    deep: [ItemRow],
+    start: int,
+    fraction: float,
+}
+
 // The library page's contract. `LibraryHost` and `LibraryBindings` in the
 // window bind backend state here once; the separately compiled page binds
 // its own properties to the same global.
@@ -30,6 +40,11 @@ export global LibraryBridge {
     in-out property <[string]> categories;
     in-out property <[int]> category-counts;
     in-out property <int> category-index;
+    // The categories either side of the shown one, for the swipe. Rust fills
+    // them after the shown category; they belong to category `pager-category`.
+    in-out property <LibraryPagerCategory> pager-prev;
+    in-out property <LibraryPagerCategory> pager-next;
+    in-out property <int> pager-category: -1;
     in-out property <string> heading;
     in-out property <string> caption;
     in-out property <string> status;

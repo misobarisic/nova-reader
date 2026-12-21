@@ -129,8 +129,8 @@ impl State {
                 .map_or(0, |index| ReadingStatus::BUILTINS.len() + 1 + index),
         }
     }
-    pub(super) fn select(&mut self, index: usize, categories: &[Category]) {
-        let selected = if index == 0 {
+    fn filter_at(index: usize, categories: &[Category]) -> Filter {
+        if index == 0 {
             Filter::All
         } else if let Some(status) = ReadingStatus::BUILTINS.get(index - 1) {
             Filter::Status(*status)
@@ -140,7 +140,10 @@ impl State {
                 .map_or(Filter::All, |category| {
                     Filter::Category(category.id.clone())
                 })
-        };
+        }
+    }
+    pub(super) fn select(&mut self, index: usize, categories: &[Category]) {
+        let selected = Self::filter_at(index, categories);
         if self.selected != selected {
             self.selected = selected;
             self.dirty = true;
@@ -154,6 +157,13 @@ impl State {
             self.selected.key()
         };
         self.positions.get(&key).cloned().unwrap_or_default()
+    }
+    /// Where the category at chip `index` was left.
+    pub(super) fn position_of(&self, index: usize, categories: &[Category]) -> Position {
+        self.positions
+            .get(&Self::filter_at(index, categories).key())
+            .cloned()
+            .unwrap_or_default()
     }
     pub(super) fn remember(&mut self, series_key: String, fraction: f32, scroll_y: f32) {
         let position = Position {
@@ -367,7 +377,7 @@ impl Controller {
     }
     /// Swap a finished projection in, unless the screen moved on meanwhile.
     fn apply_library_projection(
-        &self,
+        self: &Arc<Self>,
         ui: &AppWindow,
         snapshot: &Arc<reader_domain::ReaderState>,
         projection: library_view::Projection,
@@ -406,6 +416,8 @@ impl Controller {
         );
         ui.set_library_restore_fraction(position.fraction);
         ui.set_library_restore_serial(ui.get_library_restore_serial().wrapping_add(1));
+        drop(view);
+        self.refresh_library_pages(ui);
     }
 }
 
