@@ -2788,3 +2788,9 @@ msgstr "Prikaži sve naslove"
 
 msgid "Open Browse"
 msgstr "Otvori Pregledavanje"
+
+msgid "You're offline · showing saved data"
+msgstr "Niste na mreži · prikazuju se spremljeni podaci"
+
+msgid "Back online"
+msgstr "Ponovno na mreži"

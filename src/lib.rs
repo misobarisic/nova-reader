@@ -20,6 +20,7 @@ mod chapter_capture;
 mod chapter_list;
 mod chapter_news;
 mod cli;
+mod connectivity;
 pub mod content_presentation;
 mod decode_admission;
 #[cfg(not(target_os = "android"))]

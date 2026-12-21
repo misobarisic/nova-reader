@@ -32,6 +32,7 @@ import { ReaderSettings, ReaderSettingsPanel } from "reader-settings.slint";
 export { ReaderSettings } from "reader-settings.slint";
 import { SaveConflictSheet } from "save-conflict-sheet.slint";
 import { UndoBar } from "undo-bar.slint";
+import { OfflinePill } from "offline-pill.slint";
 import { ActionConfirmSheet } from "action-confirm-sheet.slint";
 import { SaveImageSheet, SaveImageSource } from "save-image-sheet.slint";
 import { ChapterSelectionBar } from "chapter-selection-bar.slint";
@@ -192,6 +193,8 @@ export component AppWindow inherits Window {
         }
         keyboard.focus();
     }
+    // No network route (src/connectivity.rs): shows the offline pill.
+    in-out property <bool> offline;
     // Removing a title or a read applies at once; this offers it back
     // (src/undo.rs).
     in-out property <string> undo-message;
@@ -1872,10 +1875,19 @@ export component AppWindow inherits Window {
         safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
         choice(index) => { root.resolve-download-confirm(index); }
     }
+    offline-pill := OfflinePill {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - root.safe-area-insets.bottom - root.bottom-navigation-height - 16px;
+        offline: root.offline;
+        allowed: root.section != 6 && root.section != 24;
+    }
     UndoBar {
         width: min(520px, max(1px, root.width - root.safe-area-insets.left - root.safe-area-insets.right - 24px));
         x: root.safe-area-insets.left + (root.width - root.safe-area-insets.left - root.safe-area-insets.right - self.width) / 2;
-        y: root.height - self.height - root.safe-area-insets.bottom - root.bottom-navigation-height - 16px;
+        y: root.height - self.height - root.safe-area-insets.bottom - root.bottom-navigation-height - 16px
+            // Above the offline pill when both show.
+            - (offline-pill.shown ? offline-pill.height + 10px : 0px);
+        animate y { duration: Anim.enabled ? 180ms : 0ms; easing: ease-out; }
         message: root.undo-message; serial: root.undo-serial; armed: root.undo-visible;
         allowed: root.section != 6 && root.section != 24 && !root.action-confirm-open && !root.update-dialog-shown;
         undo(serial) => { root.undo-pressed(serial); }

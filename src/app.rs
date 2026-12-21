@@ -7833,6 +7833,7 @@ pub fn run(services: Services) -> Result<()> {
     // About's update controls and the update dialog (nova-update). The
     // timer lives as long as the window.
     let _updates_timer = crate::updates::install(&ui);
+    crate::connectivity::start(ui.as_weak());
     {
         let app = app.clone();
         // Library Back on Android yields to the system, which finishes the
