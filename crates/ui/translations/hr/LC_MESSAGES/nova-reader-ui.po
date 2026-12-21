@@ -2783,6 +2783,12 @@ msgstr "Poništi"
 msgid "Clear filters"
 msgstr "Očisti filtre"
 
+msgid "Nothing in this category yet"
+msgstr "U ovoj kategoriji još nema ničega"
+
+msgid "Add titles to it from their menu."
+msgstr "Dodajte naslove iz njihova izbornika."
+
 msgid "Show all titles"
 msgstr "Prikaži sve naslove"
 

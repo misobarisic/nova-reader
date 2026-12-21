@@ -733,8 +733,10 @@ export component LibraryPage inherits Rectangle {
                 if root.items.length == 0 && !root.busy: EmptyState {
                     private property <int> reason: root.query != "" ? 1 : root.active-filters.length > 0 ? 2 : root.category-index != 0 ? 3 : 0;
                     icon: @image-url("../../assets/icons/navigation/library.svg");
-                    title: root.filtered ? @tr("No titles match") : @tr("Your next story starts here");
+                    title: self.reason == 3 ? @tr("Nothing in this category yet")
+                        : root.filtered ? @tr("No titles match") : @tr("Your next story starts here");
                     body: root.active-filters.length > 0 ? @tr("Try fewer filters, or a different search or category.")
+                        : self.reason == 3 ? @tr("Add titles to it from their menu.")
                         : root.filtered ? @tr("Try a different search or category.")
                         : @tr("Install a source in Browse, or import a local chapter in More.");
                     action-primary: self.reason == 0;
