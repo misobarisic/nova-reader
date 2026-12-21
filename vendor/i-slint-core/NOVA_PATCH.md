@@ -1,7 +1,7 @@
 # Nova Reader patch to i-slint-core 1.18.0
 
 This directory is the exact crates.io `i-slint-core` 1.18.0 package, with the
-four input corrections below and this provenance note added. Its original `LICENSES/`, package
+input corrections below and this provenance note added. Its original `LICENSES/`, package
 metadata and upstream source attribution are retained.
 
 - Upstream: <https://github.com/slint-ui/slint>, version 1.18.0.
@@ -59,3 +59,17 @@ the rail stopped or skipped. `tests/nested_flick.rs` drags a rail diagonally
 inside a list and checks only the rail moves, and that a vertical drag still
 scrolls the list.
 
+`input.rs` and `window.rs` deliver a held-back press as soon as it becomes a
+drag nobody claimed. A Flickable or SwipeGestureHandler holds each press for
+100 ms before the items inside see it. A sideways flick inside a vertical list
+that ended sooner was lost: the rail or swipe handler inside only got the press
+on release, and the card under the finger could count it as a tap. Now, once
+the pointer has moved more than 8 px and the item holding the press has not
+taken the drag, the press goes through at once, followed by the move. Drags the
+holding item takes, taps and holds are unchanged.
+
+A SwipeGestureHandler that held the press back and found nothing inside to take
+it now keeps the grab, as it already did when it was not the item holding it.
+Without the grab, moves reached it only while they stayed inside its geometry,
+so the 16 px strips along Library's screen edges never saw a swipe leave them.
+`tests/nested_flick.rs` covers both.
