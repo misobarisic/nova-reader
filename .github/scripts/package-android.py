@@ -138,7 +138,9 @@ def verify_version(badging, expected_version):
     if not package or package[2] != expected_version:
         raise RuntimeError("APK package or version name does not match Cargo.toml")
     # Independent epoch 1: cargo-apk2 encodes epoch/major/minor/patch as bytes.
-    parts = [int(part) for part in expected_version.split(".")]
+    # A beta (`-beta.N`) shares the code of the version it leads to; Android
+    # installs one over the other.
+    parts = [int(part) for part in expected_version.partition("-beta.")[0].split(".")]
     if len(parts) != 3 or any(part > 255 for part in parts):
         raise RuntimeError("Android releases require three semver components <=255")
     expected_code = (1 << 24) | (parts[0] << 16) | (parts[1] << 8) | parts[2]

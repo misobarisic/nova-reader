@@ -130,6 +130,7 @@ export component AppWindow inherits Window {
     // nova-update (src/updates.rs): About's state and the in-app dialog.
     in property <bool> update-is-development: true;
     in property <bool> update-automatic: true;
+    in property <bool> update-beta: false;
     in property <int> update-status: 0;
     in property <bool> update-available: false;
     in property <string> update-latest-version: "";
@@ -144,6 +145,7 @@ export component AppWindow inherits Window {
     out property <bool> update-dialog-shown: root.update-in-app && root.update-available && root.update-dialog-visible
         && !root.action-confirm-open && !BackupBridge.confirm_open && !root.export-conflict-open;
     callback update-automatic-changed(bool);
+    callback update-beta-changed(bool);
     callback update-release-requested();
     callback update-dialog-action(int);
     changed update-dialog-shown => { if !root.update-dialog-shown { keyboard.focus(); } }
@@ -1602,10 +1604,12 @@ export component AppWindow inherits Window {
                             update-checks-enabled: root.about-update-checks-enabled;
                             update-is-development: root.update-is-development;
                             update-automatic: root.update-automatic;
+                            update-beta: root.update-beta;
                             update-status: root.update-status;
                             update-available: root.update-available;
                             update-latest-version: root.update-latest-version;
                             update-automatic-changed(enabled) => { root.update-automatic-changed(enabled); }
+                            update-beta-changed(enabled) => { root.update-beta-changed(enabled); }
                             update-release-requested => { root.update-release-requested(); }
                             license-source-requested(url) => { root.license-source-requested(url); }
                             profile-delete-requested(id, name) => { root.ask-confirm("profile", id, name, 0, @tr("Delete this profile? Its library, history and settings are removed on every paired device. Downloaded chapter files are kept."), @tr("Delete profile")); }

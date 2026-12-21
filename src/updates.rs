@@ -80,6 +80,10 @@ mod imp {
             self.with(|ui| ui.set_update_automatic(enabled));
         }
 
+        fn set_beta(&self, enabled: bool) {
+            self.with(|ui| ui.set_update_beta(enabled));
+        }
+
         /// Reader has no floating notice: About shows the newer version and
         /// "View release".
         fn set_notice_visible(&self, _visible: bool) {}
@@ -157,6 +161,8 @@ mod imp {
         ui.on_check_update(move || u.check(true));
         let u = updater.clone();
         ui.on_update_automatic_changed(move |enabled| u.set_automatic(enabled));
+        let u = updater.clone();
+        ui.on_update_beta_changed(move |enabled| u.set_beta(enabled));
         let u = updater.clone();
         ui.on_update_release_requested(move || u.release_requested());
         let u = updater.clone();

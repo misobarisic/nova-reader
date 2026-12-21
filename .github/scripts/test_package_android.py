@@ -251,6 +251,7 @@ class AndroidPackagingTests(unittest.TestCase):
             packaging.verify_version(report.replace("16777472", "33554688"), "0.1.0")
         with self.assertRaisesRegex(RuntimeError, "package or version name"):
             packaging.verify_version(report.replace("nova.reader", "nova"), "0.1.0")
+        packaging.verify_version(report.replace("0.1.0", "0.1.0-beta.2"), "0.1.0-beta.2")
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="nova-apk-test-")

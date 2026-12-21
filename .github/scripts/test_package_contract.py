@@ -18,9 +18,15 @@ release = module('release', 'validate-release.py')
 class PackagingContractTests(unittest.TestCase):
     def test_tag_and_android_version_policy(self):
         release.validate('v0.1.0', '0.1.0')
+        release.validate('v0.1.0-beta.2', '0.1.0-beta.2')
         for tag, version in [('v0.2.0', '0.1.0'), ('0.1.0', '0.1.0'), ('v0.256.0', '0.256.0'), ('v0.1.0-beta', '0.1.0-beta')]:
             with self.subTest(tag=tag), self.assertRaises(RuntimeError):
                 release.validate(tag, version)
+
+    def test_beta_tags_never_become_the_latest_release(self):
+        workflow = (ROOT / '.github/workflows/build-release.yml').read_text()
+        self.assertIn("prerelease: ${{ contains(github.ref_name, '-') }}", workflow)
+        self.assertIn("make_latest: ${{ !contains(github.ref_name, '-') }}", workflow)
 
     def test_desktop_identity(self):
         desktop = (ROOT / '.github/scripts/nova-reader.desktop').read_text()

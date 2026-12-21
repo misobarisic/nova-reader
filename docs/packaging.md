@@ -31,9 +31,14 @@ unnecessary here.
 
 Android version codes are independent of Nova: upstream epoch 1 followed by
 one byte each for major, minor and patch. Thus 0.1.0 is 16777472. Public Android
-releases require stable three-component numeric versions, each component at
-most 255, in strictly increasing semver order. Prereleases and build metadata
-are rejected for release tags rather than sharing an ambiguous version code.
+releases require three-component numeric versions, each component at most 255,
+in strictly increasing semver order, or a beta of one (`0.1.N-beta.1`,
+`-beta.2` and so on, followed by the stable `0.1.N`). A beta shares the version
+code of the version it leads to, and Android installs one over the other. Other
+prerelease forms and build metadata are rejected. CI publishes beta tags as
+GitHub pre-releases, which only installs with **About → Beta channel** turned on
+are offered; those also get the stable versions. Never reuse a published number
+for a beta: `0.1.N-beta.1` is older than `0.1.N`.
 
 Local builds use the intentionally public debug key in `android/keystore`:
 

@@ -24,10 +24,12 @@ export component MorePage inherits Rectangle {
     in property <bool> update-checks-enabled: false;
     in property <bool> update-is-development: true;
     in property <bool> update-automatic: true;
+    in property <bool> update-beta: false;
     in property <int> update-status: 0;
     in property <bool> update-available: false;
     in property <string> update-latest-version: "";
     callback update-automatic-changed(bool);
+    callback update-beta-changed(bool);
     callback update-release-requested();
     in-out property <bool> about-licenses-open;
     in property <string> last-exit-title;
@@ -655,11 +657,13 @@ export component MorePage inherits Rectangle {
             update_checks_enabled: root.update-checks-enabled;
             update_is_development: root.update-is-development;
             update_automatic: root.update-automatic;
+            update_beta: root.update-beta;
             update_status: root.update-status;
             update_available: root.update-available;
             update_latest_version: root.update-latest-version;
             update_check_requested => { root.check-update(); }
             update_automatic_changed(enabled) => { root.update-automatic-changed(enabled); }
+            update_beta_changed(enabled) => { root.update-beta-changed(enabled); }
             update_release_requested => { root.update-release-requested(); }
             license_source_requested(url) => { root.license-source-requested(url); }
             back_picked => { if root.child-active { root.navigate(4); } }

@@ -1,5 +1,6 @@
 """Release gates run on the checked-out tagged commit, never a prior main build."""
 import os
+import re
 import subprocess
 import tomllib
 from pathlib import Path
@@ -8,8 +9,10 @@ from pathlib import Path
 def validate(tag, version):
     if tag != f'v{version}':
         raise RuntimeError(f'Tag {tag!r} must equal v{version}')
-    if not all(p.isdecimal() and int(p) <= 255 for p in version.split('.')) or len(version.split('.')) != 3:
-        raise RuntimeError('Android releases require major.minor.patch components <=255')
+    # Betas are `-beta.N` of the version they lead to, and get its version code.
+    match = re.fullmatch(r'([0-9]+)\.([0-9]+)\.([0-9]+)(-beta\.[1-9][0-9]*)?', version)
+    if not match or any(int(part) > 255 for part in match.groups()[:3]):
+        raise RuntimeError('Releases require major.minor.patch components <=255, with an optional -beta.N')
 
 
 def main():
