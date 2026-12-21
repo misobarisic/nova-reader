@@ -7,6 +7,7 @@ import { Theme, Cinema, Anim, SettingsStyle } from "@NovaUiShared";
 import { IcPlay, IcDownload } from "@NovaUiBase/icons.slint";
 import { FadeInImage } from "@NovaUiBase/fade-image.slint";
 import { TitleArtwork } from "title-artwork.slint";
+import { RefreshFade } from "refresh-fade.slint";
 import { CinemaFocusRing } from "cinema-controls.slint";
 
 // The hero's two actions. Primary: solid accent fill with the label shown.
@@ -130,6 +131,8 @@ export component DetailHero inherits Rectangle {
     in property <length> safe-top;
     in property <length> safe-left;
     in property <length> safe-right;
+    // The title's stable key: a change is another title, not a refresh.
+    in property <string> series-key;
     in property <string> title;
     in property <string> description;
     in property <string> resume-chapter;
@@ -178,6 +181,9 @@ export component DetailHero inherits Rectangle {
     private property <length> top-pad: 72px + root.safe-top;
     private property <length> backdrop-height: root.top-pad + root.card-height + (root.narrow ? 200px : 260px);
     height: body.preferred-height;
+    // Details the source refreshes while the title is open ease in.
+    meta-fade := RefreshFade { scope: root.series-key; key: root.metadata + "|" + root.genres.length + "|" + (root.genres.length > 0 ? root.genres[0] : ""); }
+    synopsis-fade := RefreshFade { scope: root.series-key; key: root.description; from: 0.2; }
     Rectangle {
         x: 0px; y: 0px; width: root.width; height: min(root.height, root.backdrop-height + 60px); clip: true;
         background: Theme.current.artwork_backdrop;
@@ -217,6 +223,7 @@ export component DetailHero inherits Rectangle {
                 TitleArtwork { title: root.title; reserve-logo-space: false; width: 100%; logo-height: root.narrow ? 72px : 136px; font-size: root.narrow ? 24px : root.width >= 1200px ? Cinema.fs-hero : 44px; max-lines: 3; }
                 // Author · source name.
                 if root.metadata != "": Text {
+                    opacity: meta-fade.mix;
                     text: root.metadata; color: Theme.current.text_secondary;
                     font-size: root.narrow ? 13px : 16px; min-width: 0px; overflow: elide;
                 }
@@ -266,7 +273,7 @@ export component DetailHero inherits Rectangle {
             synopsis-clip := Rectangle {
                 x: 0px; y: 0px; width: synopsis.width-for-text; height: synopsis.text-height; clip: true;
                 animate height { duration: Anim.transition_slide; easing: ease-out; }
-                Text { text: root.description; width: 100%; height: 100%; color: Theme.current.text_secondary; font-size: root.narrow ? 14px : 16px; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
+                Text { opacity: synopsis-fade.mix; text: root.description; width: 100%; height: 100%; color: Theme.current.text_secondary; font-size: root.narrow ? 14px : 16px; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
             }
             // A visible See all / Show less; the whole synopsis is its target.
             if synopsis.expandable: Text {
@@ -307,6 +314,7 @@ export component DetailHero inherits Rectangle {
         // Genres wrap as outlined chips at their natural width; two lines,
         // then a "+N" chip that unfolds the rest.
         if root.genres.length > 0: VerticalLayout {
+            opacity: meta-fade.mix;
             spacing: 6px;
             for line in Math.ceil(root.genre-slots / root.genres-per-row): HorizontalLayout {
                 spacing: 6px; alignment: start;

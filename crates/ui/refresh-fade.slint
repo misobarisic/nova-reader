@@ -1,0 +1,37 @@
+import { Anim } from "@NovaUiShared";
+
+// A same-title refresh, ported from Nova's detail page (the saved synopsis
+// giving way to the source's own): the changed part fades back in over
+// `Anim.content_fade` instead of snapping. Opening another title stays
+// instant, and so does everything with Settings → Advanced → Fade in loaded
+// content off. Mount one per part and bind the part's opacity to `mix`.
+export component RefreshFade inherits Rectangle {
+    width: 0px; height: 0px; visible: false;
+    // What the part shows; a change triggers the fade.
+    in property <string> key;
+    // The title on screen; a change here is a new page, not a refresh.
+    in property <string> scope;
+    in property <float> from: 0.0;
+    out property <float> mix: 1.0;
+    private property <string> settled-scope;
+    private property <bool> easing-in: false;
+    animate mix { duration: root.easing-in ? Anim.content_fade : 0ms; easing: ease-out; }
+    init => { root.settled-scope = root.scope; }
+    changed key => {
+        if Anim.content_fade > 0ms && root.scope != "" && root.scope == root.settled-scope {
+            root.easing-in = false;
+            root.mix = root.from;
+            // restart() alone does nothing on a timer that never ran.
+            settle.start(); settle.restart();
+        }
+        root.settled-scope = root.scope;
+    }
+    changed scope => {
+        // Leaving the old title: finish at once so nothing half-faded stays.
+        settle.stop();
+        root.easing-in = false;
+        root.mix = 1.0;
+    }
+    // One frame at the dipped value, then ease back.
+    settle := Timer { interval: 16ms; running: false; triggered => { self.stop(); root.easing-in = true; root.mix = 1.0; } }
+}
