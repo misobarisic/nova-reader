@@ -1,0 +1,39 @@
+// Re-tapping the open tab in the navigation bar glides its page back to the
+// top (ported from Nova). `app.slint` raises `NavRetap`; each separately
+// compiled root page mounts one of these over its own scroll offset.
+import { Anim, NavRetap } from "@NovaUiShared";
+
+export component ScrollToTop inherits Rectangle {
+    in property <int> section;
+    in-out property <length> content-y;
+    // Ends the page's native momentum before the glide writes the offset.
+    callback stop();
+    width: 0px; height: 0px;
+    private property <int> serial: NavRetap.serial;
+    private property <length> from;
+    private property <length> written;
+    private property <duration> start;
+    private property <duration> time;
+    changed serial => {
+        if NavRetap.section != root.section || root.content-y >= 0px { return; }
+        root.stop();
+        if !Anim.enabled || !Anim.transitions { glide.running = false; root.content-y = 0px; return; }
+        // Longer from further down, so a near top is not a slow crawl.
+        root.time = Math.clamp(-root.content-y / 1px * 0.35ms, 260ms, 520ms);
+        root.from = root.content-y;
+        root.written = root.content-y;
+        root.start = animation-tick();
+        glide.running = true;
+    }
+    glide := Timer {
+        interval: 16ms; running: false;
+        triggered => {
+            // A finger, the wheel or a restore moved the page: theirs now.
+            if Math.abs(root.content-y - root.written) > 0.5px { self.running = false; return; }
+            let t = Math.clamp((animation-tick() - root.start) / root.time, 0, 1);
+            root.content-y = root.from * (1 - t) * (1 - t) * (1 - t);
+            root.written = root.content-y;
+            if t >= 1 { self.running = false; }
+        }
+    }
+}

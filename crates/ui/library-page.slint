@@ -9,6 +9,7 @@ import { Spinner } from "std-widgets.slint";
 import { ItemRow, LibraryFilterOption, LibraryFilterSection, LibraryPagerCategory } from "@NovaUiShared";
 import { Appearance } from "@NovaUiShared";
 import { SeriesGrid, LibraryPagerPage, LibraryViewSwitch } from "library-cards.slint";
+import { ScrollToTop } from "scroll-to-top.slint";
 import { LibrarySearchReveal } from "library-search.slint";
 import { CinemaIconButton, CinemaFocusRing } from "cinema-controls.slint";
 import { LibraryFilterButton, LibraryActiveFilters, LibraryFilterSheet } from "library-filters.slint";
@@ -602,6 +603,7 @@ export component LibraryPage inherits Rectangle {
             } else { filter-rail.content-x += gap * 0.35; }
         }
     }
+    ScrollToTop { section: 0; content-y <=> root.scroll-y; stop => { lib-scroll.stop(); } }
     library-body := Rectangle {
         x: root.gutter; y: root.narrow ? 8px : 28px;
         width: max(1px, parent.width - 2 * root.gutter); height: max(1px, parent.height - self.y);

@@ -12,7 +12,7 @@ import { SourceRow, ExtensionRow } from "@NovaUiShared";
 export { SourceRow, ExtensionRow } from "@NovaUiShared";
 import { ItemRow } from "@NovaUiShared";
 export { ItemRow } from "@NovaUiShared";
-import { Appearance, LibraryBridge, BrowseBridge } from "@NovaUiShared";
+import { Appearance, LibraryBridge, BrowseBridge, NavRetap } from "@NovaUiShared";
 import { DetailHero } from "detail-hero.slint";
 import { DownloadsPanel, DownloadEntry } from "downloads.slint";
 export { DownloadEntry } from "downloads.slint";
@@ -792,6 +792,17 @@ export component AppWindow inherits Window {
     callback chapter-order-changed(bool);
     callback adult-visibility-changed(bool);
     callback navigate(int);
+    // Tapping the open tab scrolls its page to the top; an open source or
+    // search results step back to the source list instead.
+    function pick-tab(section: int) {
+        if section == root.section && section <= 3
+            && !(section == 3 && (root.source-catalog-open || BrowseBridge.global-query != "")) {
+            NavRetap.section = section;
+            NavRetap.serial += 1;
+            return;
+        }
+        root.navigate(section);
+    }
     // More's index search: whether a destination's words match the query.
     pure callback more-search-matches(string, string) -> bool;
     callback return-to-catalogue;
@@ -924,7 +935,7 @@ export component AppWindow inherits Window {
                     spacing: 0px;
                     if root.navigation-width > 0px: DesktopSidebar {
                         section: root.section == 23 ? root.overview-origin : root.section >= 9 ? 4 : root.section;
-                        navigate(section) => { root.navigate(section); }
+                        navigate(section) => { root.pick-tab(section); }
                     }
                     page-content := Rectangle {
                         min-width: 0px;
@@ -1630,7 +1641,7 @@ export component AppWindow inherits Window {
                 }
                 if root.bottom-navigation-height > 0px: MobileNavigation {
                     section: root.section == 5 ? root.detail-origin : root.section;
-                    navigate(section) => { root.navigate(section); }
+                    navigate(section) => { root.pick-tab(section); }
                 }
             }
         }

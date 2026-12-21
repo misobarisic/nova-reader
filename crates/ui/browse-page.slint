@@ -6,6 +6,7 @@ import { Theme, SettingsStyle, Anim, Appearance, BrowseBridge, FilterGroup, Filt
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 import { LibraryScroll } from "@NovaUiBase/library-scroll.slint";
 import { LibraryFilterChip } from "@NovaUiBase/filter-chip.slint";
+import { ScrollToTop } from "scroll-to-top.slint";
 import { SearchField } from "@NovaUiBase/searchfield.slint";
 import { ToggleSwitch } from "@NovaUiBase/settings-controls.slint";
 import { SettingSyncBadge } from "@NovaUiBase/settings-sync.slint";
@@ -632,6 +633,7 @@ export component BrowsePage inherits Rectangle {
     home := Rectangle {
         x: -root.catalog-in * 24px; y: 0px; width: root.width; height: root.height;
         opacity: 1 - root.catalog-in; visible: root.catalog-in < 1;
+        ScrollToTop { section: 3; content-y <=> home-scroll.content-y; stop => { home-scroll.stop(); } }
         home-scroll := LibraryScroll {
             x: root.column-x; y: root.home-header-height; width: root.column-width;
             height: max(0px, parent.height - root.home-header-height);

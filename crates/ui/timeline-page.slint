@@ -7,6 +7,7 @@
 import { Theme, Cinema, SettingsStyle, Anim, Appearance, TimelineBridge, TimelineEntry, ShelfEntry, PageMenuItem } from "@NovaUiShared";
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 import { LibraryScroll } from "@NovaUiBase/library-scroll.slint";
+import { ScrollToTop } from "scroll-to-top.slint";
 import { SearchField } from "@NovaUiBase/searchfield.slint";
 import { Spinner } from "std-widgets.slint";
 import { DownloadRing } from "download-controls.slint";
@@ -537,6 +538,7 @@ export component TimelinePage inherits Rectangle {
         }
     }
 
+    ScrollToTop { section: root.history ? 2 : 1; content-y <=> list.content-y; stop => { list.stop(); } }
     list := LibraryScroll {
         x: root.column-x; y: root.header-height;
         width: root.column-width; height: max(0px, root.height - root.header-height);
