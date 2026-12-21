@@ -160,17 +160,8 @@ fn library_holds_and_right_clicks_open_the_title_menu_for_the_full_identity() {
         button(&ui, "Remove from library").invoke_accessible_default_action();
         settle();
         assert!(!ui.get_title_menu_open());
-        // Removal asks first: nothing is dispatched until the sheet is confirmed.
-        assert_eq!(actions.borrow().len(), before);
-        button(&ui, "Cancel").invoke_accessible_default_action();
-        settle();
-        assert_eq!(actions.borrow().len(), before, "Cancel keeps the title");
-        button(&ui, "Book 1").mock_single_click(PointerEventButton::Right);
-        settle();
-        button(&ui, "Remove from library").invoke_accessible_default_action();
-        settle();
-        button(&ui, "Remove from library").invoke_accessible_default_action();
-        settle();
+        // Removal applies at once; the undo bar offers it back.
+        assert_eq!(actions.borrow().len(), before + 1);
         assert_eq!(
             actions.borrow().last().unwrap(),
             &(keys[1].clone(), "remove".into())
@@ -361,7 +352,7 @@ fn phone_sheet_rows_stay_index_aligned_with_the_desktop_actions() {
         settle();
         if matches!(
             expected,
-            "mark-all-read" | "mark-all-unread" | "clear-all-positions" | "remove"
+            "mark-all-read" | "mark-all-unread" | "clear-all-positions"
         ) {
             // Destructive rows confirm through a sheet that repeats the label.
             assert_ne!(

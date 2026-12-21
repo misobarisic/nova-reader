@@ -1913,9 +1913,6 @@ msgstr "Uklonite sesiju"
 msgid "Remove session from history"
 msgstr "Uklonite sesiju iz povijesti"
 
-msgid "Remove this title from your library?"
-msgstr "Ukloniti ovaj naslov iz biblioteke?"
-
 msgid "Rename profile"
 msgstr "Preimenuj profil"
 
@@ -2779,6 +2776,9 @@ msgstr "Kada se Nova Reader zadnji put zatvorio"
 
 msgid "More in More → Logs."
 msgstr "Više u Više → Zapisnici."
+
+msgid "Undo"
+msgstr "Poništi"
 
 msgid "Clear filters"
 msgstr "Očisti filtre"

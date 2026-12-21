@@ -823,20 +823,9 @@ impl Controller {
             "remove-session" => {
                 // One domain update removes every read of the session.
                 let chapters = self.timeline_chapters(index);
-                self.write_domain(
-                    ui,
-                    reader_domain::UpdateKind::Local,
-                    move |state| {
-                        state.history.retain(|h| !chapters.contains(&h.chapter));
-                        Ok(())
-                    },
-                    |app, ui, result| {
-                        if let Err(message) = result {
-                            ui.set_status(message.into());
-                        }
-                        app.render(ui);
-                    },
-                );
+                self.remove_with_undo(ui, text::tr("Removed from history"), move |state| {
+                    super::undo::Removed::reads(state, &chapters)
+                });
             }
             _ => {
                 // Per-chapter actions keep their existing paths.

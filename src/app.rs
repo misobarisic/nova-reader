@@ -37,6 +37,8 @@ mod library_navigation;
 mod library_pager;
 #[path = "library_view.rs"]
 mod library_view;
+#[path = "undo.rs"]
+mod undo;
 pub(crate) use browse_page::set_global_posters;
 pub(crate) use library_pager::set_posters as set_pager_posters;
 #[path = "timeline_groups.rs"]
@@ -1730,6 +1732,8 @@ struct View {
     artwork_pruned: Option<std::time::Instant>,
     /// Updates and History: grouping state and the published lines.
     timeline: timeline_page::State,
+    /// The removal the undo bar offers back.
+    pending_undo: Option<undo::PendingUndo>,
     /// Browse: search across sources.
     global_search: browse_page::GlobalSearch,
 }
@@ -5323,6 +5327,11 @@ impl Controller {
                 );
                 return Ok(());
             }
+            if action == "remove" {
+                let message = text::removed_from_library(&series.title);
+                self.remove_with_undo(ui, message, move |state| undo::Removed::title(state, &id));
+                return Ok(());
+            }
             if action != "categories" {
                 self.services
                     .domain
@@ -5371,15 +5380,9 @@ impl Controller {
         let row = self.view().rows.get(index).cloned();
         if action == "remove-history" {
             if let Some(Row::Chapter(chapter)) = row {
-                self.write_domain(
-                    ui,
-                    reader_domain::UpdateKind::Local,
-                    move |state| {
-                        state.history.retain(|h| h.chapter != chapter.id);
-                        Ok(())
-                    },
-                    rendered,
-                );
+                self.remove_with_undo(ui, text::tr("Removed from history"), move |state| {
+                    undo::Removed::reads(state, std::slice::from_ref(&chapter.id))
+                });
             }
             return;
         }
@@ -7563,13 +7566,18 @@ pub fn run(services: Services) -> Result<()> {
     wire!(on_toggle_library, |app, ui| {
         let series = { app.view().series.clone() };
         if let Some(series) = series {
+            if ui.get_in_library() {
+                let message = text::removed_from_library(&series.title);
+                app.remove_with_undo(&ui, message, move |state| {
+                    undo::Removed::title(state, &series.id)
+                });
+                return;
+            }
             app.write_domain(
                 &ui,
                 reader_domain::UpdateKind::Local,
                 move |state| {
-                    if state.library.iter().any(|l| l.series == series.id) {
-                        state.library.retain(|l| l.series != series.id);
-                    } else {
+                    if !state.library.iter().any(|l| l.series == series.id) {
                         state.library.push(reader_domain::LibraryEntry {
                             reading_status: Default::default(),
                             series: series.id,
@@ -7585,6 +7593,10 @@ pub fn run(services: Services) -> Result<()> {
             );
         }
     });
+    wire!(on_undo_pressed, |app, ui, serial| app
+        .undo_pressed(&ui, serial));
+    wire!(on_undo_expired, |app, ui, serial| app
+        .undo_expired(&ui, serial));
     wire!(on_reader_reflow, |app, ui, width, height| app
         .reflow(&ui, width, height));
     wire!(on_reader_press, |app, _ui| app.reader_pressed());

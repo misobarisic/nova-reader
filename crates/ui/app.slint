@@ -31,6 +31,7 @@ import { ReaderOsd } from "reader-osd.slint";
 import { ReaderSettings, ReaderSettingsPanel } from "reader-settings.slint";
 export { ReaderSettings } from "reader-settings.slint";
 import { SaveConflictSheet } from "save-conflict-sheet.slint";
+import { UndoBar } from "undo-bar.slint";
 import { ActionConfirmSheet } from "action-confirm-sheet.slint";
 import { SaveImageSheet, SaveImageSource } from "save-image-sheet.slint";
 import { ChapterSelectionBar } from "chapter-selection-bar.slint";
@@ -184,7 +185,6 @@ export component AppWindow inherits Window {
         if choice == 0 {
             if root.action-confirm-kind == "extension" { root.extension-action(root.action-confirm-a, root.action-confirm-b); }
             else if root.action-confirm-kind == "source" { root.source-action(root.action-confirm-a); }
-            else if root.action-confirm-kind == "library" { root.toggle-library(); }
             else if root.action-confirm-kind == "entry" { root.entry-action(root.action-confirm-a, root.action-confirm-b); }
             else if root.action-confirm-kind == "chapter" { root.item-action(root.action-confirm-index, root.action-confirm-a); }
             else if root.action-confirm-kind == "selection" { root.chapter-selection(root.action-confirm-a, -1); }
@@ -192,9 +192,15 @@ export component AppWindow inherits Window {
         }
         keyboard.focus();
     }
+    // Removing a title or a read applies at once; this offers it back
+    // (src/undo.rs).
+    in-out property <string> undo-message;
+    in-out property <int> undo-serial;
+    in-out property <bool> undo-visible;
+    callback undo-pressed(int);
+    callback undo-expired(int);
     function confirm-entry-action(key: string, action: string) {
-        if action == "remove" { root.ask-confirm("entry", key, action, 0, @tr("Remove this title from your library?"), @tr("Remove from library")); }
-        else if action == "mark-all-read" { root.ask-confirm("entry", key, action, 0, @tr("Mark every chapter of this title as read?"), @tr("Mark all read")); }
+        if action == "mark-all-read" { root.ask-confirm("entry", key, action, 0, @tr("Mark every chapter of this title as read?"), @tr("Mark all read")); }
         else if action == "mark-all-unread" { root.ask-confirm("entry", key, action, 0, @tr("Mark every chapter of this title as unread?"), @tr("Mark all unread")); }
         else { root.ask-confirm("entry", key, action, 0, @tr("Clear every saved reading position for this title?"), @tr("Clear all chapter positions")); }
     }
@@ -528,7 +534,7 @@ export component AppWindow inherits Window {
         let key = root.title-menu-key;
         // Status, layout and category choices come from the menu's own
         // pages and go straight to the backend, like Download's.
-        if action == "remove" || action == "mark-all-read" || action == "mark-all-unread" || action == "clear-all-positions" {
+        if action == "mark-all-read" || action == "mark-all-unread" || action == "clear-all-positions" {
             root.confirm-entry-action(key, action);
         } else if action == "delete-read-downloads" {
             root.ask-confirm("entry", key, action, 0, @tr("Delete the downloads of read chapters from this device? Bookmarked chapters keep theirs."), @tr("Delete read downloads"));
@@ -549,7 +555,7 @@ export component AppWindow inherits Window {
     function entry-menu-picked(action: string) {
         // Dispatch before the conditional overlay is destroyed, including
         // accessibility actions. Category toggles retain this captured ID.
-        if action == "remove" || action == "mark-all-read" || action == "mark-all-unread" || action == "clear-all-positions" {
+        if action == "mark-all-read" || action == "mark-all-unread" || action == "clear-all-positions" {
             let key = root.entry-menu-key;
             root.close-entry-menu();
             root.confirm-entry-action(key, action);
@@ -1042,7 +1048,7 @@ export component AppWindow inherits Window {
                                         root.title-menu-start-page = 1;
                                         root.open-title-menu(root.detail-series-key, root.series-title, root.in-library, right, bottom, right);
                                     }
-                                    resume => { root.detail-scroll-y = page-scroll.content-y; root.chapter-step(0); } toggle-library => { if root.in-library { root.ask-confirm("library", "", "", 0, @tr("Remove this title from your library?"), @tr("Remove from library")); } else { root.toggle-library(); } }
+                                    resume => { root.detail-scroll-y = page-scroll.content-y; root.chapter-step(0); } toggle-library => { root.toggle-library(); }
                                     request-artwork => { root.request-artwork(-1,-1); }
                                 }
                                 if root.section == 5 && !root.detail-gallery-single: VerticalLayout {
@@ -1865,6 +1871,15 @@ export component AppWindow inherits Window {
         safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
         safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
         choice(index) => { root.resolve-download-confirm(index); }
+    }
+    UndoBar {
+        width: min(520px, max(1px, root.width - root.safe-area-insets.left - root.safe-area-insets.right - 24px));
+        x: root.safe-area-insets.left + (root.width - root.safe-area-insets.left - root.safe-area-insets.right - self.width) / 2;
+        y: root.height - self.height - root.safe-area-insets.bottom - root.bottom-navigation-height - 16px;
+        message: root.undo-message; serial: root.undo-serial; armed: root.undo-visible;
+        allowed: root.section != 6 && root.section != 24 && !root.action-confirm-open && !root.update-dialog-shown;
+        undo(serial) => { root.undo-pressed(serial); }
+        expired(serial) => { root.undo-expired(serial); }
     }
     if LogsBridge.open: LogsPanel {
         width: root.width; height: root.height;

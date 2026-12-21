@@ -453,6 +453,7 @@ fn croatian_text(english: &str) -> Option<&'static str> {
         "Downloads failed" => "Preuzimanja nisu uspjela",
         "Download deleted." => "Preuzimanje je izbrisano.",
         "Downloads deleted." => "Preuzimanja su izbrisana.",
+        "Removed from history" => "Uklonjeno iz povijesti",
         "Read downloads deleted." => "Pročitana preuzimanja su izbrisana.",
         "Deleted downloads are removed from this device; download again to read offline." => {
             "Izbrisana preuzimanja uklanjaju se s ovog uređaja; ponovno ih preuzmite za izvanmrežno čitanje."
@@ -872,6 +873,14 @@ pub fn pages_label(count: usize) -> String {
         "1 page".to_owned()
     } else {
         format!("{count} pages")
+    }
+}
+/// Undo bar: `Removed “Berserk” from your library`.
+pub fn removed_from_library(title: &str) -> String {
+    if croatian() {
+        format!("„{title}” uklonjeno iz biblioteke")
+    } else {
+        format!("Removed “{title}” from your library")
     }
 }
 pub fn titles_label(count: usize) -> String {
