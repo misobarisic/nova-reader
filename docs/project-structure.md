@@ -448,7 +448,7 @@ replacement; an independent one-second worker updates generic chapter/page
 progress without depending on Slint frames. Last-lease completion, failure or
 unwinding stops the service and releases its wake lock. The Java service and
 notification-permission method are byte-equivalent to Nova at
-`ee3877808764d70362a6e0b442e79e5128317abf` after Reader identity renaming.
+`1d0dd72f07c80ce48a7552a14c7b53f3a4f93f8a` after Reader identity renaming.
 The JNI port additionally clears Java exceptions and retries failed promotion
 on the next active update. Android 15's data-sync timeout remains in force;
 force-stop/process death still requires reopening Reader to resume the queue.

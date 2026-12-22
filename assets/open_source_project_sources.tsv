@@ -22,4 +22,4 @@ Mihon tap navigation maps (feadad5e1e2bf638be6e2ca317d11657b09d4596)	Apache-2.0	
 Nova player OSD and idle worker (ac1c981955b812e4766202646aa45bb61321aaf4)	GPL-3.0-or-later	https://github.com/misobarisic/nova/tree/ac1c981955b812e4766202646aa45bb61321aaf4
 Slint 1.19.1 native pinch input corrections	GPL-3.0-only	https://github.com/misobarisic/nova-reader/tree/main/vendor/i-slint-core
 Slint 1.19.1 compiled component embedding	GPL-3.0-only	https://github.com/misobarisic/nova-reader/tree/main/vendor/i-slint-compiler
-Nova Android download foreground service (ee3877808764d70362a6e0b442e79e5128317abf)	GPL-3.0-or-later	https://github.com/misobarisic/nova/tree/ee3877808764d70362a6e0b442e79e5128317abf/android/java/dev/misob/nova/NovaBackgroundService.java
+Nova Android download foreground service (1d0dd72f07c80ce48a7552a14c7b53f3a4f93f8a)	GPL-3.0-or-later	https://github.com/misobarisic/nova/tree/1d0dd72f07c80ce48a7552a14c7b53f3a4f93f8a/android/java/dev/misob/nova/NovaBackgroundService.java

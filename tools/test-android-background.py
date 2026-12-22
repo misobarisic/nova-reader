@@ -21,9 +21,9 @@ def kit_crate(name):
         if package["name"] == name:
             return Path(package["manifest_path"]).parent
     raise SystemExit(f"{name} is not in the dependency graph")
-# Source: https://github.com/misobarisic/nova/tree/ee3877808764d70362a6e0b442e79e5128317abf
+# Source: https://github.com/misobarisic/nova/tree/1d0dd72f07c80ce48a7552a14c7b53f3a4f93f8a
 # android/java/dev/misob/nova/{NovaBackgroundService,NovaActivity}.java
-NOVA_SERVICE_SHA256 = "bd4fdd9fde4fc45fed915ffd8b7b3b8bf89c7c8d4c931e9f1cdd7f66d7efe29c"
+NOVA_SERVICE_SHA256 = "9335e8a00396682abed98f0ad6677b7c3d5f5d1a99d3fedfa61051014830bf15"
 NOVA_PERMISSION_SHA256 = "a4c737c1af047198e29aeded61ae12d84d5e7f573b608898546af398d3d98405"
 
 

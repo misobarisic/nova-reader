@@ -64,6 +64,6 @@ application.
 
 NOVA ANDROID DOWNLOAD SERVICE
 The foreground service and notification permission method derive from Nova
-revision ee3877808764d70362a6e0b442e79e5128317abf under GPL-3.0-or-later,
+revision 1d0dd72f07c80ce48a7552a14c7b53f3a4f93f8a under GPL-3.0-or-later,
 with Reader application identities and the native integration documented in
 docs/project-structure.md.

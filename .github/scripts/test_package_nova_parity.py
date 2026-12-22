@@ -60,8 +60,9 @@ class NovaPackagingParityTests(unittest.TestCase):
     # Digests of the canonical upstream scripts at the immutable reference
     # b69a1e5765ecc65ac3b00acdfe2f16e2f46a5dda, not Reader-generated snapshots.
     def test_android_packaging_matches_nova(self):
+        # Android follows Nova 1f3e35a (compressed native libraries in every APK).
         canonical = canonical_android((ROOT / '.github/scripts/package-android.py').read_text())
-        self.assertEqual(hashlib.sha256(canonical.encode()).hexdigest(), 'afc49e4e4a1d9c13ab900bfbcd5e846917ce9680a3675d1a2f87d292d86a3e05')
+        self.assertEqual(hashlib.sha256(canonical.encode()).hexdigest(), 'e51ee28201e33a768477ccd8126eb8c74db47694c30e50de17bb17fc3a13c45c')
 
     def test_linux_packaging_matches_nova(self):
         # Linux follows Nova 90649b6 (per-architecture x86_64/aarch64 packaging).
