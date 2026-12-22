@@ -597,6 +597,7 @@ export component BrowsePage inherits Rectangle {
                     }
                 }
                 if BrowseBridge.source-has-filters: LibraryFilterButton {
+                    width: 44px; height: 44px; face: 34px;
                     count: BrowseBridge.filter-count; open: BrowseBridge.source-filters-open;
                     clicked => { BrowseBridge.source-filters-requested(); }
                 }

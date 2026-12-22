@@ -65,7 +65,7 @@ component InLibraryPill inherits Rectangle {
     accessible-role: text; accessible-label: @tr("In library");
     Path {
         x: 7px; y: 5px; width: 11px; height: 11px; viewbox-width: 24; viewbox-height: 24;
-        fill: transparent; stroke: Theme.current.on_accent; stroke-width: 3px; commands: "M5 12l5 5 9-10";
+        fill: transparent; stroke: Theme.current.on_accent; stroke-width: 1.6px; stroke-line-cap: round; stroke-line-join: round; commands: "M5 12l5 5 9-10";
     }
     in-library-text := Text { x: 20px; height: 100%; text: @tr("In library"); font-size: 10px; font-weight: 700; color: Theme.current.on_accent; vertical-alignment: center; }
 }

@@ -19,23 +19,30 @@ component FilterGlyph inherits Path {
 export component LibraryFilterButton inherits Rectangle {
     in property <int> count;
     in property <bool> open;
+    // The visible circle; the area to tap can be larger.
+    in property <length> face: root.height;
     callback clicked();
     public function focus-control() { key.focus(); }
     width: Cinema.touch; height: Cinema.touch;
-    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
-    background: root.open || root.count > 0 ? Theme.current.selection_wash
-        : touch.pressed ? Cinema.press-wash : touch.has-hover ? Cinema.hover-wash : transparent;
-    animate background { duration: Anim.hover_fast; easing: ease-out; }
     accessible-role: button;
     accessible-label: root.count > 0 ? @tr("Filters, {} on", root.count) : @tr("Filters");
     accessible-action-default => { root.clicked(); }
+    private property <length> badge-inset: root.face < root.height ? -4px : 3px;
+    shape := Rectangle {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: root.face; height: root.face;
+        border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+        background: root.open || root.count > 0 ? Theme.current.selection_wash
+            : touch.pressed ? Cinema.press-wash : touch.has-hover ? Cinema.hover-wash : transparent;
+        animate background { duration: Anim.hover_fast; easing: ease-out; }
+    }
     FilterGlyph {
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-        width: 22px; height: 22px;
+        width: root.face < root.height ? 18px : 22px; height: self.width;
         stroke: root.count > 0 ? Theme.current.accent_soft : Theme.current.text_secondary;
     }
     if root.count > 0: Rectangle {
-        x: parent.width - self.width - 3px; y: 3px;
+        x: shape.x + shape.width - self.width - root.badge-inset; y: shape.y + root.badge-inset;
         width: max(18px, badge-text.preferred-width + 10px); height: 18px;
         border-radius: 9px;
         background: Theme.current.primary_button;
@@ -54,8 +61,9 @@ export component LibraryFilterButton inherits Rectangle {
     }
     touch := ControlTouchArea { mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.clicked(); } }
     CinemaFocusRing {
-        visible-focus: key.has-focus && SettingsStyle.keyboard-mode; radius: parent.border-radius;
-        target-width: parent.width; target-height: parent.height;
+        visible-focus: key.has-focus && SettingsStyle.keyboard-mode; radius: shape.border-radius;
+        x: shape.x - Cinema.focus-gap - Cinema.focus-width; y: shape.y - Cinema.focus-gap - Cinema.focus-width;
+        target-width: root.face; target-height: root.face;
     }
 }
 
