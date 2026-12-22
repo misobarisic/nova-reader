@@ -6,7 +6,7 @@ reader-downloads, reader-catalogue, reader-capture and UI crates are GPL-3.0-or-
 Application/build/UI foundations derive from Nova revision
 b69a1e5765ecc65ac3b00acdfe2f16e2f46a5dda. nova-storage, nova-ui-base,
 nova-cache, nova-image, nova-sync and nova-backup are
-consumed from nova-kit revision 30c049b3ee841269f7f2ab794c9c6f039cbfe3c0.
+consumed from nova-kit revision b13b00075eedb5fe5a52aaa0ba65d7f8a3ead692.
 The generated Cargo catalog lists runtime crates for the actual target and
 features; the complete project license and third-party notices follow.
 

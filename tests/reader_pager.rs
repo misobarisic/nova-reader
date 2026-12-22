@@ -113,7 +113,7 @@ fn pagers_follow_drag_and_settle_in_reading_direction_without_taps_or_holds() {
                 );
                 input(&ui, touch, TouchPhase::Moved, x + dx, y + dy);
                 input(&ui, touch, TouchPhase::Ended, x + dx, y + dy);
-                advance(400);
+                advance(500);
                 let expected = if mode == 2 { -1 } else { 1 };
                 assert_eq!(
                     steps.borrow().last(),
@@ -129,7 +129,7 @@ fn pagers_follow_drag_and_settle_in_reading_direction_without_taps_or_holds() {
                 advance(60);
                 input(&ui, touch, TouchPhase::Moved, x - dx, y - dy);
                 input(&ui, touch, TouchPhase::Ended, x - dx, y - dy);
-                advance(400);
+                advance(500);
                 assert_eq!(steps.borrow().last(), Some(&-expected));
                 assert_eq!(
                     ui.get_current_page(),
@@ -147,13 +147,13 @@ fn pagers_follow_drag_and_settle_in_reading_direction_without_taps_or_holds() {
             advance(60);
             input(&ui, touch, TouchPhase::Moved, x - 25., y);
             input(&ui, touch, TouchPhase::Ended, x - 25., y);
-            advance(400);
+            advance(500);
             assert_eq!(steps.borrow().len(), before, "short drags spring back");
             input(&ui, touch, TouchPhase::Started, x, y);
             advance(60);
             input(&ui, touch, TouchPhase::Moved, x, y - 180.);
             input(&ui, touch, TouchPhase::Ended, x, y - 180.);
-            advance(400);
+            advance(500);
             assert_eq!(
                 steps.borrow().len(),
                 before,
@@ -167,7 +167,7 @@ fn pagers_follow_drag_and_settle_in_reading_direction_without_taps_or_holds() {
                 advance(60);
                 input(&ui, touch, TouchPhase::Moved, x + delta, y);
                 input(&ui, touch, TouchPhase::Ended, x + delta, y);
-                advance(400);
+                advance(500);
                 assert_eq!(ui.get_current_page(), page, "gallery edges spring back");
                 assert_eq!(steps.borrow().len(), before);
             }
@@ -183,7 +183,7 @@ fn pagers_follow_drag_and_settle_in_reading_direction_without_taps_or_holds() {
             advance(30);
             input(&ui, touch, TouchPhase::Moved, x - 180., y - 180.);
             input(&ui, touch, TouchPhase::Ended, x - 180., y - 180.);
-            advance(400);
+            advance(500);
             assert_eq!(
                 steps.borrow().len(),
                 before,

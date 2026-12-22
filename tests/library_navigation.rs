@@ -100,9 +100,9 @@ fn detail_entrance_fades_like_nova_and_respects_motion_settings_on_both_shells()
         ui.set_detail_series_key(format!("entry-{width}").into());
         ui.set_section(5);
         let initial = red();
-        advance(120);
+        advance(40);
         let middle = red();
-        advance(300);
+        advance(380);
         let settled = red();
         assert!(
             settled > initial + 40,
@@ -118,7 +118,7 @@ fn detail_entrance_fades_like_nova_and_respects_motion_settings_on_both_shells()
         // Replacing a title while its detail is mounted starts a new entrance.
         ui.set_detail_series_key(format!("replacement-{width}").into());
         assert_eq!(red(), initial);
-        advance(120);
+        advance(40);
         assert!(red() < settled);
         ui.global::<Anim>().set_enabled(false);
         assert_eq!(

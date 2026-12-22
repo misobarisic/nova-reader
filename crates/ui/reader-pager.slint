@@ -1,4 +1,7 @@
-// Paged artwork follows the pointer, then settles onto the adjacent page.
+import { PagerGlide } from "@NovaUiBase/pager-glide.slint";
+
+// Paged artwork follows the pointer, then goes on to its place at the finger's
+// speed. A finger can catch a page that is still arriving.
 // Image interactions retain tap/hold ownership; zoomed artwork pans instead.
 export component ReaderPagerMotion inherits Rectangle {
     in property <bool> enabled;
@@ -9,17 +12,31 @@ export component ReaderPagerMotion inherits Rectangle {
     in property <bool> can-next;
     in property <length> viewport-width;
     in property <length> viewport-height;
-    out property <length> offset-x;
-    out property <length> offset-y;
+    private property <length> offset: glide.offset + root.drag;
+    out property <length> offset-x: root.mode == 3 ? 0px : root.offset;
+    out property <length> offset-y: root.mode == 3 ? root.offset : 0px;
+    // How many pages either side of the current one can be on screen.
+    out property <int> reach: abs(root.offset) > root.extent ? 2 : 1;
+    private property <length> extent: root.mode == 3 ? root.viewport-height : root.viewport-width;
+    private property <length> drag;
     private property <bool> dragging;
-    private property <bool> settling;
-    private property <int> pending-step;
     private property <bool> wheel-blocked;
     // The page step is committed on release; this keeps the leftover slide
-    // animation from being snapped to zero by the resulting page change.
+    // from being snapped to zero by the resulting page change.
     private property <bool> committed;
+    // Counts turns by tap or key, which slide in from their side too.
+    in property <int> turns;
+    private property <int> turns-seen: 0;
+    // The page last shown, for the way it turned.
+    private property <int> shown: root.page;
+    // The finger's speed over its last samples, px per ms along the pages.
+    private property <float> speed;
+    private property <duration> sampled;
+    private property <length> sample;
     callback step(int);
     width: 0px; height: 0px;
+
+    glide := PagerGlide { motion: root.animate; }
 
     function allowed(step: int) -> bool {
         return step > 0 ? root.can-next : root.can-previous;
@@ -27,48 +44,68 @@ export component ReaderPagerMotion inherits Rectangle {
     function direction(delta: length) -> int {
         return (delta < 0px ? 1 : -1) * (root.mode == 2 ? -1 : 1);
     }
+    // Where a page `step` further sits, seen from the current one.
+    function place(step: int) -> length {
+        return root.extent * step * (root.mode == 2 ? -1 : 1);
+    }
+    // The page is `at` from its place: on from there, at `velocity`.
+    function settle(at: length, velocity: float) {
+        root.drag = 0px;
+        glide.release(0, clamp(at, -1.9 * root.extent, 1.9 * root.extent), velocity);
+    }
     public function cancel() {
-        settle.stop(); root.settling = false; root.dragging = false; root.committed = false;
-        root.pending-step = 0; root.offset-x = 0px; root.offset-y = 0px;
+        root.dragging = false; root.committed = false; root.drag = 0px;
+        glide.release(0, 0px, 0);
     }
     public function moved(dx: length, dy: length) {
-        if !root.enabled || root.settling { return; }
+        if !root.enabled { return; }
         let delta = root.mode == 3 ? dy : dx;
         let cross = root.mode == 3 ? dx : dy;
-        if !root.dragging && (abs(delta) < 12px || abs(delta) < abs(cross) * 1.2) { return; }
-        root.dragging = true;
-        let extent = root.mode == 3 ? root.viewport-height : root.viewport-width;
-        let displacement = clamp(delta, -extent, extent) * (root.allowed(root.direction(delta)) ? 1 : 0.2);
-        if root.mode == 3 { root.offset-y = displacement; }
-        else { root.offset-x = displacement; }
+        let now = animation-tick();
+        if !root.dragging {
+            if abs(delta) < 12px || abs(delta) < abs(cross) * 1.2 { return; }
+            root.dragging = true;
+            root.speed = delta / 1px / 100;
+        } else if now > root.sampled {
+            let fresh = (delta - root.sample) / 1px / ((now - root.sampled) / 1ms);
+            root.speed = root.speed * 0.4 + fresh * 0.6;
+        }
+        if now > root.sampled || root.sample == 0px { root.sampled = now; root.sample = delta; }
+        // Without the first 12px, so the page does not jump to the finger.
+        let travel = clamp(delta - (delta < 0px ? -12px : 12px), -root.extent, root.extent);
+        root.drag = travel * (root.allowed(root.direction(delta)) ? 1 : 0.2);
     }
     public function released(dx: length, dy: length) {
-        if !root.enabled || !root.dragging || root.settling { return; }
+        if !root.enabled || !root.dragging { return; }
         let delta = root.mode == 3 ? dy : dx;
         let cross = root.mode == 3 ? dx : dy;
-        let extent = root.mode == 3 ? root.viewport-height : root.viewport-width;
         let direction = root.direction(delta);
-        root.pending-step = abs(delta) >= min(96px, extent * 0.18) && abs(delta) > abs(cross) * 1.2 && root.allowed(direction) ? direction : 0;
-        root.dragging = false; root.settling = true;
-        if root.pending-step == 0 {
-            if root.mode == 3 { root.offset-y = 0px; } else { root.offset-x = 0px; }
-            settle.start();
+        // A finger that rested before lifting does not flick.
+        let speed = animation-tick() - root.sampled > 80ms ? 0 : root.speed;
+        let along = speed * (delta < 0px ? -1 : 1);
+        let far = abs(delta) >= min(96px, root.extent * 0.18) && along > -0.3;
+        let flicked = abs(delta) > 25px && along > 0.3;
+        let allowed = root.allowed(direction);
+        let step = (far || flicked) && abs(delta) > abs(cross) * 1.2 && allowed ? direction : 0;
+        root.dragging = false; root.sample = 0px;
+        if step == 0 {
+            root.settle(root.offset, allowed ? speed : 0);
             return;
         }
-        // Commit now so leaving the reader inside the settle window cannot lose
-        // the page. Re-express the drag offset against the new page, then slide.
-        let step = root.pending-step;
-        root.pending-step = 0; root.committed = true;
-        let shift = extent * step * (root.mode == 2 ? -1 : 1);
-        root.settling = false;
-        if root.mode == 3 { root.offset-y += shift; } else { root.offset-x += shift; }
-        root.settling = true;
+        // Commit now so leaving the reader before the page has settled cannot
+        // lose it. Re-express the offset against the new page, then slide.
+        root.settle(root.offset + root.place(step), speed);
+        root.committed = true;
         root.step(step);
-        if root.mode == 3 { root.offset-y = 0px; } else { root.offset-x = 0px; }
-        settle.start();
+    }
+    // The gesture ended as something else: back from where the page is.
+    public function dropped() {
+        if !root.dragging { return; }
+        root.dragging = false; root.sample = 0px;
+        root.settle(root.offset, 0);
     }
     public function wheel(dx: length, dy: length) {
-        if !root.enabled || root.settling || root.wheel-blocked { return; }
+        if !root.enabled || root.dragging || root.wheel-blocked { return; }
         let delta = root.mode == 3 || abs(dy) > abs(dx) ? dy : dx;
         if abs(delta) < 1px { return; }
         // Vertical wheels advance reading order; horizontal tracks follow the
@@ -77,19 +114,16 @@ export component ReaderPagerMotion inherits Rectangle {
         if !root.allowed(direction) { return; }
         root.wheel-blocked = true; wheel-delay.start(); root.step(direction);
     }
+    init => { root.shown = root.page; root.turns-seen = root.turns; }
     changed enabled => { if !root.enabled { root.cancel(); } }
     changed mode => { root.cancel(); }
-    changed page => { if !root.committed { root.cancel(); } }
-    animate offset-x { duration: root.settling && root.animate ? 160ms : 0ms; easing: ease-out; }
-    animate offset-y { duration: root.settling && root.animate ? 160ms : 0ms; easing: ease-out; }
-    settle := Timer {
-        interval: root.animate ? 160ms : 1ms;
-        triggered => {
-            self.stop();
-            let step = root.pending-step;
-            root.cancel();
-            if step != 0 { root.step(step); }
-        }
+    changed page => {
+        let step = root.page - root.shown;
+        let turned = root.turns != root.turns-seen;
+        root.shown = root.page; root.turns-seen = root.turns;
+        if root.committed { root.committed = false; }
+        else if turned && root.enabled && !root.dragging && abs(step) == 1 { root.settle(root.offset + root.place(step), 0); }
+        else { root.cancel(); }
     }
-    wheel-delay := Timer { interval: 200ms; triggered => { self.stop(); root.wheel-blocked = false; } }
+    wheel-delay := Timer { interval: 200ms; running: false; triggered => { self.stop(); root.wheel-blocked = false; } }
 }

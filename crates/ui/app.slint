@@ -246,30 +246,44 @@ export component AppWindow inherits Window {
     public function begin-reader-entry() { root.reader-entry-revealed = false; }
     changed reader-initial-content => { if root.reader-initial-content { root.reader-entry-revealed = true; } }
     in-out property <bool> addon-zip-import-busy <=> BrowseBridge.addon-zip-import-busy;
-    // Nova detail.slint defers its entrance by 40ms so the initial opacity
-    // is painted before the shared transition fade starts.
-    private property <bool> detail-motion: Anim.enabled && Anim.transitions;
-    private property <bool> detail-entry-animate: false;
-    private property <bool> detail-entered: true;
-    private property <float> detail-fade: root.detail-entered ? 1 : 0;
-    private property <float> detail-opacity: root.detail-motion && root.detail-entry-animate ? root.detail-fade : 1;
-    animate detail-fade { duration: root.detail-entry-animate && root.detail-entered ? Anim.transition_fade : 0ms; }
-    function begin-detail-entry() {
-        detail-enter-timer.stop();
-        root.detail-entry-animate = root.detail-motion;
-        root.detail-entered = !root.detail-motion;
-        if root.detail-motion { detail-enter-timer.start(); }
+    // Screens. The one opened slides in a little from the right and fades in,
+    // the one returned to comes from the left, and tabs and the reader only
+    // fade. Pages under More move by themselves.
+    private property <bool> page-motion: Anim.enabled && Anim.transitions;
+    private property <int> page-shown: 0;
+    private property <int> page-way: 0;
+    private property <bool> page-entering: false;
+    private property <float> page-progress: 1;
+    // From the frame the page changes in, which is before `changed section`.
+    private property <bool> page-turning: root.page-motion && root.page-shown != root.section
+        && !(root.page-in-more(root.page-shown) && root.page-in-more(root.section));
+    private property <float> page-entrance: root.page-turning ? 0 : root.page-motion ? root.page-progress : 1;
+    animate page-progress { duration: root.page-entering ? Anim.transition_slide : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    pure function page-in-more(section: int) -> bool { return section == 4 || (section >= 9 && section <= 22) || section == 24; }
+    pure function page-depth(section: int) -> int {
+        return section == 6 ? 3 : section == 23 ? 2 : section <= 4 ? 0 : 1;
     }
-    changed detail-motion => {
-        if !root.detail-motion {
-            detail-enter-timer.stop();
-            root.detail-entry-animate = false;
-            root.detail-entered = true;
+    function begin-page-entry() {
+        let from = root.page-shown;
+        root.page-shown = root.section;
+        page-enter-timer.stop();
+        root.page-entering = false;
+        if !root.page-motion || (root.page-in-more(from) && root.page-in-more(root.section)) {
+            root.page-progress = 1;
+            return;
         }
+        let deeper = root.page-depth(root.section) - root.page-depth(from);
+        root.page-way = root.section == 6 ? 0 : deeper > 0 ? 1 : deeper < 0 ? -1 : 0;
+        root.page-progress = 0;
+        page-enter-timer.start();
     }
-    detail-enter-timer := Timer {
-        interval: 40ms; running: false;
-        triggered => { self.stop(); if root.section == 5 { root.detail-entered = true; } }
+    // From the frame after the page's first, however long that one took.
+    page-enter-timer := Timer {
+        interval: 1ms; running: false;
+        triggered => { self.stop(); root.page-entering = true; root.page-progress = 1; }
+    }
+    changed page-motion => {
+        if !root.page-motion { page-enter-timer.stop(); root.page-entering = false; root.page-progress = 1; }
     }
     in property <[ItemRow]> items;
     in-out property <[string]> sources <=> BrowseBridge.sources;
@@ -354,7 +368,11 @@ export component AppWindow inherits Window {
         root.detail-genres-expanded = false;
         root.detail-search-open = false;
         root.detail-chapter-query = "";
-        if root.section == 5 { root.detail-restore-pending = true; root.begin-detail-entry(); }
+        if root.section == 5 {
+            root.detail-restore-pending = true;
+            // Another title from this one; opening the page animates by itself.
+            if root.page-shown == 5 && !page-enter-timer.running { root.begin-page-entry(); }
+        }
     }
     in property <string> series-description;
     in property <string> resume-chapter;
@@ -474,6 +492,30 @@ export component AppWindow inherits Window {
     changed current-page => { root.cancel-reader-zoom(); }
     changed reading-mode => { root.cancel-reader-zoom(); }
     reader-zoom-start := Timer { interval: 1ms; running: false; triggered => { self.stop(); root.reader-zoom-progress = 1; } }
+    // Tapping onwards glides there; a finger or a correction that moves the
+    // page meanwhile takes over.
+    private property <bool> tap-scrolling: false;
+    private property <length> tap-scroll;
+    private property <length> tap-scrolled;
+    private property <length> tap-scroll-end;
+    out property <length> reader-scroll-goal: root.tap-scrolling ? root.tap-scroll-end : root.scroll-y;
+    animate tap-scroll { duration: root.tap-scrolling ? 250ms : 0ms; easing: ease-out; }
+    changed tap-scroll => {
+        if !root.tap-scrolling { return; }
+        if abs(root.scroll-y - root.tap-scrolled) > 1px { root.tap-scrolling = false; return; }
+        root.scroll-y = root.tap-scroll;
+        root.tap-scrolled = root.tap-scroll;
+        if root.tap-scroll == root.tap-scroll-end { root.tap-scrolling = false; }
+    }
+    public function scroll-reader-to(y: length) {
+        root.tap-scrolling = false;
+        if !root.reader-zoom-motion { root.scroll-y = y; return; }
+        root.tap-scroll = root.scroll-y;
+        root.tap-scrolled = root.scroll-y;
+        root.tap-scroll-end = y;
+        root.tap-scrolling = root.scroll-y != y;
+        root.tap-scroll = y;
+    }
     callback reader-rotation-changed(int);
     private property <int> reader-settings-tab: 0;
     private property <bool> reader-flash-active: false;
@@ -482,7 +524,10 @@ export component AppWindow inherits Window {
     private property <float> reader-page-opacity: root.reader-page-entered ? 1 : 0;
     private property <bool> reader-gallery-committing;
     animate reader-page-opacity { duration: root.reader-page-motion && ReaderSettings.page-animations ? 150ms : 0ms; easing: ease-out; }
-    public function animate-reader-page() { if root.reading-mode != 0 && ReaderSettings.page-animations && !root.reader-gallery-committing { root.reader-page-motion = false; root.reader-page-entered = false; reader-page-animation-timer.start(); } }
+    // A turned page slides in from its side like a swiped one. Where its
+    // neighbours cannot be shown beside it, it fades in instead.
+    private property <int> reader-page-turns;
+    public function animate-reader-page() { if root.reading-mode != 0 && ReaderSettings.page-animations && !root.reader-gallery-committing { if Anim.enabled && root.zoom <= 1 && !root.reader-paged-overflow && !root.reader-split-page { root.reader-page-turns += 1; return; } root.reader-page-motion = false; root.reader-page-entered = false; reader-page-animation-timer.start(); } }
     // One-shot: a Slint Timer runs from creation unless told otherwise, and
     // these two woke the app 60 + 10 times a second for the whole session.
     reader-page-animation-timer := Timer { interval: 16ms; running: false; triggered => { self.stop(); root.reader-page-motion = true; root.reader-page-entered = true; } }
@@ -890,12 +935,7 @@ export component AppWindow inherits Window {
         SliderGesture.active = false; SliderGesture.hovered = false;
         root.cancel-reader-zoom();
         if root.capture-editor-visible { root.capture-editor-action("cancel"); }
-        if root.section == 5 { root.begin-detail-entry(); }
-        else {
-            detail-enter-timer.stop();
-            root.detail-entry-animate = false;
-            root.detail-entered = true;
-        }
+        root.begin-page-entry();
         if root.section != 20 {
             ReaderSyncSettings.sync_inspector_active = false;
             SyncContent.sync_remove_prompt_visible = false;
@@ -946,9 +986,13 @@ export component AppWindow inherits Window {
                         section: root.section == 23 ? root.overview-origin : root.section >= 9 ? 4 : root.section;
                         navigate(section) => { root.pick-tab(section); }
                     }
-                    page-content := Rectangle {
+                    Rectangle {
                         min-width: 0px;
-                        opacity: root.section == 5 ? root.detail-opacity : 1;
+                        page-content := Rectangle {
+                        x: (1 - root.page-entrance) * root.page-way * 32px;
+                        width: parent.width; height: parent.height;
+                        // Never blank: the page is there from its first frame.
+                        opacity: 0.2 + 0.8 * root.page-entrance;
                         library-host := LibraryHost {
                             width: parent.width; height: parent.height;
                             viewport-width: self.width; viewport-height: self.height;
@@ -1267,7 +1311,7 @@ export component AppWindow inherits Window {
                             background: root.reader-ground;
                             pager := ReaderPagerMotion {
                                 enabled: root.reading-mode != 0 && root.zoom <= 1 && !root.reader-paged-overflow && !zoom-gesture.blocking && !root.capture-editor-visible && !root.reader-context-visible;
-                                mode: root.reading-mode; page: root.current-page;
+                                mode: root.reading-mode; page: root.current-page; turns: root.reader-page-turns;
                                 animate: Anim.enabled && ReaderSettings.page-animations;
                                 viewport-width: reader.width; viewport-height: reader.height;
                                 can-previous: root.current-page > 0 || (root.reader-split-page && root.reader-split-half > 0);
@@ -1307,7 +1351,7 @@ export component AppWindow inherits Window {
                                     page-drag-enabled: pager.enabled;
                                     page-drag-moved(dx,dy) => { pager.moved(dx,dy); }
                                     page-drag-ended(dx,dy) => { pager.released(dx,dy); }
-                                    page-drag-cancelled => { pager.cancel(); }
+                                    page-drag-cancelled => { pager.dropped(); }
                                     page-scrolled(dx,dy) => { pager.wheel(dx,dy); }
                                     long-press-enabled: ReaderSettings.long-press-actions;
                                     positioned-tap(x,y) => { root.reader-tap((x - reader.absolute-position.x) / max(1px,reader.width),(y - reader.absolute-position.y) / max(1px,reader.height)); }
@@ -1334,7 +1378,7 @@ export component AppWindow inherits Window {
                                     }
                                 }
                                 for page[index] in root.pages: page-frame := Rectangle {
-                                    visible: root.reading-mode == 0 || index == root.current-page || (pager.enabled && !root.reader-split-page && abs(index - root.current-page) == 1);
+                                    visible: root.reading-mode == 0 || index == root.current-page || (pager.enabled && !root.reader-split-page && abs(index - root.current-page) <= pager.reach);
                                     opacity: root.reading-mode == 0 ? 1 : root.reader-page-opacity;
                                     x: (reader.content-width - self.width) / 2 + (root.reading-mode == 1 || root.reading-mode == 2 ? (index - root.current-page) * reader.width * (root.reading-mode == 2 ? -1 : 1) + pager.offset-x : 0px);
                                     y: root.reading-mode == 0 ? page.position * root.reader-width : root.reading-mode == 3 ? (index - root.current-page) * reader.height + pager.offset-y : 0px;
@@ -1388,7 +1432,7 @@ export component AppWindow inherits Window {
                                             page-drag-enabled: pager.enabled;
                                             page-drag-moved(dx,dy) => { pager.moved(dx,dy); }
                                             page-drag-ended(dx,dy) => { pager.released(dx,dy); }
-                                            page-drag-cancelled => { pager.cancel(); }
+                                            page-drag-cancelled => { pager.dropped(); }
                                             page-scrolled(dx,dy) => { pager.wheel(dx,dy); }
                                     long-press-enabled: ReaderSettings.long-press-actions;
                                     positioned-tap(x,y) => { root.reader-tap((x - reader.absolute-position.x) / max(1px,reader.width),(y - reader.absolute-position.y) / max(1px,reader.height)); }
@@ -1645,6 +1689,7 @@ export component AppWindow inherits Window {
                             local-import(folder) => { root.local-import(folder); }
                             add-category(name) => { root.add-category(name); }
                             check-update => { root.check-update(); }
+                        }
                         }
                     }
                 }

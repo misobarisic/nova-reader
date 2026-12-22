@@ -179,7 +179,7 @@ fn fitted_page_scroll(ui: &AppWindow, forward: bool) -> Option<f32> {
     }
     let viewport = ui.get_reader_viewport_height();
     let overflow = (ui.get_reader_paged_height() - viewport).max(0.);
-    let position = -ui.get_scroll_y();
+    let position = -ui.get_reader_scroll_goal();
     let room = if forward {
         overflow - position
     } else {
@@ -929,11 +929,13 @@ impl Controller {
                     let limit = (ui.get_total_ratio() * ui.get_reader_width()
                         - ui.get_reader_viewport_height())
                     .max(0.);
-                    ui.set_scroll_y(-(-ui.get_scroll_y() + amount).clamp(0., limit));
+                    ui.invoke_scroll_reader_to(
+                        -(-ui.get_reader_scroll_goal() + amount).clamp(0., limit),
+                    );
                 } else if let Some(target) = fitted_page_scroll(ui, action == "forward") {
                     // Width/Height/Original fits can leave a page taller than
                     // the viewport: read down it before turning the page.
-                    ui.set_scroll_y(target);
+                    ui.invoke_scroll_reader_to(target);
                 } else {
                     self.step_page(ui, if action == "forward" { 1 } else { -1 });
                 }

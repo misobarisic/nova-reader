@@ -653,10 +653,12 @@ impl Reader {
         ((physical / 128.).ceil() as u32 * 128).clamp(128, 16384)
     }
 
-    /// Do not let provisional page heights become a reading anchor. A small
-    /// loading edge may enter the viewport, but unread artwork stays ahead of
-    /// the reader until its real geometry/pixels have arrived. Explicit seeks
-    /// and restored anchors remain valid starting points.
+    /// Do not let provisional page heights become a reading anchor. Scrolling
+    /// goes on until the first page still loading fills the viewport from its
+    /// top, a position its real height cannot move; past that it waits. Only a
+    /// small edge of a chapter's last page may show, so a guessed height never
+    /// finishes a chapter. Explicit seeks and restored anchors remain valid
+    /// starting points.
     fn loaded_scroll_offset(
         &self,
         requested: f32,
@@ -672,8 +674,13 @@ impl Reader {
         if requested > current {
             for index in self.anchor.page_index..self.pages.len() {
                 if !ready(index) {
-                    let limit =
-                        (self.page_position(index) * width - viewport + loading_edge).max(current);
+                    let last = self
+                        .chapter_segment(index)
+                        .map_or(self.pages.len(), |segment| segment.end)
+                        - 1;
+                    let limit = (self.page_position(index) * width)
+                        .min(self.page_position(last) * width - viewport + loading_edge)
+                        .max(current);
                     return requested.min(limit);
                 }
                 if self.page_position(index) * width > requested + viewport {
@@ -8524,6 +8531,25 @@ mod tests {
             anchor_gap: None,
         }
     }
+    #[test]
+    fn webtoon_scroll_fills_the_screen_with_a_page_still_loading() {
+        let mut reader = tall_reader();
+        reader.pages.push(PageInput::Local {
+            path: PathBuf::new(),
+            id: "page-2".into(),
+        });
+        reader.ratios = vec![2., 5., 1.5];
+        let offset = |reader: &Reader, ready: usize| {
+            reader.loaded_scroll_offset(9000., 400., 600., |i| i < ready)
+        };
+        assert_eq!(offset(&reader, 1), reader.page_position(1) * 400.);
+        // Its guessed height can be so short that the last page would show.
+        reader.ratios[1] = 1.;
+        let edge = reader.page_position(2) * 400. - 600. + 48.;
+        assert_eq!(offset(&reader, 1), edge.min(reader.page_position(1) * 400.));
+        assert_eq!(offset(&reader, 2), edge);
+    }
+
     #[test]
     fn webtoon_scroll_stops_before_unknown_geometry_and_releases_after_loading() {
         let mut reader = tall_reader();
