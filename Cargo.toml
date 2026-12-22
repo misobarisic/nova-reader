@@ -7,17 +7,17 @@ resolver = "3"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
-nova-storage = { git = "https://github.com/misobarisic/nova-kit", rev = "5ce3100e487fe78ce36533e2e6ad6815dc4efe49" }
-nova-backup = { git = "https://github.com/misobarisic/nova-kit", rev = "5ce3100e487fe78ce36533e2e6ad6815dc4efe49" }
-nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "5ce3100e487fe78ce36533e2e6ad6815dc4efe49" }
-nova-net = { git = "https://github.com/misobarisic/nova-kit", rev = "5ce3100e487fe78ce36533e2e6ad6815dc4efe49" }
-nova-android = { git = "https://github.com/misobarisic/nova-kit", rev = "5ce3100e487fe78ce36533e2e6ad6815dc4efe49" }
-nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "5ce3100e487fe78ce36533e2e6ad6815dc4efe49" }
-nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "5ce3100e487fe78ce36533e2e6ad6815dc4efe49" }
-nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "5ce3100e487fe78ce36533e2e6ad6815dc4efe49", default-features = false }
-nova-update = { git = "https://github.com/misobarisic/nova-kit", rev = "5ce3100e487fe78ce36533e2e6ad6815dc4efe49" }
-slint = { version = "=1.18.0", default-features = false, features = ["std", "compat-1-2", "accessibility"] }
-slint-build = "=1.18.0"
+nova-storage = { git = "https://github.com/misobarisic/nova-kit", rev = "35b56ce38aaaa455bde75576fdcede4d1823c0fa" }
+nova-backup = { git = "https://github.com/misobarisic/nova-kit", rev = "35b56ce38aaaa455bde75576fdcede4d1823c0fa" }
+nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "35b56ce38aaaa455bde75576fdcede4d1823c0fa" }
+nova-net = { git = "https://github.com/misobarisic/nova-kit", rev = "35b56ce38aaaa455bde75576fdcede4d1823c0fa" }
+nova-android = { git = "https://github.com/misobarisic/nova-kit", rev = "35b56ce38aaaa455bde75576fdcede4d1823c0fa" }
+nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "35b56ce38aaaa455bde75576fdcede4d1823c0fa" }
+nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "35b56ce38aaaa455bde75576fdcede4d1823c0fa" }
+nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "35b56ce38aaaa455bde75576fdcede4d1823c0fa", default-features = false }
+nova-update = { git = "https://github.com/misobarisic/nova-kit", rev = "35b56ce38aaaa455bde75576fdcede4d1823c0fa" }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "accessibility"] }
+slint-build = "=1.19.1"
 
 [package]
 name = "nova-reader"
@@ -97,8 +97,8 @@ zstd = { version = "0.13", default-features = false }
 [dev-dependencies]
 nova-android = { workspace = true }
 euclid = { version = "0.22.14", default-features = false }
-i-slint-core = { version = "=1.18.0", default-features = false }
-i-slint-backend-testing = { version = "=1.18.0", features = ["renderer-software"] }
+i-slint-core = { version = "=1.19.1", default-features = false }
+i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-software"] }
 zip = { version = "2.4", default-features = false, features = ["deflate"] }
 
 [profile.dev]
@@ -234,7 +234,7 @@ keystore_password = "android"
 path = "android/keystore/debug.keystore"
 keystore_password = "android"
 
-# Slint 1.18 raw touch deltas must use the gesture handler's relative scale
+# Slint 1.19 raw touch deltas must use the gesture handler's relative scale
 # contract. See the vendored provenance note and native finger-distance test.
 [patch.crates-io]
 i-slint-core = { path = "vendor/i-slint-core" }

@@ -18,6 +18,8 @@ fn input(ui: &AppWindow, touch: bool, phase: TouchPhase, x: f32, y: f32) {
             id: 1,
             position: LogicalPoint::new(x, y),
             phase,
+            event_time: None,
+            history: Default::default(),
         })
     } else {
         match phase {

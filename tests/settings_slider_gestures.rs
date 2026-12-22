@@ -20,6 +20,8 @@ fn touch(ui: &AppWindow, x: f32, y: f32, phase: TouchPhase) {
             id: 1,
             position: LogicalPoint::new(x, y),
             phase,
+            event_time: None,
+            history: Default::default(),
         }));
 }
 fn element(ui: &AppWindow, id: &str) -> ElementHandle {

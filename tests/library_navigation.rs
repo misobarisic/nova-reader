@@ -491,6 +491,8 @@ fn library_touch(ui: &AppWindow, x: f32, y: f32, phase: i_slint_core::input::Tou
             id: 1,
             position: i_slint_core::lengths::LogicalPoint::new(x, y),
             phase,
+            event_time: None,
+            history: Default::default(),
         },
     ));
 }

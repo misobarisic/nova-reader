@@ -30,7 +30,7 @@ license texts are included in the generated dependency catalogue. Reader's
 bounded page adapter and newly authored geometric fixtures are GPL-3.0-or-later.
 No libjxl binary is linked into the application.
 
-Slint 1.18 is separately licensed. Its published alternatives include GPL-3.0-only,
+Slint 1.19 is separately licensed. Its published alternatives include GPL-3.0-only,
 Slint Royalty-free License 2.0 and Slint Software License 3.0. The application's
 GPL declaration does not replace Slint's terms or other dependencies' licenses.
 This open-source build uses the applicable GPL option. Review upstream terms

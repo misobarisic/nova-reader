@@ -20,6 +20,8 @@ fn touch(ui: &AppWindow, x: f32, y: f32, phase: TouchPhase) {
             id: 1,
             position: LogicalPoint::new(x, y),
             phase,
+            event_time: None,
+            history: Default::default(),
         }));
 }
 
@@ -169,7 +171,7 @@ fn reader_distinguishes_single_double_drag_hold_and_right_click() {
         touch(&ui, x, y, TouchPhase::Started);
         advance(150);
         // Exercise the TouchArea cancellation delivered by Flickable/pointer
-        // exit. Slint 1.18's raw single-finger TouchPhase::Cancelled synthesizes
+        // exit. Slint 1.19's raw single-finger TouchPhase::Cancelled synthesizes
         // a release first, so it cannot represent this cancellation contract.
         ui.window().dispatch_event(WindowEvent::PointerExited);
         touch(&ui, x, y, TouchPhase::Cancelled);
@@ -219,8 +221,8 @@ fn webtoon_delivery_burst_keeps_drag_without_manufacturing_a_fling() {
         touch(&ui, x, y - 100., TouchPhase::Moved);
         let after_drag = ui.get_scroll_y();
         assert!(
-            (after_drag - before_drag + 100.).abs() < 0.5,
-            "the queued input still applies its actual 100 px drag"
+            (after_drag - before_drag + 92.).abs() < 0.5,
+            "the queued input still applies its 100 px drag past the 8 px threshold"
         );
         touch(&ui, x, y - 100., TouchPhase::Ended);
         for elapsed in [16, 50, 100, 400, 1000] {

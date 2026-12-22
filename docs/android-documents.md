@@ -42,7 +42,7 @@ redispatched for each controls toggle. If the API 30+ insets controller is not
 attached during creation, one decor-view post retries against the latest
 activity/state; focus also reasserts it.
 
-Slint 1.18's Android backend reports system-bar and cutout insets without setting
+Slint 1.19's Android backend reports system-bar and cutout insets without setting
 the window fitting policy. Its Java inset listeners remain installed: normal
 pages apply the reported safe-area padding, chapter artwork fills the top of
 the surface, and the reader controls independently respect the status/cutout

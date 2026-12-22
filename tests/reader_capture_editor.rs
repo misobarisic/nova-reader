@@ -56,6 +56,8 @@ fn drag_input(ui: &AppWindow, touch: bool, phase: TouchPhase, point: LogicalPosi
             id: 1,
             position: LogicalPoint::new(point.x, point.y),
             phase,
+            event_time: None,
+            history: Default::default(),
         })
     } else {
         match phase {

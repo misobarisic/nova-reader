@@ -6,7 +6,7 @@ reader-downloads, reader-catalogue, reader-capture and UI crates are GPL-3.0-or-
 Application/build/UI foundations derive from Nova revision
 b69a1e5765ecc65ac3b00acdfe2f16e2f46a5dda. nova-storage, nova-ui-base,
 nova-cache, nova-image, nova-sync and nova-backup are
-consumed from nova-kit revision 5ce3100e487fe78ce36533e2e6ad6815dc4efe49.
+consumed from nova-kit revision 35b56ce38aaaa455bde75576fdcede4d1823c0fa.
 The generated Cargo catalog lists runtime crates for the actual target and
 features; the complete project license and third-party notices follow.
 
@@ -49,13 +49,13 @@ Reader OSD layout and desktop idle-worker mailbox adapt Nova revision
 ac1c981955b812e4766202646aa45bb61321aaf4 under GPL-3.0-or-later.
 
 SLINT NATIVE PINCH INPUT
-i-slint-core 1.18.0 is vendored from its exact published registry archive, with
+i-slint-core 1.19.1 is vendored from its exact published registry archive, with
 relative pinch scaling and aborted two-finger input corrections documented in
 vendor/i-slint-core/NOVA_PATCH.md. Original source attribution and LICENSES
 are retained; the generated Cargo catalogue selects GPL-3.0-only.
 
 SLINT COMPILED COMPONENT EMBEDDING
-i-slint-compiler 1.18.0 is vendored from Nova's copy of its exact published
+i-slint-compiler 1.19.1 is vendored from Nova's copy of its exact published
 registry archive, with the compiled-root embedding, cross-library alias,
 shared translation catalog and source-library metadata changes documented in
 vendor/i-slint-compiler/NOVA_PATCH.md. Original source attribution and

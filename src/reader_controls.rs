@@ -984,6 +984,8 @@ mod tests {
                 id,
                 position: LogicalPoint::new(x, y),
                 phase,
+                event_time: None,
+                history: Default::default(),
             }));
     }
     fn tap(ui: &AppWindow, touchscreen: bool, x: f32, y: f32) {

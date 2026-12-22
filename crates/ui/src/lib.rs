@@ -5,7 +5,7 @@ mod generated {
 // Generated names keep their public paths; `AppWindow` is the wrapper below,
 // which installs the page factories for production and headless callers alike.
 pub use generated::*;
-// Slint 1.18 does not re-export imported library types; keep their existing
+// Slint 1.19 does not re-export imported library types; keep their existing
 // paths while sharing the compiled library's exact types.
 pub use nova_reader_ui_shared::{
     Appearance, BackupBridge, BackupMapping, BackupOption, BrowseBridge, CaptureSettings,

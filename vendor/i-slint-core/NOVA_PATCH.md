@@ -1,13 +1,13 @@
-# Nova Reader patch to i-slint-core 1.18.0
+# Nova Reader patch to i-slint-core 1.19.1
 
-This directory is the exact crates.io `i-slint-core` 1.18.0 package, with the
+This directory is the exact crates.io `i-slint-core` 1.19.1 package, with the
 input corrections below and this provenance note added. Its original `LICENSES/`, package
 metadata and upstream source attribution are retained.
 
-- Upstream: <https://github.com/slint-ui/slint>, version 1.18.0.
-- Registry package: <https://crates.io/crates/i-slint-core/1.18.0>.
+- Upstream: <https://github.com/slint-ui/slint>, version 1.19.1.
+- Registry package: <https://crates.io/crates/i-slint-core/1.19.1>.
 - Published archive SHA-256:
-  `76b8b730a020446b367e0033e6a1e17719df6b35fd4a65f723e86a7147fbc983`.
+  `8764dedbc051cd5813c320dfe91e0c5be99169f171e1385c6fc183ae7e1b90ba`.
 
 `input.rs` now emits each raw two-finger pinch delta as the current distance
 scale divided by the previous scale, minus one. `ScaleRotateGestureHandler`
@@ -27,17 +27,16 @@ an aborted two-finger interaction from becoming a tap, hold or page drag. The
 source regression covers both lift orders, cancellation and a fresh contact
 after both fingers release. Recognized pinch lifecycle events are unchanged.
 
-`items/flickable/data_ringbuffer.rs` requires at least 8 milliseconds between
-the oldest and newest velocity samples before starting a release fling.
-Timestamps are millisecond-quantized UI delivery times; queued motion drained
-across one clock tick could previously turn four 20 px deltas into an 80,000
-px/s fling. Such a short window now yields zero velocity without changing the
-drag itself. Eight milliseconds covers approximately two 240 Hz intervals;
-a full five-sample history at 240 Hz spans about 16 milliseconds. Ordinary
-60/120/240 Hz histories retain their mean velocity and direction. Source tests
-cover coincident timestamps, the 1 ms burst, the duration boundary, regular
-cadences, slow motion and reversal, compiled by the workspace adapter
-`tests/flick_velocity.rs`; `tests/reader_gestures.rs` exercises the
+`items/flickable/velocity_tracker.rs` requires at least 8 milliseconds between
+the oldest and newest velocity samples before starting a release fling; each
+estimator reports that span from its `ring_buffer.rs`. Without an `event_time`
+from the backend, timestamps are millisecond-quantized UI delivery times, so
+queued motion drained across one clock tick could turn a few 20 px deltas into
+an enormous fling. Such a short window now yields no velocity without changing
+the drag itself. Eight milliseconds covers approximately two 240 Hz intervals.
+Slint 1.19 passes the real event times on Android, which leaves this rule for
+the other backends. A source test covers the span, compiled by the workspace
+adapter `tests/flick_velocity.rs`; `tests/reader_gestures.rs` exercises the
 burst and an ordinary fling through the real AppWindow touch path.
 
 This is a minimum observation window, not a maximum-speed policy or a recovery
@@ -69,7 +68,20 @@ taken the drag, the press goes through at once, followed by the move. Drags the
 holding item takes, taps and holds are unchanged.
 
 A SwipeGestureHandler that held the press back and found nothing inside to take
-it now keeps the grab, as it already did when it was not the item holding it.
-Without the grab, moves reached it only while they stayed inside its geometry,
-so the 16 px strips along Library's screen edges never saw a swipe leave them.
+it now keeps the drag, as it already did when it was not the item holding it.
+Before, moves reached it only while they stayed inside its geometry, so the
+16 px strips along Library's screen edges never saw a swipe leave them. An item
+the pointer reaches outside the strip does not end the gesture either, and once
+the handler is swiping the release no longer replays the held press as a tap
+(1.19 replays it otherwise).
 `tests/nested_flick.rs` covers both.
+
+When a second finger lands during a held-back press, `TouchState` releases the
+first one under the second one's id. Upstream 1.19 resolves a held press only for
+a release with the same id, so the press arrived later without a release and
+could open a hold menu during a pinch. Any touch release now resolves it, as in
+1.18. The controls still see the second id, which `ReaderImageInteraction` uses
+to ignore that release.
+
+`window.rs` reveals a control that gets focus out of view at once, as in 1.18.
+Upstream 1.19 glides there, which adds to the pages' own scrolling.

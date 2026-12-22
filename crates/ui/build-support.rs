@@ -3,12 +3,12 @@
 
 fn enable_experimental_components() {
     // Compiled libraries and the component factory/container are experimental
-    // in Slint 1.18. SAFETY: build scripts configure Slint before any threads.
+    // in Slint 1.19. SAFETY: build scripts configure Slint before any threads.
     // The catalog filename is the same for the window and every page
     // library (`translations/<lang>/LC_MESSAGES/nova-reader-ui.po`); the
     // vendored compiler reads this override (see vendor/i-slint-compiler/NOVA_PATCH.md).
     unsafe {
-        std::env::set_var("SLINT_ENABLE_EXPERIMENTAL_FEATURES", "1");
+        std::env::set_var("SLINT_ENABLE_EXPERIMENTAL_FEATURES", "component-container");
         std::env::set_var("SLINT_BUNDLE_TRANSLATIONS_DOMAIN", "nova-reader-ui");
     };
 }

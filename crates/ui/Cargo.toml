@@ -7,7 +7,7 @@ license.workspace = true
 [dependencies]
 slint = { workspace = true }
 nova-ui-base = { workspace = true }
-i-slint-core = { version = "=1.18.0", default-features = false }
+i-slint-core = { version = "=1.19.1", default-features = false }
 nova-reader-ui-shared = { path = "../ui-shared" }
 nova-reader-ui-library = { path = "../ui-library" }
 nova-reader-ui-timeline = { path = "../ui-timeline" }

@@ -241,6 +241,8 @@ fn mouse_and_touch_scroll_cancel_tile_activation() {
                     id: 1,
                     position: LogicalPoint::new(x, y + offset),
                     phase,
+                    event_time: None,
+                    history: Default::default(),
                 })
             } else {
                 let position = LogicalPosition::new(x, y + offset);
@@ -753,6 +755,8 @@ fn collection_real_pinch_and_ctrl_wheel_preserve_focal_image_and_cancel_taps() {
                 id,
                 position: LogicalPoint::new(x, y),
                 phase,
+                event_time: None,
+                history: Default::default(),
             }))
     };
     touch(11, cx - 20., cy, TouchPhase::Started);

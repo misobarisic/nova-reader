@@ -125,11 +125,11 @@ fn copied_about_exposes_full_licenses_sources_and_independent_back_navigation() 
             url: "https://github.com/misobarisic/nova-reader".into(),
         },
         LicenseSource {
-            label: "Slint 1.18.0 and contributors".into(),
+            label: "Slint 1.19.1 and contributors".into(),
             license:
                 "GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-commercial"
                     .into(),
-            url: "https://crates.io/crates/slint/1.18.0".into(),
+            url: "https://crates.io/crates/slint/1.19.1".into(),
         },
     ])));
     settle(&app);
@@ -181,7 +181,7 @@ fn copied_about_exposes_full_licenses_sources_and_independent_back_navigation() 
             second.mock_single_click(slint::platform::PointerEventButton::Left);
             assert_eq!(
                 opened.borrow().last().unwrap(),
-                "https://crates.io/crates/slint/1.18.0"
+                "https://crates.io/crates/slint/1.19.1"
             );
         }
         for row in ElementHandle::find_by_element_id(&app, "AboutPage::source_card") {
