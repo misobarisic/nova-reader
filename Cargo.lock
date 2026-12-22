@@ -2065,7 +2065,7 @@ dependencies = [
 [[package]]
 name = "ferri-pdf-rav1d"
 version = "1.1.2"
-source = "git+https://github.com/misobarisic/nova-kit?rev=c2905d37fec01a109292ba88d7459edc1bf23c7f#c2905d37fec01a109292ba88d7459edc1bf23c7f"
+source = "git+https://github.com/misobarisic/nova-kit?rev=10aa0cd0564b6517642a3488159f9a5ae41272d8#10aa0cd0564b6517642a3488159f9a5ae41272d8"
 dependencies = [
  "assert_matches",
  "atomig",
@@ -4927,7 +4927,7 @@ dependencies = [
 [[package]]
 name = "nova-android"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=c2905d37fec01a109292ba88d7459edc1bf23c7f#c2905d37fec01a109292ba88d7459edc1bf23c7f"
+source = "git+https://github.com/misobarisic/nova-kit?rev=10aa0cd0564b6517642a3488159f9a5ae41272d8#10aa0cd0564b6517642a3488159f9a5ae41272d8"
 dependencies = [
  "jni 0.21.1",
 ]
@@ -4935,7 +4935,7 @@ dependencies = [
 [[package]]
 name = "nova-backup"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=c2905d37fec01a109292ba88d7459edc1bf23c7f#c2905d37fec01a109292ba88d7459edc1bf23c7f"
+source = "git+https://github.com/misobarisic/nova-kit?rev=10aa0cd0564b6517642a3488159f9a5ae41272d8#10aa0cd0564b6517642a3488159f9a5ae41272d8"
 dependencies = [
  "nova-storage",
  "serde",
@@ -4947,7 +4947,7 @@ dependencies = [
 [[package]]
 name = "nova-cache"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=c2905d37fec01a109292ba88d7459edc1bf23c7f#c2905d37fec01a109292ba88d7459edc1bf23c7f"
+source = "git+https://github.com/misobarisic/nova-kit?rev=10aa0cd0564b6517642a3488159f9a5ae41272d8#10aa0cd0564b6517642a3488159f9a5ae41272d8"
 dependencies = [
  "image",
  "libc",
@@ -4962,7 +4962,7 @@ dependencies = [
 [[package]]
 name = "nova-image"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=c2905d37fec01a109292ba88d7459edc1bf23c7f#c2905d37fec01a109292ba88d7459edc1bf23c7f"
+source = "git+https://github.com/misobarisic/nova-kit?rev=10aa0cd0564b6517642a3488159f9a5ae41272d8#10aa0cd0564b6517642a3488159f9a5ae41272d8"
 dependencies = [
  "avif-parse",
  "ferri-pdf-rav1d",
@@ -4979,7 +4979,7 @@ dependencies = [
 [[package]]
 name = "nova-net"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=c2905d37fec01a109292ba88d7459edc1bf23c7f#c2905d37fec01a109292ba88d7459edc1bf23c7f"
+source = "git+https://github.com/misobarisic/nova-kit?rev=10aa0cd0564b6517642a3488159f9a5ae41272d8#10aa0cd0564b6517642a3488159f9a5ae41272d8"
 dependencies = [
  "reqwest",
  "rustls",
@@ -5142,7 +5142,7 @@ dependencies = [
 [[package]]
 name = "nova-storage"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=c2905d37fec01a109292ba88d7459edc1bf23c7f#c2905d37fec01a109292ba88d7459edc1bf23c7f"
+source = "git+https://github.com/misobarisic/nova-kit?rev=10aa0cd0564b6517642a3488159f9a5ae41272d8#10aa0cd0564b6517642a3488159f9a5ae41272d8"
 dependencies = [
  "libc",
  "redb",
@@ -5155,7 +5155,7 @@ dependencies = [
 [[package]]
 name = "nova-sync"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=c2905d37fec01a109292ba88d7459edc1bf23c7f#c2905d37fec01a109292ba88d7459edc1bf23c7f"
+source = "git+https://github.com/misobarisic/nova-kit?rev=10aa0cd0564b6517642a3488159f9a5ae41272d8#10aa0cd0564b6517642a3488159f9a5ae41272d8"
 dependencies = [
  "anyhow",
  "blake3",
@@ -5172,12 +5172,12 @@ dependencies = [
 [[package]]
 name = "nova-ui-base"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=c2905d37fec01a109292ba88d7459edc1bf23c7f#c2905d37fec01a109292ba88d7459edc1bf23c7f"
+source = "git+https://github.com/misobarisic/nova-kit?rev=10aa0cd0564b6517642a3488159f9a5ae41272d8#10aa0cd0564b6517642a3488159f9a5ae41272d8"
 
 [[package]]
 name = "nova-update"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=c2905d37fec01a109292ba88d7459edc1bf23c7f#c2905d37fec01a109292ba88d7459edc1bf23c7f"
+source = "git+https://github.com/misobarisic/nova-kit?rev=10aa0cd0564b6517642a3488159f9a5ae41272d8#10aa0cd0564b6517642a3488159f9a5ae41272d8"
 dependencies = [
  "jni 0.21.1",
  "libc",

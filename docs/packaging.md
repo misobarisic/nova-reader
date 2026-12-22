@@ -137,6 +137,10 @@ The Android shell includes host libclang with target-specific NDK sysroots for
 QuickJS bindgen, plus GN/Ninja/Git/Curl for ARMv7 Skia source builds.
 Its `SKIA_GN_COMMAND` wrapper also fixes the one zlib line NDK 26 cannot compile
 for ARMv7.
+The upstream ARM64/x86_64 Skia is built with a newer NDK and needs a libc++
+function NDK 26 lacks; the kit's `nova-android` (`libcxx.rs`) provides it, and
+`build.rs` links with `--no-undefined`, so a missing function fails the build
+instead of crashing the app at startup.
 `make check-android-java` compiles the SAF activity against API 35; Android CI
 runs it alongside the ARM64 Rust check with update checking enabled.
 

@@ -7,15 +7,15 @@ resolver = "3"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
-nova-storage = { git = "https://github.com/misobarisic/nova-kit", rev = "c2905d37fec01a109292ba88d7459edc1bf23c7f" }
-nova-backup = { git = "https://github.com/misobarisic/nova-kit", rev = "c2905d37fec01a109292ba88d7459edc1bf23c7f" }
-nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "c2905d37fec01a109292ba88d7459edc1bf23c7f" }
-nova-net = { git = "https://github.com/misobarisic/nova-kit", rev = "c2905d37fec01a109292ba88d7459edc1bf23c7f" }
-nova-android = { git = "https://github.com/misobarisic/nova-kit", rev = "c2905d37fec01a109292ba88d7459edc1bf23c7f" }
-nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "c2905d37fec01a109292ba88d7459edc1bf23c7f" }
-nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "c2905d37fec01a109292ba88d7459edc1bf23c7f" }
-nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "c2905d37fec01a109292ba88d7459edc1bf23c7f", default-features = false }
-nova-update = { git = "https://github.com/misobarisic/nova-kit", rev = "c2905d37fec01a109292ba88d7459edc1bf23c7f" }
+nova-storage = { git = "https://github.com/misobarisic/nova-kit", rev = "10aa0cd0564b6517642a3488159f9a5ae41272d8" }
+nova-backup = { git = "https://github.com/misobarisic/nova-kit", rev = "10aa0cd0564b6517642a3488159f9a5ae41272d8" }
+nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "10aa0cd0564b6517642a3488159f9a5ae41272d8" }
+nova-net = { git = "https://github.com/misobarisic/nova-kit", rev = "10aa0cd0564b6517642a3488159f9a5ae41272d8" }
+nova-android = { git = "https://github.com/misobarisic/nova-kit", rev = "10aa0cd0564b6517642a3488159f9a5ae41272d8" }
+nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "10aa0cd0564b6517642a3488159f9a5ae41272d8" }
+nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "10aa0cd0564b6517642a3488159f9a5ae41272d8" }
+nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "10aa0cd0564b6517642a3488159f9a5ae41272d8", default-features = false }
+nova-update = { git = "https://github.com/misobarisic/nova-kit", rev = "10aa0cd0564b6517642a3488159f9a5ae41272d8" }
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "accessibility"] }
 slint-build = "=1.19.1"
 

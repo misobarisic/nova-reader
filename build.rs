@@ -13,6 +13,9 @@ fn main() {
     // its ELF load segments remain compatible with 16 KiB Android pages.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
         println!("cargo:rustc-link-arg-cdylib=-Wl,-z,max-page-size=16384");
+        // Android refuses to load a library with a missing function, so the app would
+        // crash on every start. Fail the build instead.
+        println!("cargo:rustc-link-arg-cdylib=-Wl,--no-undefined");
     }
 }
 
