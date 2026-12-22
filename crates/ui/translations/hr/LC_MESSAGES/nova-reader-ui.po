@@ -899,6 +899,9 @@ msgstr "Datoteke"
 msgid "Filter color"
 msgstr "Boja filtra"
 
+msgid "Filtered"
+msgstr "Filtrirano"
+
 msgid "Filters"
 msgstr "Filtri"
 

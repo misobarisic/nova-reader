@@ -1,11 +1,13 @@
 // Browse "Refresh": a pinned header (title shrinks once scrolled), "Search
 // all sources", Sources | Extensions, the Last used card, a Pinned grid and
 // All sources with language chips; the catalogue with its own pinned header,
-// search, chips, filter sheet and grid; and results across sources.
+// search, Popular/Latest row, filter sheet and grid; and results across sources.
 import { Theme, SettingsStyle, Anim, Appearance, BrowseBridge, FilterGroup, FilterPill, SearchSection, ItemRow, SourceRow, ExtensionRow, SettingsSync, PageMenuItem } from "@NovaUiShared";
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 import { LibraryScroll } from "@NovaUiBase/library-scroll.slint";
 import { LibraryFilterChip } from "@NovaUiBase/filter-chip.slint";
+import { CategoryRow } from "@NovaUiBase/category-row.slint";
+import { LibraryFilterButton } from "library-filters.slint";
 import { ScrollToTop } from "scroll-to-top.slint";
 import { SearchField } from "@NovaUiBase/searchfield.slint";
 import { ToggleSwitch } from "@NovaUiBase/settings-controls.slint";
@@ -323,6 +325,8 @@ export component BrowsePage inherits Rectangle {
     clip: true;
     private property <bool> catalog: BrowseBridge.source-catalog-open;
     private property <bool> searching: !root.catalog && BrowseBridge.global-query != "";
+    // A search wins over filters that were on before it.
+    private property <bool> filtered: BrowseBridge.source-query == "" && BrowseBridge.source-catalogue-kind == "filtered";
     private property <bool> motion: Anim.enabled && Anim.transitions;
     // 0 the source list, 1 a source's catalogue.
     private property <float> catalog-in: root.catalog ? 1 : 0;
@@ -570,36 +574,31 @@ export component BrowsePage inherits Rectangle {
             }
             HorizontalLayout {
                 x: PageMetrics.side; y: root.head-top + 104px; width: parent.width - 2 * PageMetrics.side; height: 44px; spacing: 6px;
-                Flickable {
-                    horizontal-stretch: 1; height: 44px;
-                    content-width: catalog-chips.preferred-width; content-height: self.height; content-y: 0px;
-                    changed content-y => { if self.content-y != 0px { self.content-y = 0px; } }
-                    catalog-chips := HorizontalLayout {
-                        spacing: 6px; alignment: start;
-                        if BrowseBridge.source-query != "": LibraryFilterChip {
-                            y: 5px; tonal: true; chip-height: 34px; selected: true; keyboard-focusable: true;
-                            label: @tr("Results"); count: BrowseBridge.items.length;
-                        }
-                        if BrowseBridge.source-query == "": LibraryFilterChip {
-                            y: 5px; tonal: true; chip-height: 34px; keyboard-focusable: true;
-                            label: @tr("Popular"); selected: BrowseBridge.source-catalogue-kind == "popular";
-                            picked => { BrowseBridge.source-catalogue-kind = "popular"; BrowseBridge.browse("popular"); }
-                            accessible-action-default => { BrowseBridge.source-catalogue-kind = "popular"; BrowseBridge.browse("popular"); }
-                        }
-                        if BrowseBridge.source-query == "" && BrowseBridge.catalog-latest: LibraryFilterChip {
-                            y: 5px; tonal: true; chip-height: 34px; keyboard-focusable: true;
-                            label: @tr("Latest"); selected: BrowseBridge.source-catalogue-kind == "latest";
-                            picked => { BrowseBridge.source-catalogue-kind = "latest"; BrowseBridge.browse("latest"); }
-                            accessible-action-default => { BrowseBridge.source-catalogue-kind = "latest"; BrowseBridge.browse("latest"); }
-                        }
-                        if BrowseBridge.source-has-filters: LibraryFilterChip {
-                            y: 5px; tonal: true; chip-height: 34px; keyboard-focusable: true;
-                            label: @tr("Filters"); count: BrowseBridge.filter-count > 0 ? BrowseBridge.filter-count : "";
-                            selected: BrowseBridge.filter-count > 0 || BrowseBridge.source-catalogue-kind == "filtered";
-                            picked => { BrowseBridge.source-filters-requested(); }
-                            accessible-action-default => { BrowseBridge.source-filters-requested(); }
-                        }
+                // Popular, Latest and what the filters found, in the library's
+                // category look; a search replaces them with its results.
+                catalog-lane := CategoryRow {
+                    horizontal-stretch: 1; min-width: 0px; height: 44px;
+                    track: Appearance.library-category-style == 1;
+                    labels: BrowseBridge.source-query != "" ? [@tr("Results")]
+                        : BrowseBridge.catalog-latest
+                        ? (root.filtered ? [@tr("Popular"), @tr("Latest"), @tr("Filtered")] : [@tr("Popular"), @tr("Latest")])
+                        : (root.filtered ? [@tr("Popular"), @tr("Filtered")] : [@tr("Popular")]);
+                    counts: BrowseBridge.source-query != "" ? [BrowseBridge.items.length] : [];
+                    selected: BrowseBridge.source-query != "" ? 0
+                        : root.filtered ? (BrowseBridge.catalog-latest ? 2 : 1)
+                        : BrowseBridge.source-catalogue-kind == "latest" ? 1 : 0;
+                    keyboard-focusable: true;
+                    picked(i) => {
+                        // The results themselves have nothing to reload.
+                        if BrowseBridge.source-query != "" || (root.filtered && i == self.selected) { return; }
+                        let kind = i == 0 ? "popular" : "latest";
+                        BrowseBridge.source-catalogue-kind = kind;
+                        BrowseBridge.browse(kind);
                     }
+                }
+                if BrowseBridge.source-has-filters: LibraryFilterButton {
+                    count: BrowseBridge.filter-count; open: BrowseBridge.source-filters-open;
+                    clicked => { BrowseBridge.source-filters-requested(); }
                 }
                 // Grid / list.
                 Rectangle {

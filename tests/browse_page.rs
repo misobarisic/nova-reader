@@ -257,7 +257,12 @@ fn catalogue_and_filters() {
     press(&ui, "Clear search");
     assert_eq!(last(&log), "on_search");
     assert_eq!(ui.get_source_catalogue_kind(), "popular");
-    // Filters: the chip shows the active count and opens the sheet.
+    // Popular and Latest are one row; the filtered list joins it.
+    press(&ui, "Latest");
+    assert_eq!(last(&log), "on_browse latest");
+    assert_eq!(ui.get_source_catalogue_kind(), "latest");
+    assert!(!has(&ui, "Filtered"));
+    // Filters: the button shows the active count and opens the sheet.
     bridge.set_filter_count(2);
     let pills = ModelRc::new(VecModel::from(vec![
         FilterPill {
@@ -280,7 +285,7 @@ fn catalogue_and_filters() {
         ..Default::default()
     }])));
     settle();
-    assert!(find(&ui, "Filters, 2 titles").is_some());
+    assert!(find(&ui, "Filters, 2 on").is_some());
     ui.set_source_filters_open(true);
     settle();
     // Tri-state pills step include → exclude; plain pills toggle.
@@ -293,6 +298,12 @@ fn catalogue_and_filters() {
     press(&ui, "Show results");
     assert_eq!(last(&log), "on_source_filters_applied");
     assert_eq!(ui.get_source_catalogue_kind(), "filtered");
+    ui.set_source_filters_open(false);
+    settle();
+    assert!(has(&ui, "Filtered"));
+    press(&ui, "Popular");
+    assert_eq!(last(&log), "on_browse popular");
+    assert!(!has(&ui, "Filtered"));
 }
 
 fn search_across_sources() {
