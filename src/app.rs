@@ -7927,6 +7927,8 @@ pub fn run(services: Services) -> Result<()> {
     let first_frame_job = after_first_frame.clone();
     let notifier = ui.window().set_rendering_notifier(move |state, _| {
         if matches!(state, slint::RenderingState::AfterRendering) {
+            #[cfg(target_os = "android")]
+            crate::frame_rate::rendered();
             crate::startup_trace::mark("first_frame_rendered");
             if let Some(job) = first_frame_job.take() {
                 // Leave the rendering notifier before starting workers or

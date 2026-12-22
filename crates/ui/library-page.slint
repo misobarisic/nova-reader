@@ -5,6 +5,7 @@
 import { Theme, Cinema, SettingsStyle, Anim } from "@NovaUiShared";
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 import { LibraryScroll } from "@NovaUiBase/library-scroll.slint";
+import { PagerGlide } from "@NovaUiBase/pager-glide.slint";
 import { Spinner } from "std-widgets.slint";
 import { ItemRow, LibraryFilterOption, LibraryFilterSection, LibraryPagerCategory } from "@NovaUiShared";
 import { Appearance } from "@NovaUiShared";
@@ -425,17 +426,18 @@ export component LibraryPage inherits Rectangle {
     }
     // Pager-like category swipe, as in Nova: the grid follows the finger 1:1
     // with the neighbouring categories beside it; released past half the
-    // width, or flicked, the neighbour slides in and is held (`pager-held`)
-    // until the category's own grid takes over in place. Without a neighbour
-    // that way the grid only gives a little.
+    // width, or flicked, the neighbour slides in at the finger's speed. Once
+    // the old grid is off the screen it is held (`pager-held`) until the
+    // category's own grid takes over in place, both along the same glide.
+    // Without a neighbour that way the grid only gives a little.
     private property <bool> swipe-motion: Anim.enabled && Anim.transitions;
     private property <length> pager-gap: 32px;
-    private property <length> swipe-shift: 0px;
-    private property <bool> swipe-snap: false;
-    private property <bool> swipe-out: false;
-    private property <duration> swipe-out-time: 160ms;
-    animate swipe-shift { duration: root.swipe-snap || !root.swipe-motion ? 0ms : root.swipe-out ? root.swipe-out-time : 180ms; easing: ease-out; }
-    swipe-settle := Timer { interval: 16ms; running: false; triggered => { self.stop(); root.swipe-snap = false; root.swipe-shift = 0px; } }
+    glide := PagerGlide {
+        motion: root.swipe-motion;
+        stride: lib-scroll.width + root.pager-gap;
+        gap: root.pager-gap;
+        landed(way) => { root.pager-land(way); }
+    }
     private property <bool> swipe-live: false;
     private property <float> swipe-v: 0;
     private property <length> swipe-vx;
@@ -443,7 +445,6 @@ export component LibraryPage inherits Rectangle {
     private property <length> swipe-x0;
     private property <length> swipe-y0;
     private property <duration> swipe-t0;
-    private property <int> swipe-dir: 0;
     // The finger's speed, px per ms (positive: rightwards). Moves are reported
     // from the press on, also for drags the list then takes to scroll and that
     // never end in a swipe, so a new press starts afresh.
@@ -472,8 +473,11 @@ export component LibraryPage inherits Rectangle {
     pure function swipe-offset(dx: length) -> length {
         return root.swipe-has(dx < 0 ? 1 : -1) ? dx : Math.clamp(dx * 0.3, -40px, 40px);
     }
-    function swipe-release(dx: length, x: length) {
+    function swipe-release(dx: length, x: length, cancelled: bool) {
         root.swipe-live = false;
+        // A second swipe before the first one landed: that one lands first.
+        let landing = glide.direction != 0;
+        if landing { glide.land(); }
         let now = animation-tick();
         // A finger that rested before lifting does not flick.
         let recent = now - root.swipe-vt > 80ms ? 0 : root.swipe-v;
@@ -481,47 +485,24 @@ export component LibraryPage inherits Rectangle {
         let average = span > 0 && span < 200 ? (x - root.swipe-x0) / 1px / span : 0;
         let v = Math.abs(average) > Math.abs(recent) ? average : recent;
         let d = dx < 0 ? 1 : -1;
-        let go = dx != 0px && root.swipe-has(d)
+        let go = !cancelled && !landing && dx != 0px && root.swipe-has(d)
             && (Math.abs(dx) > lib-scroll.width / 2 || (v * d < -0.25 && Math.abs(dx) > 10px)
                 || (span < 300 && Math.abs(dx) > 20px));
-        // Hold the grid where the finger left it, then move it from there.
-        root.swipe-snap = true;
-        root.swipe-shift = root.swipe-offset(dx);
-        if go {
-            root.swipe-dir = d;
-            let left = (lib-scroll.width + root.pager-gap - Math.abs(root.swipe-offset(dx))) / 1px;
-            root.swipe-out-time = Math.clamp(left / Math.max(Math.abs(v), 1.2), 80, 200) * 1ms;
-            swipe-settle.stop();
-            if root.swipe-motion { swipe-out-begin.restart(); swipe-out-begin.start(); }
-            else { root.pager-land(d); }
-        } else {
-            swipe-settle.stop(); swipe-settle.start();
-        }
-    }
-    swipe-out-begin := Timer {
-        interval: 16ms; running: false;
-        triggered => {
-            self.stop();
-            root.swipe-snap = false;
-            root.swipe-out = true;
-            root.swipe-shift = -root.swipe-dir * (lib-scroll.width + root.pager-gap);
-            swipe-out-done.restart(); swipe-out-done.start();
-        }
-    }
-    swipe-out-done := Timer {
-        interval: root.swipe-out-time; running: false;
-        triggered => { self.stop(); root.swipe-out = false; root.pager-land(root.swipe-dir); }
+        // From where the finger left it. A page that only gives a little
+        // does not take the finger's speed.
+        glide.release(go ? d : 0, glide.offset + root.swipe-offset(dx), cancelled || !root.swipe-has(d) ? 0 : v);
     }
     // The finger's sideways travel, from whichever handler owns the swipe.
     private property <length> edge-drag-dx: 0px;
     property <length> swipe-drag-dx: lib-swipe.swiping ? lib-swipe.current-position.x - lib-swipe.pressed-position.x : root.edge-drag-dx;
-    private property <length> page-x: (root.swipe-motion ? root.swipe-shift : 0px) + root.swipe-offset(root.swipe-drag-dx);
+    private property <length> page-x: glide.offset + root.swipe-offset(root.swipe-drag-dx);
     // Pages. With the title scrolled away a category returns to its remembered
     // row; with the title showing, every page starts at its top, so the title
     // and the lane never move because of a swipe.
     private property <bool> pager-ready: root.pager-category == root.category-index;
     private property <bool> hero-gone: root.scroll-y <= -root.hero-span;
     private property <bool> pager-held: false;
+    private property <int> held-way: 0;
     private property <bool> pager-arrived: false;
     private property <[ItemRow]> held-cards: [];
     private property <bool> held-deep;
@@ -538,8 +519,7 @@ export component LibraryPage inherits Rectangle {
             : root.grid-top + 4px + max(root.scroll-y, -root.hero-span);
     }
     function pager-land(d: int) {
-        root.swipe-snap = true;
-        if !root.swipe-has(d) { swipe-settle.stop(); swipe-settle.start(); return; }
+        if !root.swipe-has(d) { return; }
         let page = d > 0 ? root.pager-next : root.pager-prev;
         root.held-cards = root.page-cards(page);
         root.held-top = root.page-top(page);
@@ -550,12 +530,11 @@ export component LibraryPage inherits Rectangle {
         root.tab-hold = true;
         tab-hold-timer.restart(); tab-hold-timer.start();
         root.pager-arrived = false;
+        root.held-way = d;
         root.pager-held = true;
         pager-fallback.restart(); pager-fallback.start();
         root.pick-category(root.category-index + d);
         root.hero-held = root.held-y < 0px;
-        root.swipe-shift = 0px;
-        swipe-settle.stop(); swipe-settle.start();
     }
     function pager-release() {
         pager-fallback.stop();
@@ -570,7 +549,7 @@ export component LibraryPage inherits Rectangle {
     // to the next with the swipe, and the lane glides to keep the point
     // between them centred.
     private property <bool> pager-live: root.page-x != 0px || root.pager-held;
-    private property <float> pager-p: root.pager-held ? 0 : Math.clamp(Math.abs(root.page-x) / Math.max(1px, lib-scroll.width + root.pager-gap), 0, 1);
+    private property <float> pager-p: Math.clamp(Math.abs(root.page-x) / Math.max(1px, lib-scroll.width + root.pager-gap), 0, 1);
     private property <int> pager-d: root.page-x < 0px ? 1 : -1;
     private property <int> pager-target: root.page-x != 0px && root.swipe-has(root.pager-d) ? root.category-index + root.pager-d : -1;
     private property <length> target-filter-left;
@@ -635,8 +614,8 @@ export component LibraryPage inherits Rectangle {
                 enabled: root.categories.length > 1 && !root.search-open && !root.pager-held;
                 handle-swipe-left: true; handle-swipe-right: true;
                 moved => { root.swipe-track(self.current-position.x, self.pressed-position.x, self.pressed-position.y); }
-                swiped => { root.swipe-release(self.current-position.x - self.pressed-position.x, self.current-position.x); }
-                cancelled => { root.swipe-release(0px, self.current-position.x); }
+                swiped => { root.swipe-release(self.current-position.x - self.pressed-position.x, self.current-position.x, false); }
+                cancelled => { root.swipe-release(self.current-position.x - self.pressed-position.x, self.current-position.x, true); }
             // Title row, at the top of the content so it scrolls away with
             // it; `grid-top` leaves its room. First in the tree, so keyboard
             // focus reaches it before the grid.
@@ -759,19 +738,19 @@ export component LibraryPage inherits Rectangle {
         pager := Rectangle {
             width: 100%; height: 100%; clip: true;
             visible: root.pager-held || root.page-x != 0px;
-            if root.pager-held: LibraryPagerPage {
+            // The page swiped to stays the same element when it is held, so
+            // landing does not rebuild its cards mid-glide.
+            if root.pager-held ? root.held-way < 0 : root.swipe-has(-1): LibraryPagerPage {
+                x: root.pager-held ? root.page-x : root.page-x - parent.width - root.pager-gap;
                 width: parent.width; height: parent.height; geometry: library-grid.geometry;
-                cards: root.held-cards; top: root.held-top;
+                cards: root.pager-held ? root.held-cards : root.page-cards(root.pager-prev);
+                top: root.pager-held ? root.held-top : root.page-top(root.pager-prev);
             }
-            if !root.pager-held && root.swipe-has(-1): LibraryPagerPage {
-                x: root.page-x - parent.width - root.pager-gap;
+            if root.pager-held ? root.held-way > 0 : root.swipe-has(1): LibraryPagerPage {
+                x: root.pager-held ? root.page-x : root.page-x + parent.width + root.pager-gap;
                 width: parent.width; height: parent.height; geometry: library-grid.geometry;
-                cards: root.page-cards(root.pager-prev); top: root.page-top(root.pager-prev);
-            }
-            if !root.pager-held && root.swipe-has(1): LibraryPagerPage {
-                x: root.page-x + parent.width + root.pager-gap;
-                width: parent.width; height: parent.height; geometry: library-grid.geometry;
-                cards: root.page-cards(root.pager-next); top: root.page-top(root.pager-next);
+                cards: root.pager-held ? root.held-cards : root.page-cards(root.pager-next);
+                top: root.pager-held ? root.held-top : root.page-top(root.pager-next);
             }
         }
         // The category lane (and search), painted over its room in the
@@ -857,8 +836,8 @@ export component LibraryPage inherits Rectangle {
             root.swipe-track(self.current-position.x, self.pressed-position.x, self.pressed-position.y);
             if self.swiping { root.edge-drag-dx = self.current-position.x - self.pressed-position.x; }
         }
-        swiped => { root.edge-drag-dx = 0px; root.swipe-release(self.current-position.x - self.pressed-position.x, self.current-position.x); }
-        cancelled => { root.edge-drag-dx = 0px; root.swipe-release(0px, self.current-position.x); }
+        swiped => { root.edge-drag-dx = 0px; root.swipe-release(self.current-position.x - self.pressed-position.x, self.current-position.x, false); }
+        cancelled => { root.edge-drag-dx = 0px; root.swipe-release(self.current-position.x - self.pressed-position.x, self.current-position.x, true); }
     }
     if root.sort-menu-open: LibrarySortMenu {
         width: root.width; height: root.height;

@@ -29,6 +29,8 @@ mod diagnostics;
 mod download_background;
 pub mod download_cleanup;
 pub mod export_names;
+#[cfg(target_os = "android")]
+mod frame_rate;
 mod i18n;
 pub mod image_limits;
 mod image_limits_ui;
@@ -103,6 +105,7 @@ fn android_main(app: slint::android::AndroidApp) {
         let _ = paths::ANDROID_DATA.set(path.join("nova-reader"));
     }
     nova_android::context::initialize_foreground_context(app.vm_as_ptr(), app.activity_as_ptr());
+    frame_rate::initialize(app.clone());
     slint::android::init_with_event_listener(app, |event| {
         use slint::android::android_activity::{MainEvent, PollEvent};
         match event {
