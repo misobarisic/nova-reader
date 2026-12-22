@@ -595,6 +595,8 @@ fn croatian_text(english: &str) -> Option<&'static str> {
         "Soft" => "Meko",
         "Square" => "Ravno",
         "Pill" => "Kapsula",
+        "Underline" => "Podcrtano",
+        "Sliding track" => "Klizna traka",
         "Purple" => "Ljubičasta",
         "Orange" => "Narančasta",
         "Blue" => "Plava",

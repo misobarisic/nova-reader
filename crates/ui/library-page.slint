@@ -6,6 +6,7 @@ import { Theme, Cinema, SettingsStyle, Anim } from "@NovaUiShared";
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 import { LibraryScroll } from "@NovaUiBase/library-scroll.slint";
 import { PagerGlide } from "@NovaUiBase/pager-glide.slint";
+import { CategoryRow } from "@NovaUiBase/category-row.slint";
 import { Spinner } from "std-widgets.slint";
 import { ItemRow, LibraryFilterOption, LibraryFilterSection, LibraryPagerCategory } from "@NovaUiShared";
 import { Appearance } from "@NovaUiShared";
@@ -174,63 +175,6 @@ component LibrarySortMenu inherits Rectangle {
                 }
             }
         }
-    }
-}
-
-// A category in the lane: plain text with a quiet count, the picked one bold
-// over an accent underline that sits on the lane's hairline.
-component CategoryTab inherits Rectangle {
-    in property <string> label;
-    in property <string> count;
-    in property <bool> selected;
-    // While a category swipe moves the pages, how much of the highlight this
-    // tab has (0..1); -1 leaves it to `selected`.
-    in property <float> lit: -1;
-    callback picked;
-    callback reveal(length, length);
-    // Measured at the selected weight, so selecting never widens a tab or
-    // shifts its neighbours along the lane.
-    width: label-measure.preferred-width + (root.count != "" ? 4px + count-text.preferred-width : 0px);
-    height: 48px;
-    label-measure := Text { visible: false; accessible-role: none; text: root.label; font-size: 15px; font-weight: 700; }
-    changed selected => { if root.selected { root.reveal(root.x, root.width); } }
-    changed x => { if root.selected { root.reveal(root.x, root.width); } }
-    changed width => { if root.selected { root.reveal(root.x, root.width); } }
-    accessible-role: button;
-    accessible-label: root.count != "" ? @tr("{0}, {1} titles", root.label, root.count) : root.label;
-    accessible-checkable: true; accessible-checked: root.selected;
-    accessible-action-default => { root.picked(); }
-    label-text := Text {
-        x: 0px; height: parent.height - 2px; text: root.label; accessible-role: none;
-        font-size: 15px; font-weight: root.selected ? 700 : 400;
-        color: root.selected || touch.has-hover ? Theme.current.text_primary : Theme.current.text_muted;
-        animate color { duration: Anim.hover_fast; }
-        vertical-alignment: center;
-    }
-    count-text := Text {
-        x: label-text.preferred-width + 4px; height: parent.height - 2px; text: root.count; accessible-role: none;
-        font-size: Cinema.fs-caption; font-weight: root.selected ? 500 : 400; color: Theme.current.text_muted;
-        vertical-alignment: center; visible: root.count != "";
-    }
-    Rectangle {
-        y: parent.height - 2px; width: 100%; height: 2px;
-        background: Theme.current.accent; opacity: root.lit >= 0 ? root.lit : root.selected ? 1 : 0;
-        animate opacity { duration: root.lit >= 0 ? 0ms : Anim.hover_fast; }
-    }
-    key := FocusScope {
-        key-pressed(e) => {
-            if (e.text == Key.Return || e.text == " ") && !e.repeat { SettingsStyle.keyboard-mode = true; root.picked(); return accept; }
-            return reject;
-        }
-    }
-    // The gap between tabs belongs to the nearer one.
-    touch := ControlTouchArea {
-        x: -11px; width: parent.width + 22px; mouse-cursor: pointer;
-        clicked => { SettingsStyle.keyboard-mode = false; root.picked(); }
-    }
-    CinemaFocusRing {
-        visible-focus: key.has-focus && SettingsStyle.keyboard-mode; radius: 6px;
-        target-width: parent.width; target-height: parent.height;
     }
 }
 
@@ -525,10 +469,6 @@ export component LibraryPage inherits Rectangle {
         root.held-top = root.page-top(page);
         root.held-deep = root.pager-ready && root.page-deep(page);
         root.held-y = max(root.scroll-y, -root.hero-span);
-        root.selected-filter-left = root.target-filter-left;
-        root.selected-filter-width = root.target-filter-width;
-        root.tab-hold = true;
-        tab-hold-timer.restart(); tab-hold-timer.start();
         root.pager-arrived = false;
         root.held-way = d;
         root.pager-held = true;
@@ -545,46 +485,10 @@ export component LibraryPage inherits Rectangle {
     // The grid normally arrives well before this.
     pager-fallback := Timer { interval: 600ms; running: false; triggered => { root.pager-release(); } }
 
-    // The lane follows the pages: the underline passes from the selected tab
-    // to the next with the swipe, and the lane glides to keep the point
-    // between them centred.
+    // The category lane follows the pages (kit `CategoryRow`).
     private property <bool> pager-live: root.page-x != 0px || root.pager-held;
     private property <float> pager-p: Math.clamp(Math.abs(root.page-x) / Math.max(1px, lib-scroll.width + root.pager-gap), 0, 1);
-    private property <int> pager-d: root.page-x < 0px ? 1 : -1;
-    private property <int> pager-target: root.page-x != 0px && root.swipe-has(root.pager-d) ? root.category-index + root.pager-d : -1;
-    private property <length> target-filter-left;
-    private property <length> target-filter-width;
-    private property <bool> tab-hold: false;
-    tab-hold-timer := Timer { interval: 250ms; running: false; triggered => { self.stop(); root.tab-hold = false; } }
-    pure function tab-lit(i: int) -> float {
-        if !root.pager-live && !root.tab-hold { return -1; }
-        if i == root.category-index { return 1 - (root.pager-target == -1 ? 0 : root.pager-p); }
-        if i == root.pager-target { return root.pager-p; }
-        return 0;
-    }
-    changed pager-live => { if root.pager-live { rail-glide.start(); } }
-    private property <length> selected-filter-left;
-    private property <length> selected-filter-width;
-    function reveal-filter(left: length, w: length) {
-        root.selected-filter-left = left;
-        root.selected-filter-width = w;
-        rail-glide.start();
-    }
-    rail-glide := Timer {
-        interval: 16ms; running: false;
-        triggered => {
-            let from = root.selected-filter-left + root.selected-filter-width / 2;
-            let to = root.target-filter-left + root.target-filter-width / 2;
-            let centre = root.pager-target == -1 ? from : from + (to - from) * root.pager-p;
-            let min-x = min(0px, filter-rail.width - filter-rail.content-width);
-            let goal = max(min-x, min(0px, filter-rail.width / 2 - centre));
-            let gap = goal - filter-rail.content-x;
-            if Math.abs(gap) < 0.5px || !Anim.enabled {
-                filter-rail.content-x = goal;
-                if !root.pager-live { self.stop(); }
-            } else { filter-rail.content-x += gap * 0.35; }
-        }
-    }
+    private property <int> pager-way: root.page-x == 0px ? 0 : root.page-x < 0px ? (root.swipe-has(1) ? 1 : 0) : root.swipe-has(-1) ? -1 : 0;
     ScrollToTop { section: 0; content-y <=> root.scroll-y; stop => { lib-scroll.stop(); } }
     library-body := Rectangle {
         x: root.gutter; y: root.narrow ? 8px : 28px;
@@ -778,33 +682,19 @@ export component LibraryPage inherits Rectangle {
                 library-filter := Rectangle {
                     y: root.narrow ? 0px : library-search.height;
                     width: 100%; height: root.categories.length > 0 ? 48px : 0px;
-                    filter-rail := Flickable {
+                    // The look is Settings → Theme → Library categories.
+                    filter-rail := CategoryRow {
                         visible: root.categories.length > 0;
                         width: 100%; height: parent.height;
-                        content-width: filter-chips.preferred-width; content-height: self.height;
-                        // The rail has one horizontal axis. Native overshoot
-                        // must never pull a category above/below its lane.
-                        content-y: 0px;
-                        changed content-y => { if self.content-y != 0px { self.content-y = 0px; } }
-                        changed width => { root.reveal-filter(root.selected-filter-left, root.selected-filter-width); }
-                        changed content-width => { root.reveal-filter(root.selected-filter-left, root.selected-filter-width); }
-                        filter-chips := HorizontalLayout {
-                            spacing: 22px; alignment: start;
-                            for category[i] in root.categories: CategoryTab {
-                                label: category; selected: i == root.category-index;
-                                count: i < root.category-counts.length ? root.category-counts[i] : "";
-                                lit: root.tab-lit(i);
-                                property <bool> pager-target: root.pager-target == i;
-                                changed pager-target => { if self.pager-target { root.target-filter-left = self.x; root.target-filter-width = self.width; } }
-                                picked => { root.pick-category(i); }
-                                reveal(left,w) => { root.reveal-filter(left,w); }
-                            }
-                        }
-                    }
-                    // The lane's hairline runs edge to edge.
-                    if root.categories.length > 0: Rectangle {
-                        x: -root.gutter; y: parent.height - 1px; width: parent.width + 2 * root.gutter; height: 1px;
-                        background: Cinema.line;
+                        track: Appearance.library-category-style == 1;
+                        labels: root.categories;
+                        counts: root.category-counts;
+                        selected: root.category-index;
+                        live: root.pager-live;
+                        way: root.pager-way;
+                        progress: root.pager-p;
+                        keyboard-focusable: true;
+                        picked(i) => { root.pick-category(i); }
                     }
                 }
                 // One chip per active filter (× removes it), then Clear all.

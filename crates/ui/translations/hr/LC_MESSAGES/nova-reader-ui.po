@@ -2800,3 +2800,12 @@ msgstr "Niste na mreži · prikazuju se spremljeni podaci"
 
 msgid "Back online"
 msgstr "Ponovno na mreži"
+
+msgid "Library categories"
+msgstr "Kategorije biblioteke"
+
+msgid "Underline"
+msgstr "Podcrtano"
+
+msgid "Sliding track"
+msgstr "Klizna traka"

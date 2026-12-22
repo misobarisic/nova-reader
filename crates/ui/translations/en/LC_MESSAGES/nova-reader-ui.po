@@ -32,3 +32,12 @@ msgid "{n} page"
 msgid_plural "{n} pages"
 msgstr[0] "{n} page"
 msgstr[1] "{n} pages"
+
+msgid "Library categories"
+msgstr "Library categories"
+
+msgid "Underline"
+msgstr "Underline"
+
+msgid "Sliding track"
+msgstr "Sliding track"

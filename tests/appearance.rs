@@ -43,6 +43,7 @@ fn appearance_survives_restart_and_theme_reset_preserves_motion() {
                     ("background_style", 1),
                     ("card_style", 2),
                     ("button_style", 2),
+                    ("library_category_style", 1),
                     ("compact_cards", 1),
                     ("transparent_navbar", 0),
                     ("animations", 0),
@@ -75,6 +76,7 @@ fn appearance_survives_restart_and_theme_reset_preserves_motion() {
             }
             "reload" => {
                 assert!(prefs.get_library_list_view());
+                assert_eq!(prefs.get_library_category_style(), 1);
                 assert_eq!(prefs.get_library_min_cols(), 3);
                 assert_eq!(prefs.get_browse_min_cols(), 4);
                 assert_eq!(prefs.get_library_sort(), 2);
@@ -104,6 +106,7 @@ fn appearance_survives_restart_and_theme_reset_preserves_motion() {
             }
             "reset" => {
                 assert!(prefs.get_library_list_view());
+                assert_eq!(prefs.get_library_category_style(), 0);
                 assert_eq!(prefs.get_library_min_cols(), 3);
                 assert_eq!(prefs.get_browse_min_cols(), 4);
                 assert_eq!(prefs.get_library_sort(), 2);

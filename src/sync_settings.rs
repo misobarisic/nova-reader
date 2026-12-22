@@ -811,6 +811,7 @@ fn setting_value(key: &str, value: &Value) -> String {
         ],
         "reader:appearance/card_style" => &["Rounded", "Soft", "Square"],
         "reader:appearance/button_style" => &["Pill", "Rounded", "Square"],
+        "reader:appearance/library_category_style" => &["Underline", "Sliding track"],
         "reader:appearance/accent_color" => &[
             "Purple", "Orange", "Blue", "Teal", "Rose", "Cyan", "Amber", "Lime",
         ],

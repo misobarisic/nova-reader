@@ -28,6 +28,8 @@ pub(crate) struct Preferences {
     /// kit's `Anim.content`); off shows them at once.
     fade_content: bool,
     library_list_view: bool,
+    /// The library's category lane: 0 underline, 1 sliding track.
+    library_category_style: i32,
     library_min_cols: i32,
     browse_min_cols: i32,
     library_sort: i32,
@@ -65,6 +67,7 @@ impl Default for Preferences {
             navigation_feedback: true,
             fade_content: true,
             library_list_view: false,
+            library_category_style: 0,
             library_min_cols: 2,
             browse_min_cols: 3,
             library_sort: 0,
@@ -109,6 +112,7 @@ impl Preferences {
         appearance.set_navigation_feedback(self.navigation_feedback);
         appearance.set_fade_content(self.fade_content);
         appearance.set_library_list_view(self.library_list_view);
+        appearance.set_library_category_style(self.library_category_style.clamp(0, 1));
         appearance.set_library_min_cols(self.library_min_cols.clamp(2, 6));
         appearance.set_browse_min_cols(self.browse_min_cols.clamp(2, 6));
         appearance.set_library_sort(self.library_sort.clamp(0, 4));
@@ -134,6 +138,9 @@ impl Preferences {
             "accent_color" if (0..8).contains(&value) => self.accent_color = value,
             "background_style" if (0..3).contains(&value) => self.background_style = value,
             "card_style" if (0..3).contains(&value) => self.card_style = value,
+            "library_category_style" if (0..2).contains(&value) => {
+                self.library_category_style = value
+            }
             "button_style" if (0..3).contains(&value) => self.button_style = value,
             "compact_cards" if value == 0 || value == 1 => self.compact_cards = value == 1,
             "transparent_navbar" if value == 0 || value == 1 => {

@@ -137,6 +137,18 @@ export component ThemeSettings inherits VerticalLayout {
         }
     }
 
+    SettingsGroup {
+        label: @tr("Library");
+        SettingsSegmentRow {
+            setting-key: "reader:appearance/library_category_style";
+            title: @tr("Library categories");
+            labels: [@tr("Underline"), @tr("Sliding track")];
+            enabled: root.interactive;
+            current-index: Appearance.library-category-style;
+            picked(i) => { Appearance.setting-changed("library_category_style", i); }
+        }
+    }
+
     SettingsCard {
         SettingsActionRow {
             label: root.restore-confirm ? @tr("Restore defaults") : @tr("Restore theme defaults");
