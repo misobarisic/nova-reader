@@ -2809,3 +2809,84 @@ msgstr "Podcrtano"
 
 msgid "Sliding track"
 msgstr "Klizna traka"
+
+msgid "Select"
+msgstr "Odaberite"
+
+msgid "Pick for me"
+msgstr "Odaberite za mene"
+
+msgid "Type"
+msgstr "Vrsta"
+
+msgid "Any"
+msgstr "Svejedno"
+
+msgid "Manga"
+msgstr "Manga"
+
+msgid "Up to 25"
+msgstr "Do 25"
+
+msgid "Up to 100"
+msgstr "Do 100"
+
+msgid "Genre"
+msgstr "Žanr"
+
+msgid "Only what I haven't finished"
+msgstr "Samo ono što još nije završeno"
+
+msgid "Looking through your library"
+msgstr "Pregledavanje biblioteke"
+
+msgid "Nothing fits"
+msgstr "Ništa ne odgovara"
+
+msgid "Try another type, more chapters or another genre."
+msgstr "Pokušajte s drugom vrstom, više poglavlja ili drugim žanrom."
+
+msgid "Another one"
+msgstr "Još jedan"
+
+msgid "Open"
+msgstr "Otvorite"
+
+msgid "Selected titles"
+msgstr "Odabrani naslovi"
+
+msgid "{}, on some of the titles"
+msgstr "{}, na nekim naslovima"
+
+msgid "Apply"
+msgstr "Primijenite"
+
+msgid "Selection actions"
+msgstr "Radnje za odabrano"
+
+msgid "{} not shown here"
+msgstr "Nije prikazano: {}"
+
+msgid "Status for {n} title"
+msgid_plural "Status for {n} titles"
+msgstr[0] "Status za {n} naslov"
+msgstr[1] "Status za {n} naslova"
+msgstr[2] "Status za {n} naslova"
+
+msgid "Categories for {n} title"
+msgid_plural "Categories for {n} titles"
+msgstr[0] "Kategorije za {n} naslov"
+msgstr[1] "Kategorije za {n} naslova"
+msgstr[2] "Kategorije za {n} naslova"
+
+msgid "{n} title fits"
+msgid_plural "{n} titles fit"
+msgstr[0] "{n} naslov odgovara"
+msgstr[1] "{n} naslova odgovaraju"
+msgstr[2] "{n} naslova odgovara"
+
+msgid "{n} title left out, its type or chapters are not known"
+msgid_plural "{n} titles left out, their type or chapters are not known"
+msgstr[0] "{n} naslov izostavljen, vrsta ili broj poglavlja nije poznat"
+msgstr[1] "{n} naslova izostavljena, vrsta ili broj poglavlja nije poznat"
+msgstr[2] "{n} naslova izostavljeno, vrsta ili broj poglavlja nije poznat"

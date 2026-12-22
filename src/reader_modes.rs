@@ -157,6 +157,10 @@ fn comic_tag(tag: &str) -> bool {
 /// makes recognized manga explicit so its legacy Webtoon fallback applies only
 /// to unrecognized metadata, independently of a manual device default.
 pub fn automatic(genres: &[String], source_name: &str, fallback: ReadingMode) -> ReadingMode {
+    classify(genres, source_name).unwrap_or(fallback)
+}
+/// The classifier alone; `None` when the metadata says nothing recognizable.
+pub fn classify(genres: &[String], source_name: &str) -> Option<ReadingMode> {
     let tags = genres
         .iter()
         .flat_map(|g| g.split(','))
@@ -184,7 +188,7 @@ pub fn automatic(genres: &[String], source_name: &str, fallback: ReadingMode) ->
         .any(|tag| manhwa_tag(tag) || tag.contains("webtoon"))
         || (webtoon_source && !tags.iter().any(|tag| manhua_tag(tag) || comic_tag(tag)))
     {
-        ReadingMode::Webtoon
+        Some(ReadingMode::Webtoon)
     } else if tags.iter().any(|tag| {
         matches!(tag.as_str(), "chinese" | "manhua" | "comic") || tag.starts_with("english")
     }) || (comic_source
@@ -192,11 +196,11 @@ pub fn automatic(genres: &[String], source_name: &str, fallback: ReadingMode) ->
         && !tags.iter().any(|tag| manga_tag(tag)))
         || (source.contains("manhua") && !tags.iter().any(|tag| manga_tag(tag)))
     {
-        ReadingMode::LeftToRight
+        Some(ReadingMode::LeftToRight)
     } else if tags.iter().any(|tag| manga_tag(tag)) {
-        ReadingMode::RightToLeft
+        Some(ReadingMode::RightToLeft)
     } else {
-        fallback
+        None
     }
 }
 pub fn legacy_mode(state: &reader_domain::ReaderState, series: &SeriesId) -> Option<ReadingMode> {
@@ -206,6 +210,17 @@ pub fn legacy_mode(state: &reader_domain::ReaderState, series: &SeriesId) -> Opt
         .find(|entry| &entry.series == series)
         .and_then(|entry| entry.preferences.as_ref())
         .map(|p| p.mode)
+}
+/// The stored name of the source `source_id` belongs to, or nothing.
+pub fn stored_source_name<'a>(state: &'a reader_domain::ReaderState, source_id: &str) -> &'a str {
+    state
+        .sources
+        .iter()
+        .filter(|source| {
+            source.id == source_id || source_id.starts_with(&format!("{}.", source.id))
+        })
+        .max_by_key(|source| source.id.len())
+        .map_or("", |source| source.name.as_str())
 }
 pub fn automatic_for_state(
     state: &reader_domain::ReaderState,
@@ -218,19 +233,8 @@ pub fn automatic_for_state(
         .find(|s| &s.id == series)
         .map(|s| s.genres.as_slice())
         .unwrap_or(&[]);
-    let source_name = actual_source_name
-        .or_else(|| {
-            state
-                .sources
-                .iter()
-                .filter(|source| {
-                    source.id == series.source_id
-                        || series.source_id.starts_with(&format!("{}.", source.id))
-                })
-                .max_by_key(|s| s.id.len())
-                .map(|s| s.name.as_str())
-        })
-        .unwrap_or("");
+    let source_name =
+        actual_source_name.unwrap_or_else(|| stored_source_name(state, &series.source_id));
     automatic(genres, source_name, state.preferences.mode)
 }
 #[cfg(test)]

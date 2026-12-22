@@ -20,6 +20,9 @@ export component ReaderImageInteraction inherits ControlTouchArea {
     callback positioned-tap(length, length);
     callback double-tapped(length, length);
     callback context-requested(length, length);
+    // Ctrl and Shift as the press began, for a list that selects with them.
+    out property <bool> press-control;
+    out property <bool> press-shift;
     private property <bool> suppress-tap;
     private property <bool> dragged;
     private property <bool> primary-press;
@@ -65,6 +68,8 @@ export component ReaderImageInteraction inherits ControlTouchArea {
     clicked => { root.click-pending = true; }
     pointer-event(event) => {
         if event.kind == PointerEventKind.down {
+            root.press-control = event.modifiers.control;
+            root.press-shift = event.modifiers.shift;
             root.press-started();
             root.dragged = false;
             root.primary-press = event.button == PointerEventButton.left;

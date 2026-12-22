@@ -375,3 +375,45 @@ export component CinemaSegmented inherits Rectangle {
     }
     CinemaFocusRing { visible-focus: root.keyboard-focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
 }
+
+// A sheet's button: 44px, its label (and optional drawn icon) centred. The
+// sheet routes the keyboard itself and rings it with `focused`.
+export component SheetButton inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    in property <bool> focused;
+    callback clicked();
+    private property <color> ink: root.primary ? Theme.current.on_accent : Theme.current.text_primary;
+    private property <length> lead: root.icon == "" ? 0px : 26px;
+    private property <length> text-width: Math.max(0px, Math.min(name.preferred-width, root.width - 20px - root.lead));
+    horizontal-stretch: 1; preferred-width: 0px; min-width: 0px;
+    height: 44px;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    border-width: root.focused ? 2px : 0px; border-color: Theme.current.focus_ring;
+    background: root.primary
+        ? (touch.feedback-active && root.enabled ? Theme.current.accent_hover : Theme.current.primary_button)
+        : (touch.feedback-active && root.enabled ? Theme.current.control_hover : Theme.current.control);
+    animate background { duration: Anim.hover_fast; }
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: button; accessible-label: root.label; accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    if root.icon != "": Path {
+        x: (root.width - root.text-width - root.lead) / 2; y: (parent.height - 18px) / 2;
+        width: 18px; height: 18px; viewbox-width: 24; viewbox-height: 24;
+        commands: root.icon; stroke: root.ink; stroke-width: 2px; fill: transparent;
+        accessible-role: none;
+    }
+    name := Text {
+        x: (root.width - root.text-width - root.lead) / 2 + root.lead;
+        width: root.text-width; height: 100%;
+        text: root.label; color: root.ink; font-size: 14px; font-weight: 700;
+        vertical-alignment: center; overflow: elide;
+        accessible-role: none;
+    }
+    touch := ControlTouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        clicked => { SettingsStyle.keyboard-mode = false; root.clicked(); }
+    }
+}

@@ -279,6 +279,8 @@ fn croatian_text(english: &str) -> Option<&'static str> {
         }
         "Could not save reader settings" => "Nije moguće spremiti postavke čitača",
         "Webtoon" => "Webtoon",
+        "Any genre" => "Svi žanrovi",
+        "Comic" => "Strip",
         "Long strip with gaps" => "Dugačka traka s razmacima",
         "Paged (left to right)" => "Po stranicama (slijeva nadesno)",
         "Paged (right to left)" => "Po stranicama (zdesna nalijevo)",
@@ -885,6 +887,81 @@ pub fn removed_from_library(title: &str) -> String {
         format!("Removed “{title}” from your library")
     }
 }
+/// Undo bar for a Library selection's status: `"3 titles set to Completed"`;
+/// `None` is the automatic status.
+pub fn titles_status_set(count: usize, status: Option<&str>) -> String {
+    let titles = titles_label(count);
+    match (croatian(), status) {
+        (true, Some(status)) => format!("Status „{}” postavljen za {titles}", tr(status)),
+        (true, None) => format!("Automatski status postavljen za {titles}"),
+        (false, Some(status)) => format!("{titles} set to {status}"),
+        (false, None) => format!("{titles} set to automatic status"),
+    }
+}
+/// Undo bar for a Library selection marked read or unread, with how many
+/// selected titles have no chapters to mark: `"3 titles marked read"`.
+pub fn titles_marked_read(count: usize, read: bool, without_chapters: usize) -> String {
+    let n = count as u64;
+    let marked = if croatian() {
+        format!(
+            "{} {} kao {}",
+            titles_label(count),
+            plural(n, "označen", "označena", "označeno"),
+            if read {
+                plural(n, "pročitan", "pročitana", "pročitano")
+            } else {
+                plural(n, "nepročitan", "nepročitana", "nepročitano")
+            }
+        )
+    } else {
+        let state = if read { "read" } else { "unread" };
+        format!("{} marked {state}", titles_label(count))
+    };
+    match (without_chapters, croatian()) {
+        (0, _) => marked,
+        (n, true) => format!("{marked}, {n} bez poglavlja"),
+        (1, false) => format!("{marked}, 1 has no chapters"),
+        (n, false) => format!("{marked}, {n} have no chapters"),
+    }
+}
+/// Undo bar for a removed Library selection: `"3 titles removed"`.
+pub fn titles_removed(count: usize) -> String {
+    if croatian() {
+        format!(
+            "{} {}",
+            titles_label(count),
+            plural(count as u64, "uklonjen", "uklonjena", "uklonjeno")
+        )
+    } else {
+        format!("{} removed", titles_label(count))
+    }
+}
+/// Undo bar for a Library selection's categories, each with whether it was
+/// added: `"3 titles added to “Weekend”"`.
+pub fn titles_categories_set(count: usize, changed: &[(String, bool)]) -> String {
+    let n = count as u64;
+    let titles = titles_label(count);
+    match (croatian(), changed) {
+        (true, [(name, true)]) => format!(
+            "{titles} {} u „{name}”",
+            plural(n, "dodan", "dodana", "dodano")
+        ),
+        (true, [(name, false)]) => format!(
+            "{titles} {} iz „{name}”",
+            plural(n, "uklonjen", "uklonjena", "uklonjeno")
+        ),
+        (true, _) => format!("Kategorije promijenjene za {titles}"),
+        (false, [(name, true)]) => format!("{titles} added to “{name}”"),
+        (false, [(name, false)]) => format!("{titles} removed from “{name}”"),
+        (false, _) => format!("Categories changed for {titles}"),
+    }
+}
+/// Pick for me: `"Manga · 24 chapters"`, or whichever of the two is known.
+pub fn pick_facts(kind: Option<&str>, chapters: usize) -> String {
+    let chapters = (chapters > 0).then(|| chapters_label(chapters));
+    let facts: Vec<String> = kind.map(tr).into_iter().chain(chapters).collect();
+    facts.join(" · ")
+}
 pub fn titles_label(count: usize) -> String {
     if croatian() {
         return format!(
@@ -1062,6 +1139,53 @@ mod tests {
             assert_eq!(titles_label(22), "22 naslova");
             assert_eq!(minutes_ago(2), "prije 2 minute");
             assert_eq!(minutes_ago(11), "prije 11 minuta");
+        });
+    }
+    #[test]
+    fn library_selection_and_pick_texts_follow_the_count() {
+        let changed = [("Weekend".to_owned(), true)];
+        with_language(Language::English, || {
+            assert_eq!(
+                titles_status_set(1, None),
+                "1 title set to automatic status"
+            );
+            assert_eq!(
+                titles_status_set(3, Some("Completed")),
+                "3 titles set to Completed"
+            );
+            assert_eq!(titles_marked_read(3, true, 0), "3 titles marked read");
+            assert_eq!(
+                titles_marked_read(1, false, 2),
+                "1 title marked unread, 2 have no chapters"
+            );
+            assert_eq!(titles_removed(2), "2 titles removed");
+            assert_eq!(
+                titles_categories_set(2, &changed),
+                "2 titles added to “Weekend”"
+            );
+            assert_eq!(pick_facts(Some("Manga"), 24), "Manga · 24 chapters");
+            assert_eq!(pick_facts(Some("Manga"), 0), "Manga");
+            assert_eq!(pick_facts(None, 1), "1 chapter");
+        });
+        with_language(Language::Croatian, || {
+            assert_eq!(
+                titles_status_set(2, Some("Completed")),
+                "Status „Završeno” postavljen za 2 naslova"
+            );
+            assert_eq!(
+                titles_marked_read(5, true, 1),
+                "5 naslova označeno kao pročitano, 1 bez poglavlja"
+            );
+            assert_eq!(
+                titles_marked_read(1, false, 0),
+                "1 naslov označen kao nepročitan"
+            );
+            assert_eq!(titles_removed(3), "3 naslova uklonjena");
+            assert_eq!(
+                titles_categories_set(2, &changed),
+                "2 naslova dodana u „Weekend”"
+            );
+            assert_eq!(pick_facts(Some("Comic"), 3), "Strip · 3 poglavlja");
         });
     }
     #[test]

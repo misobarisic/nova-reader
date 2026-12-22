@@ -41,3 +41,23 @@ msgstr "Underline"
 
 msgid "Sliding track"
 msgstr "Sliding track"
+
+msgid "Status for {n} title"
+msgid_plural "Status for {n} titles"
+msgstr[0] "Status for {n} title"
+msgstr[1] "Status for {n} titles"
+
+msgid "Categories for {n} title"
+msgid_plural "Categories for {n} titles"
+msgstr[0] "Categories for {n} title"
+msgstr[1] "Categories for {n} titles"
+
+msgid "{n} title fits"
+msgid_plural "{n} titles fit"
+msgstr[0] "{n} title fits"
+msgstr[1] "{n} titles fit"
+
+msgid "{n} title left out, its type or chapters are not known"
+msgid_plural "{n} titles left out, their type or chapters are not known"
+msgstr[0] "{n} title left out, its type or chapters are not known"
+msgstr[1] "{n} titles left out, their type or chapters are not known"

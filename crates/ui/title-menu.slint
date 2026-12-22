@@ -49,6 +49,8 @@ export component TitleMenu inherits Rectangle {
     // "Status · N unread · N downloaded · size", from the backend.
     in property <string> summary;
     in property <bool> in-library;
+    // Select, for a title in My Library's grid.
+    in property <bool> selectable;
     in property <int> unread-to-download;
     in property <int> all-to-download;
     // The reading status action code (0 automatic, 6 reading, 5 plan to
@@ -181,6 +183,11 @@ export component TitleMenu inherits Rectangle {
                             live: root.shown; label: @tr("Layout"); icon: "M4 4h7v16H4zM13 4h7v16h-7z";
                             activated => { root.go(4); }
                         }
+                    }
+                    if root.page == 0 && root.selectable: MenuItem {
+                        live: root.shown; label: @tr("Select");
+                        icon: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8.5 12.2l2.5 2.5 4.7-5.2";
+                        activated => { root.dismiss("select"); }
                     }
                     if root.page == 0: MenuItem {
                         live: root.shown; label: @tr("Download"); trailing: "›";

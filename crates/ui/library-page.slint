@@ -7,6 +7,7 @@ import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 import { LibraryScroll } from "@NovaUiBase/library-scroll.slint";
 import { PagerGlide } from "@NovaUiBase/pager-glide.slint";
 import { CategoryRow } from "@NovaUiBase/category-row.slint";
+import { SelectionHeader } from "@NovaUiBase/selection-bar.slint";
 import { Spinner } from "std-widgets.slint";
 import { ItemRow, LibraryFilterOption, LibraryFilterSection, LibraryPagerCategory } from "@NovaUiShared";
 import { Appearance } from "@NovaUiShared";
@@ -16,6 +17,7 @@ import { ScrollToTop } from "scroll-to-top.slint";
 import { LibrarySearchReveal } from "library-search.slint";
 import { CinemaIconButton, CinemaFocusRing } from "cinema-controls.slint";
 import { LibraryFilterButton, LibraryActiveFilters, LibraryFilterSheet } from "library-filters.slint";
+import { LibraryPickButton } from "library-pick-sheet.slint";
 
 struct SortChoice { label: string, code: int }
 
@@ -208,6 +210,12 @@ export component LibraryPage inherits Rectangle {
     in property <[LibraryFilterSection]> filter-sections;
     in property <[LibraryFilterOption]> active-filters;
     in-out property <bool> filters-open;
+    // Select mode: taps pick titles, and a pinned row with the count takes the
+    // place of the title row. The actions are in the window's bar.
+    in property <bool> selecting;
+    in property <int> selected-count;
+    in property <int> selected-hidden;
+    in property <bool> can-select-all;
     callback category-selected(int);
     callback sort-changed();
     callback search(string);
@@ -224,6 +232,11 @@ export component LibraryPage inherits Rectangle {
     callback refresh();
     callback filter-toggled(int, string);
     callback filters-cleared();
+    callback select-toggle(int, bool);
+    callback select-all();
+    callback select-stop();
+    callback pick-start();
+    public function focus-pick() { pick-button.focus-control(); }
 
     background: Theme.current.artwork_canvas;
     clip: true;
@@ -282,8 +295,17 @@ export component LibraryPage inherits Rectangle {
     // sibling overlay that follows them up, then stays pinned at the top, so
     // dragging or overscrolling the grid never pans it (as in Nova).
     private property <length> hero-gap: 8px;
+    // A phone with enlarged text: the heading and four icons just fit.
+    private property <bool> tight: root.narrow && root.width < 350px;
     private property <length> hero-span: library-hero.preferred-height + root.hero-gap;
-    private property <length> header-shift: max(0px, root.hero-span + root.scroll-y);
+    // While selecting, the title row's place stays covered by the pinned
+    // selection row; `select-drop` eases the lane down to make room for it.
+    private property <float> select-drop: root.selecting ? 1 : 0;
+    animate select-drop { duration: Anim.enabled && Anim.transitions ? 180ms : 0ms; easing: ease-out; }
+    private property <length> title-scroll: max(root.scroll-y, -root.hero-span) * (1 - root.select-drop);
+    private property <length> header-shift: root.hero-span + root.title-scroll;
+    // What covers the grid once the title row has scrolled away.
+    private property <length> pinned-cover: library-header.height + (root.selecting ? root.hero-span : 0px);
     private property <length> header-cover: library-header.height + root.header-shift;
     private property <length> grid-top: root.hero-span + library-header.height + 8px;
     private property <bool> filtered: root.query != "" || root.category-index != 0 || root.active-filters.length > 0;
@@ -349,8 +371,7 @@ export component LibraryPage inherits Rectangle {
             self.stop();
             if root.pending-index >= 0 && root.pending-index < root.items.length {
                 // With the lane pinned at the top it covers its own height.
-                let pinned-cover = library-header.height;
-                lib-scroll.content-y = root.bounded(pinned-cover - root.grid-top - 4px
+                lib-scroll.content-y = root.bounded(root.pinned-cover - root.grid-top - 4px
                     - (Math.floor(root.pending-index / library-grid.columns) + Math.clamp(root.pending-fraction, 0, 1)) * library-grid.row-stride);
             } else { lib-scroll.content-y = root.bounded(root.pending-y); }
             lib-scroll.stop();
@@ -446,6 +467,7 @@ export component LibraryPage inherits Rectangle {
     private property <bool> pager-ready: root.pager-category == root.category-index;
     private property <bool> hero-gone: root.scroll-y <= -root.hero-span;
     private property <bool> pager-held: false;
+    private property <bool> swipe-enabled: root.categories.length > 1 && !root.search-open && !root.pager-held;
     private property <int> held-way: 0;
     private property <bool> pager-arrived: false;
     private property <[ItemRow]> held-cards: [];
@@ -459,8 +481,8 @@ export component LibraryPage inherits Rectangle {
         return !root.pager-ready ? [] : root.page-deep(page) ? page.deep : page.cards;
     }
     pure function page-top(page: LibraryPagerCategory) -> length {
-        return root.page-deep(page) ? library-header.height - page.fraction * library-grid.row-stride
-            : root.grid-top + 4px + max(root.scroll-y, -root.hero-span);
+        return root.page-deep(page) ? root.pinned-cover - page.fraction * library-grid.row-stride
+            : root.grid-top + 4px + root.title-scroll;
     }
     function pager-land(d: int) {
         if !root.swipe-has(d) { return; }
@@ -468,7 +490,7 @@ export component LibraryPage inherits Rectangle {
         root.held-cards = root.page-cards(page);
         root.held-top = root.page-top(page);
         root.held-deep = root.pager-ready && root.page-deep(page);
-        root.held-y = max(root.scroll-y, -root.hero-span);
+        root.held-y = root.title-scroll;
         root.pager-arrived = false;
         root.held-way = d;
         root.pager-held = true;
@@ -515,7 +537,9 @@ export component LibraryPage inherits Rectangle {
             // goes mostly sideways reaches this handler.
             lib-swipe := SwipeGestureHandler {
                 x: 0px; y: 0px; width: 100%; height: max(library-content.preferred-height, lib-scroll.visible-height);
-                enabled: root.categories.length > 1 && !root.search-open && !root.pager-held;
+                // A drag over the covers does not change category while
+                // selecting; the screen's edges and the lane still do.
+                enabled: root.swipe-enabled && (!root.selecting || root.items.length == 0);
                 handle-swipe-left: true; handle-swipe-right: true;
                 moved => { root.swipe-track(self.current-position.x, self.pressed-position.x, self.pressed-position.y); }
                 swiped => { root.swipe-release(self.current-position.x - self.pressed-position.x, self.current-position.x, false); }
@@ -524,16 +548,17 @@ export component LibraryPage inherits Rectangle {
             // it; `grid-top` leaves its room. First in the tree, so keyboard
             // focus reaches it before the grid.
             library-hero := VerticalLayout {
+                visible: !root.selecting;
                 x: 0px; y: 0px; width: library-content.width; height: self.preferred-height;
                 spacing: 0px; alignment: start;
                 // The heading, then the page's icon actions; the category
                 // lane already says how many titles there are.
                 HorizontalLayout {
-                    spacing: 4px; height: 56px;
+                    spacing: root.tight ? 0px : 4px; height: 56px;
                     library-heading := Text {
                         horizontal-stretch: 1; min-width: 0px; overflow: elide;
                         text: root.heading; color: Theme.current.text_primary;
-                        font-size: root.narrow ? Cinema.fs-page : Cinema.fs-display; font-weight: Cinema.title-weight;
+                        font-size: root.tight ? 20px : root.narrow ? Cinema.fs-page : Cinema.fs-display; font-weight: Cinema.title-weight;
                         vertical-alignment: center; accessible-role: text;
                     }
                     CinemaIconButton {
@@ -546,6 +571,11 @@ export component LibraryPage inherits Rectangle {
                         y: 4px;
                         count: root.active-filters.length; open: root.filters-open;
                         clicked => { root.open-filters(); }
+                    }
+                    pick-button := LibraryPickButton {
+                        y: 4px;
+                        compact: root.narrow;
+                        clicked => { root.pick-start(); }
                     }
                     // Sort opens its menu; the glyph shows the direction.
                     sort-button := Rectangle {
@@ -590,7 +620,8 @@ export component LibraryPage inherits Rectangle {
                 opacity: root.pager-held ? 0 : 1;
                 width: 100%; spacing: 16px; alignment: start;
                 padding-top: root.grid-top;
-                padding-bottom: 18px + root.bottom-padding;
+                // The last row can scroll clear of the selection bar.
+                padding-bottom: 18px + root.bottom-padding + (root.selecting ? 96px : 0px);
                 library-grid := SeriesGrid {
                     items: root.items; list-view: root.list-view; library-style: true;
                     min-cols: root.min-cols; context-enabled: true;
@@ -598,7 +629,9 @@ export component LibraryPage inherits Rectangle {
                     viewport-height: max(0px, lib-scroll.visible-height - root.header-cover);
                     changed columns => { if !root.restoring { root.defer-restore(root.remembered-index, root.remembered-fraction, root.remembered-y); } }
                     changed row-stride => { if !root.restoring { root.defer-restore(root.remembered-index, root.remembered-fraction, root.remembered-y); } }
+                    selectable: true; selecting: root.selecting;
                     picked(i) => { root.remember-position(); root.checkpoint(); root.picked(i); }
+                    select-picked(i, range) => { root.select-toggle(i, range); }
                     context-requested(key,title,in-library,x,y) => { root.context-requested(key,title,in-library,x,y); }
                     request-artwork(first,last) => { root.request-artwork(first,last); }
                 }
@@ -649,12 +682,14 @@ export component LibraryPage inherits Rectangle {
                 width: parent.width; height: parent.height; geometry: library-grid.geometry;
                 cards: root.pager-held ? root.held-cards : root.page-cards(root.pager-prev);
                 top: root.pager-held ? root.held-top : root.page-top(root.pager-prev);
+                selecting: root.selecting;
             }
             if root.pager-held ? root.held-way > 0 : root.swipe-has(1): LibraryPagerPage {
                 x: root.pager-held ? root.page-x : root.page-x + parent.width + root.pager-gap;
                 width: parent.width; height: parent.height; geometry: library-grid.geometry;
                 cards: root.pager-held ? root.held-cards : root.page-cards(root.pager-next);
                 top: root.pager-held ? root.held-top : root.page-top(root.pager-next);
+                selecting: root.selecting;
             }
         }
         // The category lane (and search), painted over its room in the
@@ -714,12 +749,26 @@ export component LibraryPage inherits Rectangle {
             }
         }
     }
+    // The title row while selecting: close, how many, Select all.
+    if root.selecting: Rectangle {
+        x: root.gutter; y: library-body.y; width: library-body.width; height: root.hero-span;
+        background: Theme.current.artwork_canvas;
+        opacity: root.select-drop;
+        TouchArea {}
+        SelectionHeader {
+            x: 0px; y: 6px; width: 100%;
+            count: root.selected-count; hidden-count: root.selected-hidden;
+            can-select-all: root.can-select-all;
+            closed => { root.select-stop(); }
+            select-all => { root.select-all(); }
+        }
+    }
     // The gutters sit outside the clipped body, so a swipe that starts at the
     // screen edge would miss `lib-swipe`; these strips cover them.
     for side in [0, 1]: edge-swipe := SwipeGestureHandler {
         x: side == 0 ? 0px : root.width - root.gutter; y: library-body.y;
         width: root.gutter; height: library-body.height;
-        enabled: lib-swipe.enabled;
+        enabled: root.swipe-enabled;
         handle-swipe-left: true; handle-swipe-right: true;
         changed swiping => { if !self.swiping { root.edge-drag-dx = 0px; } }
         moved => {

@@ -395,7 +395,10 @@ impl Controller {
             .iter()
             .zip(projection.items)
             .map(|(series, fields)| {
-                fields.into_row(self.artwork.cached_image(series).unwrap_or_default())
+                fields.into_row(
+                    self.artwork.cached_image(series).unwrap_or_default(),
+                    library_selection::is_selected(&view, &series.id),
+                )
             })
             .collect();
         view.artwork_rows = projection.rows.iter().cloned().map(Some).collect();
@@ -416,6 +419,7 @@ impl Controller {
         );
         ui.set_library_restore_fraction(position.fraction);
         ui.set_library_restore_serial(ui.get_library_restore_serial().wrapping_add(1));
+        library_selection::publish(&view, ui);
         drop(view);
         self.refresh_library_pages(ui);
     }

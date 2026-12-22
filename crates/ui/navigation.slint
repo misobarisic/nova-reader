@@ -208,6 +208,8 @@ component BottomItem inherits Rectangle {
 
 export component MobileNavigation inherits Rectangle {
     in property <int> section;
+    // Another bar lies over this one: keep the surface, drop the tabs.
+    in property <bool> covered;
     in property <length> safe-bottom: 0px;
     in property <length> safe-left: 0px;
     in property <length> safe-right: 0px;
@@ -231,6 +233,7 @@ export component MobileNavigation inherits Rectangle {
         if !Theme.transparent_navbar: Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Cinema.line; }
         TouchArea { y: Theme.transparent_navbar ? 32px : 0px; width: 100%; height: root.bar-height; clicked => { } }
         HorizontalLayout {
+            visible: !root.covered;
             x: 12px + root.safe-left; y: Theme.transparent_navbar ? 32px : 0px;
             width: parent.width - 24px - root.safe-left - root.safe-right; height: Cinema.bottom-bar-height;
             library := BottomItem { label: @tr("Library"); icon: @image-url("../../assets/icons/navigation/library.svg"); active: root.section == 0; pop: root.section == 0 ? motion.pulse : 0; picked => { root.navigate(0); } move-focus(direction) => { root.focus_item(0 + direction); } }

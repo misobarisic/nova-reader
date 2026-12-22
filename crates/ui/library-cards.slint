@@ -6,6 +6,7 @@ import { FeedbackProgress } from "@NovaUiBase/feedback-motion.slint";
 import { ItemRow } from "@NovaUiShared";
 import { ReaderImageInteraction } from "reader-context-menu.slint";
 import { DownloadGlyph } from "download-controls.slint";
+import { LibrarySelectMark } from "library-selection.slint";
 
 // One accent count pill: "+N" for chapters new since the last visit, else
 // the unread count (Cinema's `.cnt`, always round like a notification dot).
@@ -81,10 +82,18 @@ export component LibraryCard inherits Rectangle {
     in property <bool> overlay-caption;
     // A picture of the card: no focus, hover or taps.
     in property <bool> inert;
+    // Library select mode: a tap picks the card (`card.selected`) instead of
+    // opening it. Ctrl or Shift with a click picks too, where that is allowed.
+    in property <bool> selectable;
+    in property <bool> selecting;
     callback picked;
+    // `true` takes the whole range from the last picked card.
+    callback select-picked(bool);
+    function activate() { if root.selecting { root.select-picked(false); } else { root.picked(); } }
     callback context-requested(length,length);
     accessible-role: button; accessible-label: root.card.title;
-    accessible-action-default => { root.picked(); }
+    accessible-checkable: root.selecting; accessible-checked: root.selecting && root.card.selected;
+    accessible-action-default => { root.activate(); }
     private property <length> poster-height: root.list-view ? root.height - 2px : root.width * 3 / 2;
     background: transparent;
     private property <bool> lifted: hover.has-hover && !hover.pressed && !ControlInput.touch-feedback && Anim.enabled && Anim.hover;
@@ -109,7 +118,7 @@ export component LibraryCard inherits Rectangle {
                     width: 36px; height: 36px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
                     colorize: Theme.current.text_muted;
                 }
-                if !root.in-library-badge: CountBadge { x: parent.width - self.width - 6px; y: 6px; card: root.card; }
+                if !root.in-library-badge && !root.selecting: CountBadge { x: parent.width - self.width - 6px; y: 6px; card: root.card; }
                 if root.in-library-badge && root.card.bookmarked: InLibraryPill { x: parent.width - self.width - 6px; y: 6px; }
                 if root.card.downloaded-count > 0: Rectangle {
                     x: 6px; y: 6px; width: 22px; height: 22px;
@@ -131,6 +140,11 @@ export component LibraryCard inherits Rectangle {
                         width: parent.width * Math.min(1, root.card.completed / root.card.total);
                     }
                 }
+                if root.selecting && root.card.selected: Rectangle {
+                    border-radius: Theme.card_corner_radius;
+                    border-width: 3px; border-color: Theme.current.accent;
+                }
+                if root.selecting: LibrarySelectMark { x: parent.width - self.width - 6px; y: 6px; selected: root.card.selected; }
             }
             CinemaFocusRing {
                 visible-focus: scope.has-focus; radius: Theme.card_corner_radius;
@@ -155,7 +169,7 @@ export component LibraryCard inherits Rectangle {
     if root.library-style && root.list-view: Rectangle {
         width: 100%; height: 100%;
         border-radius: Theme.card_corner_radius;
-        background: hover.has-hover || scope.has-focus ? Cinema.hover-wash : transparent;
+        background: root.selecting && root.card.selected ? Theme.current.selection_wash : hover.has-hover || scope.has-focus ? Cinema.hover-wash : transparent;
         border-width: scope.has-focus ? Cinema.focus-width : 0px; border-color: Theme.current.focus_ring;
         // Cinema rows are divided by hairlines, not boxed.
         Rectangle { x: 72px; y: parent.height - 1px; width: max(0px, parent.width - 72px); height: 1px; background: Cinema.line; }
@@ -166,7 +180,7 @@ export component LibraryCard inherits Rectangle {
             if root.card.poster.width > 0: Image { source: root.card.poster; image-fit: cover; width: 100%; height: 100%; }
         }
         VerticalLayout {
-            x: 72px; width: max(1px, parent.width - self.x - 12px - (list-badge.visible ? list-badge.width + 10px : 0px));
+            x: 72px; width: max(1px, parent.width - self.x - 12px - (root.selecting ? 38px : list-badge.visible ? list-badge.width + 10px : 0px));
             alignment: center; spacing: 4px;
             Text { text: root.card.title; color: Theme.current.text_primary; font-size: 15px; font-weight: 600; overflow: elide; min-width: 0px; }
             if root.card.list-detail != "": Text { text: root.card.list-detail; color: Theme.current.text_muted; font-size: Cinema.fs-meta; overflow: elide; min-width: 0px; }
@@ -184,7 +198,8 @@ export component LibraryCard inherits Rectangle {
                 color: Theme.current.text_muted;
             }
         }
-        list-badge := CountBadge { x: parent.width - self.width - 12px; y: (parent.height - self.height) / 2; card: root.card; visible: !root.in-library-badge; }
+        list-badge := CountBadge { x: parent.width - self.width - 12px; y: (parent.height - self.height) / 2; card: root.card; visible: !root.in-library-badge && !root.selecting; }
+        if root.selecting: LibrarySelectMark { x: parent.width - self.width - 12px; y: (parent.height - self.height) / 2; selected: root.card.selected; }
         if root.in-library-badge && root.card.bookmarked: InLibraryPill { x: parent.width - self.width - 12px; y: (parent.height - self.height) / 2; }
     }
     // ------------------------------------------------ framed card elsewhere
@@ -245,14 +260,18 @@ export component LibraryCard inherits Rectangle {
         enabled: !root.inert;
         changed has-focus => { if self.has-focus { SettingsStyle.reveal_control(root.absolute-position.y, root.height, false); } }
         key-pressed(e) => {
-            if root.context-enabled && (e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift)) { if !e.repeat { SettingsStyle.keyboard-mode = true; root.context-requested(root.absolute-position.x + root.width / 2,root.absolute-position.y + root.height / 2); } return accept; }
-            if e.text == Key.Return || e.text == " " { if !e.repeat { root.picked(); } return accept; } return reject;
+            if root.context-enabled && !root.selecting && (e.text == Key.Menu || (e.text == Key.F10 && e.modifiers.shift)) { if !e.repeat { SettingsStyle.keyboard-mode = true; root.context-requested(root.absolute-position.x + root.width / 2,root.absolute-position.y + root.height / 2); } return accept; }
+            if e.text == Key.Return || e.text == " " { if !e.repeat { root.activate(); } return accept; } return reject;
         }
     }
     hover := ReaderImageInteraction {
         visible: !root.inert;
-        context-enabled: root.context-enabled;
-        tapped => { root.picked(); }
+        // Taps pick while selecting: no menu then.
+        context-enabled: root.context-enabled && !root.selecting;
+        tapped => {
+            if root.selectable && (self.press-shift || self.press-control) { root.select-picked(self.press-shift); }
+            else { root.activate(); }
+        }
         context-requested(x,y) => { root.context-requested(x,y); }
     }
 }
@@ -270,6 +289,7 @@ export component LibraryPagerPage inherits Rectangle {
     in property <GridGeometry> geometry;
     // Where the first row sits.
     in property <length> top;
+    in property <bool> selecting;
     accessible-role: none;
     for card[i] in root.cards: Rectangle {
         private property <length> row-y: root.top + Math.floor(i / root.geometry.columns) * root.geometry.stride;
@@ -277,7 +297,7 @@ export component LibraryPagerPage inherits Rectangle {
         y: self.row-y;
         width: root.geometry.item-width; height: root.geometry.card-height;
         if self.row-y < root.height: LibraryCard {
-            card: card; list-view: root.geometry.list-view; library-style: true; inert: true;
+            card: card; list-view: root.geometry.list-view; library-style: true; inert: true; selecting: root.selecting;
         }
     }
 }
@@ -294,7 +314,11 @@ export component SeriesGrid inherits Rectangle {
     in property <bool> in-library-badge;
     in property <length> viewport-top;
     in property <length> viewport-height;
+    // Library select mode; see LibraryCard.
+    in property <bool> selectable;
+    in property <bool> selecting;
     callback picked(int);
+    callback select-picked(int, bool);
     callback context-requested(string,string,bool,length,length);
     callback request-artwork(int,int);
     // Library-style grids (Library, Browse) spread across the width: as many
@@ -348,7 +372,9 @@ export component SeriesGrid inherits Rectangle {
         if Math.floor(i / root.columns) >= root.first-row && Math.floor(i / root.columns) <= root.last-row: LibraryCard {
             card: item; list-view: root.list-view; overlay-caption: root.overlay-caption; context-enabled: root.context-enabled;
             library-style: root.library-style; in-library-badge: root.in-library-badge;
+            selectable: root.selectable; selecting: root.selecting;
             picked => { root.picked(i); }
+            select-picked(range) => { root.select-picked(i, range); }
             context-requested(x,y) => { root.context-requested(item.series-key,item.title,item.bookmarked,x,y); }
         }
     }

@@ -313,7 +313,7 @@ pub(super) struct SeriesFields {
 }
 
 impl SeriesFields {
-    pub(super) fn into_row(self, poster: slint::Image) -> ItemRow {
+    pub(super) fn into_row(self, poster: slint::Image, selected: bool) -> ItemRow {
         ItemRow {
             series_key: self.series_key.into(),
             title: self.title.into(),
@@ -328,6 +328,7 @@ impl SeriesFields {
             artwork_key: self.artwork_key.into(),
             completed: self.completed,
             total: self.total,
+            selected,
             ..ItemRow::default()
         }
     }
@@ -696,7 +697,7 @@ impl Facts<'_> {
 }
 
 /// A genre's key: case and surrounding space never split one genre in two.
-fn genre_key(genre: &str) -> String {
+pub(super) fn genre_key(genre: &str) -> String {
     genre.trim().to_lowercase()
 }
 

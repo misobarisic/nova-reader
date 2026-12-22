@@ -38,6 +38,8 @@ import { SaveImageSheet, SaveImageSource } from "save-image-sheet.slint";
 import { ChapterSelectionBar } from "chapter-selection-bar.slint";
 import { ChapterToolbar } from "chapter-toolbar.slint";
 import { TitleMenu } from "title-menu.slint";
+import { LibrarySelectionBar, LibrarySelectionCategories } from "library-selection.slint";
+import { StatusMenu } from "status-menu.slint";
 import { DownloadIconButton } from "download-controls.slint";
 export { SaveImageSource } from "save-image-sheet.slint";
 import { SaveOutputFormats } from "save-output.slint";
@@ -584,12 +586,31 @@ export component AppWindow inherits Window {
         // pages and go straight to the backend, like Download's.
         if action == "mark-all-read" || action == "mark-all-unread" || action == "clear-all-positions" {
             root.confirm-entry-action(key, action);
+        } else if action == "select" {
+            LibraryBridge.select-start(key);
         } else if action == "delete-read-downloads" {
             root.ask-confirm("entry", key, action, 0, @tr("Delete the downloads of read chapters from this device? Bookmarked chapters keep theirs."), @tr("Delete read downloads"));
         } else {
             root.entry-action(key, action);
         }
     }
+    // My Library's selection: 0 no sheet, 1 its status, 2 its categories.
+    private property <int> selection-sheet;
+    private property <bool> library-selecting: root.section == 0 && LibraryBridge.selecting;
+    function library-selection-action(action: string) {
+        if action == "status" { root.selection-sheet = 1; }
+        else if action == "categories" { LibraryBridge.select-categories-open(); root.selection-sheet = 2; }
+        else { LibraryBridge.select-action(action); keyboard.focus(); }
+    }
+    // The bar rests 12px from the edge, 72px tall; the pill and the undo bar
+    // stay above it.
+    private property <length> selection-lift: root.library-selecting ? max(0px, 84px - root.bottom-navigation-height) : 0px;
+    // The control that had the keyboard may have left with select mode.
+    changed library-selecting => {
+        root.selection-sheet = 0;
+        if !root.library-selecting && root.section == 0 { keyboard.focus(); }
+    }
+    function close-selection-sheet() { root.selection-sheet = 0; keyboard.focus(); }
     private property <length> entry-menu-y;
     callback entry-action(string,string);
     public function open-entry-menu(key: string,title: string,in-library: bool,x: length,y: length) {
@@ -894,6 +915,7 @@ export component AppWindow inherits Window {
         if root.download-confirm-open { root.resolve-download-confirm(1); return; }
         if root.export-conflict-open { root.resolve-export-conflict(2); return; }
         if root.title-menu-open { root.title-menu-open = false; root.title-menu-start-page = 0; keyboard.focus(); return; }
+        if root.library-selecting && root.selection-sheet != 0 { root.close-selection-sheet(); return; }
         // Back leaves chapter selection before it leaves the title.
         if root.section == 5 && root.chapter-selecting { root.chapter-selection("clear", -1); return; }
         if root.section == 5 && root.detail-search-open {
@@ -921,7 +943,9 @@ export component AppWindow inherits Window {
         if root.entry-menu-visible { root.close-entry-menu(); return; }
         if root.section == 23 { root.overview-back(); return; }
         if root.reader-context-visible { root.close-reader-context(); return; }
+        if root.section == 0 && LibraryBridge.pick-open { LibraryBridge.pick-close(); keyboard.focus(); return; }
         if root.section == 0 && LibraryBridge.filters-open { LibraryBridge.filters-open = false; return; }
+        if root.library-selecting { LibraryBridge.select-stop(); return; }
         if root.section == 0 && root.library-search-open { root.close-library-search(); return; }
         if ((root.section == 5 && root.detail-origin == 3) || root.section == 8) && root.source-catalog-open { root.return-to-catalogue(); return; }
         if root.section == 3 && root.source-catalog-open && root.source-filters-open { root.source-filters-open = false; return; }
@@ -946,6 +970,8 @@ export component AppWindow inherits Window {
         if BackupBridge.confirm_open { root.resolve-restore-confirm(1); }
         if root.download-confirm-open { root.resolve-download-confirm(1); }
         if root.entry-menu-visible { root.close-entry-menu(); }
+        root.selection-sheet = 0;
+        if root.section != 0 && LibraryBridge.pick-open { LibraryBridge.pick-close(); }
         root.detail-restore-pending = root.section == 5;
         if root.reader-context-visible { root.close-reader-context(); }
         root.reader-context-toast-open = false;
@@ -1695,6 +1721,7 @@ export component AppWindow inherits Window {
                 }
                 if root.bottom-navigation-height > 0px: MobileNavigation {
                     section: root.section == 5 ? root.detail-origin : root.section;
+                    covered: root.library-selecting;
                     navigate(section) => { root.pick-tab(section); }
                 }
             }
@@ -1726,6 +1753,10 @@ export component AppWindow inherits Window {
                 if !event.repeat { root.focus-library-search(); }
                 return accept;
             }
+            if root.library-selecting && event.modifiers.control && (event.text == "a" || event.text == "A") {
+                if !event.repeat { LibraryBridge.select-all(); }
+                return accept;
+            }
             if root.section == 6 && (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) {
                 if !event.repeat {
                     SettingsStyle.keyboard-mode = true;
@@ -1736,7 +1767,8 @@ export component AppWindow inherits Window {
             if event.text == Key.Back && root.section == 0
                 && !SettingsSync.open && !SyncContent.sync_remove_prompt_visible
                 && !root.entry-menu-visible && !root.reader-context-visible
-                && !root.library-search-open && !LibraryBridge.filters-open {
+                && !root.library-search-open && !LibraryBridge.filters-open
+                && !root.library-selecting && !LibraryBridge.pick-open {
                 // Slint's Android backend finishes the Activity for an
                 // unhandled system Back. Flush before yielding to that path.
                 root.remember-library-position();
@@ -1810,6 +1842,7 @@ export component AppWindow inherits Window {
     if root.title-menu-open: TitleMenu {
         width: root.width; height: root.height;
         title: root.title-menu-title; summary: root.detail-menu-summary; in-library: root.title-menu-library;
+        selectable: root.section == 0 && root.title-menu-library;
         unread-to-download: root.detail-unread-to-download; all-to-download: root.detail-all-to-download;
         anchor-right: root.title-menu-right; anchor-bottom: root.title-menu-bottom; origin-x: root.title-menu-origin;
         safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
@@ -1858,6 +1891,30 @@ export component AppWindow inherits Window {
                 root.ask-confirm("selection", action, "", -1, @tr("Delete the downloads of the selected chapters from this device?"), @tr("Delete downloads"));
             } else { root.chapter-selection(action, -1); }
         }
+    }
+    if root.section == 0: LibrarySelectionBar {
+        width: root.width; height: root.height;
+        shown: root.library-selecting; count: LibraryBridge.selected-count; chapters: LibraryBridge.selected-chapters;
+        safe-bottom: root.safe-area-insets.bottom;
+        safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
+        action(action) => { root.library-selection-action(action); }
+    }
+    if root.library-selecting && root.selection-sheet == 1: StatusMenu {
+        width: root.width; height: root.height;
+        title: @tr("Status for {n} title" | "Status for {n} titles" % LibraryBridge.selected-count);
+        safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
+        safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
+        status-picked(code) => { root.close-selection-sheet(); LibraryBridge.select-action("status:" + code); }
+        closed => { root.close-selection-sheet(); }
+    }
+    if root.library-selecting && root.selection-sheet == 2: LibrarySelectionCategories {
+        width: root.width; height: root.height;
+        count: LibraryBridge.selected-count; categories: LibraryBridge.select-categories;
+        safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
+        safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
+        toggled(id) => { LibraryBridge.select-category-toggled(id); }
+        applied => { root.close-selection-sheet(); LibraryBridge.select-action("categories"); }
+        closed => { root.close-selection-sheet(); }
     }
     if root.section == 6 && root.save-image-open: SaveImageSheet {
         width: root.width; height: root.height;
@@ -1922,7 +1979,7 @@ export component AppWindow inherits Window {
     }
     offline-pill := OfflinePill {
         x: (root.width - self.width) / 2;
-        y: root.height - self.height - root.safe-area-insets.bottom - root.bottom-navigation-height - 16px;
+        y: root.height - self.height - root.safe-area-insets.bottom - root.bottom-navigation-height - 16px - root.selection-lift;
         offline: root.offline;
         allowed: root.section != 6 && root.section != 24;
     }
@@ -1930,6 +1987,7 @@ export component AppWindow inherits Window {
         width: min(520px, max(1px, root.width - root.safe-area-insets.left - root.safe-area-insets.right - 24px));
         x: root.safe-area-insets.left + (root.width - root.safe-area-insets.left - root.safe-area-insets.right - self.width) / 2;
         y: root.height - self.height - root.safe-area-insets.bottom - root.bottom-navigation-height - 16px
+            - root.selection-lift
             // Above the offline pill when both show.
             - (offline-pill.shown ? offline-pill.height + 10px : 0px);
         animate y { duration: Anim.enabled ? 180ms : 0ms; easing: ease-out; }

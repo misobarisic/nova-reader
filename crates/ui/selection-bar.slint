@@ -1,0 +1,99 @@
+// The floating bar for a selection of several items, shared by the detail
+// screen's chapters (chapter-selection-bar.slint) and My Library's titles
+// (library-selection.slint): the sliding panel and its buttons.
+import { Theme, SettingsStyle, Anim, Cinema } from "@NovaUiShared";
+import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
+
+// A round icon, or with `labelled` the icon above its name, sharing the bar's
+// width with the other labelled buttons.
+export component BarButton inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> solid;
+    in property <bool> live: true;
+    in property <bool> labelled;
+    in property <bool> danger;
+    callback activated;
+    private property <color> ink: root.danger ? Theme.current.text_destructive : Theme.current.text_bright;
+    private property <color> rest: root.labelled ? transparent : Theme.current.control;
+    // Never narrower than its name, so a tight bar shares the room by need.
+    min-width: root.labelled ? Math.max(44px, name.preferred-width) : 44px;
+    preferred-width: self.min-width; max-width: root.labelled ? 200px : 44px;
+    height: root.labelled ? 56px : 44px;
+    horizontal-stretch: root.labelled ? 1 : 0;
+    border-radius: root.labelled ? 10px : Math.min(Theme.button_corner_radius, self.height / 2);
+    background: (touch.has-hover || touch.pressed) && root.live ? Theme.current.control_hover : root.rest;
+    animate background { duration: Anim.hover_fast; }
+    border-width: key.has-focus && SettingsStyle.keyboard-mode ? 2px : 0px;
+    border-color: Theme.current.focus_ring;
+    accessible-role: button; accessible-label: root.label; accessible-enabled: root.live;
+    accessible-action-default => { if root.live { root.activated(); } }
+    Path {
+        x: (parent.width - self.width) / 2; y: root.labelled ? 8px : 12px; width: 20px; height: 20px;
+        opacity: root.labelled && !root.live ? 0.45 : 1;
+        viewbox-width: 24; viewbox-height: 24;
+        commands: root.icon; stroke-width: root.solid ? 0px : root.labelled ? 1.8px : 2.2px;
+        fill: root.solid ? root.ink : transparent;
+        stroke: root.solid ? transparent : root.ink;
+        stroke-line-cap: round; stroke-line-join: round;
+        accessible-role: none;
+    }
+    name := Text {
+        visible: root.labelled;
+        x: 0px; y: 32px; width: parent.width; height: 18px;
+        opacity: root.live ? 1 : 0.45;
+        text: root.label; color: root.ink;
+        font-size: 11px; font-weight: 600;
+        horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+        accessible-role: none;
+    }
+    key := FocusScope {
+        enabled: root.live;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") && !e.repeat { root.activated(); return accept; }
+            return reject;
+        }
+    }
+    touch := ControlTouchArea {
+        enabled: root.live; mouse-cursor: pointer;
+        clicked => { root.activated(); }
+    }
+}
+
+// The panel: lay it over the whole window. It slides up from the bottom edge
+// inside the safe area while `shown`; its children share one row.
+export component SelectionBarFrame inherits Rectangle {
+    in property <bool> shown;
+    in property <string> name;
+    // Room for labelled buttons instead of a count and round ones.
+    in property <bool> labelled;
+    in property <length> safe-bottom;
+    in property <length> safe-left;
+    in property <length> safe-right;
+    // Where the bar rests, to place a menu above it.
+    out property <length> bar-right: bar.x + bar.width;
+    out property <length> bar-top: root.height - root.safe-bottom - 12px - bar.height;
+    private property <bool> motion: Anim.enabled && Anim.player;
+    private property <float> slide: root.shown ? 1 : 0;
+    animate slide { duration: root.motion ? Anim.player_slide : 0ms; easing: ease-out; }
+    changed shown => { root.slide = root.shown ? 1 : 0; }
+    changed motion => { root.slide = root.shown ? 1 : 0; }
+    visible: root.shown || root.slide > 0;
+    bar := Rectangle {
+        width: min(560px, max(1px, root.width - root.safe-left - root.safe-right - 24px));
+        height: 72px;
+        x: root.safe-left + (root.width - root.safe-left - root.safe-right - self.width) / 2;
+        y: root.bar-top + (1 - root.slide) * (self.height + 12px + root.safe-bottom);
+        background: Theme.current.popup;
+        border-radius: 16px; border-width: 1px; border-color: Cinema.line;
+        drop-shadow-offset-y: 8px; drop-shadow-blur: 24px; drop-shadow-color: Theme.current.scrim_shadow;
+        accessible-role: groupbox; accessible-label: root.name;
+        TouchArea { enabled: root.shown; }
+        HorizontalLayout {
+            padding-left: root.labelled ? 8px : 16px; padding-right: self.padding-left;
+            padding-top: root.labelled ? 8px : 14px; padding-bottom: self.padding-top;
+            spacing: root.labelled ? 2px : 8px;
+            @children
+        }
+    }
+}

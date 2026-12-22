@@ -141,6 +141,7 @@ impl Controller {
 
     fn publish_library_pages(&self, ui: &AppWindow, category: usize, pages: [Page; 2]) {
         let mut wanted = Vec::new();
+        let view = self.view();
         let [previous, next] = pages.map(|page| {
             // The covers a swipe would show first: the remembered row's, or
             // the top's.
@@ -155,7 +156,10 @@ impl Controller {
                     cards
                         .into_iter()
                         .map(|(series, fields)| {
-                            fields.into_row(self.artwork.cached_image(&series).unwrap_or_default())
+                            fields.into_row(
+                                self.artwork.cached_image(&series).unwrap_or_default(),
+                                library_selection::is_selected(&view, &series.id),
+                            )
                         })
                         .collect::<Vec<_>>(),
                 ))
@@ -170,6 +174,7 @@ impl Controller {
                 fraction: page.fraction,
             }
         });
+        drop(view);
         let bridge = ui.global::<LibraryBridge>();
         bridge.set_pager_prev(previous);
         bridge.set_pager_next(next);

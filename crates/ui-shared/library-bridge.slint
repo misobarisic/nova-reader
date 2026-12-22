@@ -29,6 +29,14 @@ export struct LibraryPagerCategory {
     fraction: float,
 }
 
+// One category in the selection's Categories sheet. `mark`: 0 on none of the
+// selected titles, 1 on some, 2 on all.
+export struct LibrarySelectCategory {
+    id: string,
+    label: string,
+    mark: int,
+}
+
 // The library page's contract. `LibraryHost` and `LibraryBindings` in the
 // window bind backend state here once; the separately compiled page binds
 // its own properties to the same global.
@@ -86,4 +94,51 @@ export global LibraryBridge {
     // Turn one filter choice on or off; clear every filter.
     callback filter-toggled(int, string);
     callback filters-cleared();
+    // Select mode (src/library_selection.rs): several titles changed with one
+    // save and one undo. The cards carry their own mark (`ItemRow.selected`).
+    in-out property <bool> selecting;
+    in-out property <int> selected-count;
+    // Selected titles the current category, search or filters do not show.
+    in-out property <int> selected-hidden;
+    in-out property <bool> can-select-all;
+    // Some selected title has chapters to mark read or unread.
+    in-out property <bool> selected-chapters;
+    in-out property <[LibrarySelectCategory]> select-categories;
+    // Start with one title, by its series key (the title menu's Select).
+    callback select-start(string);
+    // Pick or drop the title at an index; `true` takes the whole range from
+    // the last picked one. Starts select mode when it is off.
+    callback select-toggle(int, bool);
+    callback select-all();
+    callback select-stop();
+    // The Categories sheet: a draft from the selected titles, then its changes.
+    callback select-categories-open();
+    callback select-category-toggled(string);
+    // "status:N", "read", "unread", "categories" (apply the draft) or "remove".
+    callback select-action(string);
+    // Pick for me (src/library_pick.rs): one random title that fits. Type is
+    // 0 any, 1 manga, 2 webtoon; chapters 0 any, 1 up to 25, 2 up to 100;
+    // genre 0 is any, then `pick-genres`.
+    in-out property <bool> pick-open;
+    in-out property <bool> pick-loading;
+    in-out property <int> pick-type;
+    in-out property <int> pick-chapters;
+    in-out property <int> pick-genre;
+    in-out property <[string]> pick-genres;
+    in-out property <bool> pick-unfinished: true;
+    in-out property <bool> pick-found;
+    // Titles that fit, and those left out because their type or chapter
+    // count is not known.
+    in-out property <int> pick-count;
+    in-out property <int> pick-unknown;
+    in-out property <string> pick-title;
+    in-out property <string> pick-facts;
+    in-out property <string> pick-genre-line;
+    in-out property <image> pick-poster;
+    in-out property <string> pick-artwork-key;
+    callback pick-start();
+    callback pick-changed();
+    callback pick-another();
+    callback pick-open-title();
+    callback pick-close();
 }

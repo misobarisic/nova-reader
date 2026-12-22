@@ -2,45 +2,9 @@
 // slides up from the bottom edge inside the safe area while chapters are being
 // selected: Mark read, Download, Bookmark, and everything else under More. Its
 // actions run on the whole selection.
-import { Theme, SettingsStyle, Anim, Cinema } from "@NovaUiShared";
-import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
+import { Theme, Anim } from "@NovaUiShared";
 import { MenuItem } from "@NovaUiBase/menu-item.slint";
-
-component BarButton inherits Rectangle {
-    in property <string> label;
-    in property <string> icon;
-    in property <bool> solid;
-    in property <bool> live: true;
-    callback activated;
-    width: 44px; height: 44px; horizontal-stretch: 0;
-    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
-    background: (touch.has-hover || touch.pressed) && root.live ? Theme.current.control_hover : Theme.current.control;
-    animate background { duration: Anim.hover_fast; }
-    border-width: key.has-focus && SettingsStyle.keyboard-mode ? 2px : 0px;
-    border-color: Theme.current.focus_ring;
-    accessible-role: button; accessible-label: root.label; accessible-enabled: root.live;
-    accessible-action-default => { if root.live { root.activated(); } }
-    Path {
-        x: 12px; y: 12px; width: 20px; height: 20px;
-        viewbox-width: 24; viewbox-height: 24;
-        commands: root.icon; stroke-width: root.solid ? 0px : 2.2px;
-        fill: root.solid ? Theme.current.text_bright : transparent;
-        stroke: root.solid ? transparent : Theme.current.text_bright;
-        stroke-line-cap: round; stroke-line-join: round;
-        accessible-role: none;
-    }
-    key := FocusScope {
-        enabled: root.live;
-        key-pressed(e) => {
-            if (e.text == Key.Return || e.text == " ") && !e.repeat { root.activated(); return accept; }
-            return reject;
-        }
-    }
-    touch := ControlTouchArea {
-        enabled: root.live; mouse-cursor: pointer;
-        clicked => { root.activated(); }
-    }
-}
+import { SelectionBarFrame, BarButton } from "selection-bar.slint";
 
 // What the four buttons leave out. Opens above the More button.
 component SelectionMenu inherits Rectangle {
@@ -135,54 +99,39 @@ export component ChapterSelectionBar inherits Rectangle {
     in property <length> safe-left;
     in property <length> safe-right;
     callback action(string);
-    private property <bool> motion: Anim.enabled && Anim.player;
-    private property <float> slide: root.shown ? 1 : 0;
-    animate slide { duration: root.motion ? Anim.player_slide : 0ms; easing: ease-out; }
-    changed shown => { root.slide = root.shown ? 1 : 0; if !root.shown { root.menu-open = false; } }
-    changed motion => { root.slide = root.shown ? 1 : 0; }
-    visible: root.shown || root.slide > 0;
-    bar := Rectangle {
-        width: min(560px, max(1px, root.width - root.safe-left - root.safe-right - 24px));
-        height: 72px;
-        x: root.safe-left + (root.width - root.safe-left - root.safe-right - self.width) / 2;
-        y: root.height - root.safe-bottom - 12px - self.height
-            + (1 - root.slide) * (self.height + 12px + root.safe-bottom);
-        background: Theme.current.popup;
-        border-radius: 16px; border-width: 1px; border-color: Cinema.line;
-        drop-shadow-offset-y: 8px; drop-shadow-blur: 24px; drop-shadow-color: Theme.current.scrim_shadow;
-        accessible-role: groupbox; accessible-label: @tr("Selected chapters");
-        TouchArea { enabled: root.shown; }
-        HorizontalLayout {
-            padding-left: 16px; padding-right: 16px; padding-top: 14px; padding-bottom: 14px; spacing: 8px;
-            selected-count := Text {
-                horizontal-stretch: 1; min-width: 0px;
-                text: @tr("{} selected", root.count);
-                color: Theme.current.text_bright; font-size: 15px; font-weight: 700;
-                vertical-alignment: center; overflow: elide;
-            }
-            BarButton {
-                label: @tr("Mark read"); icon: "M5 12l5 5 9-10"; live: root.shown;
-                activated => { root.action("mark-read"); }
-            }
-            BarButton {
-                label: @tr("Download"); icon: "M12 4v11M7 10l5 5 5-5M5 20h14"; live: root.shown;
-                activated => { root.action("download"); }
-            }
-            BarButton {
-                label: @tr("Bookmark"); icon: "M6 3h12v18l-6-4-6 4z"; live: root.shown;
-                activated => { root.action("bookmark"); }
-            }
-            more-button := BarButton {
-                label: @tr("More actions"); solid: true; live: root.shown;
-                icon: "M7 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM21 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0z";
-                activated => { root.menu-open = true; }
-            }
+    changed shown => { if !root.shown { root.menu-open = false; } }
+    bar := SelectionBarFrame {
+        width: 100%; height: 100%;
+        shown: root.shown; name: @tr("Selected chapters");
+        safe-bottom: root.safe-bottom; safe-left: root.safe-left; safe-right: root.safe-right;
+        selected-count := Text {
+            horizontal-stretch: 1; min-width: 0px;
+            text: @tr("{} selected", root.count);
+            color: Theme.current.text_bright; font-size: 15px; font-weight: 700;
+            vertical-alignment: center; overflow: elide;
+        }
+        BarButton {
+            label: @tr("Mark read"); icon: "M5 12l5 5 9-10"; live: root.shown;
+            activated => { root.action("mark-read"); }
+        }
+        BarButton {
+            label: @tr("Download"); icon: "M12 4v11M7 10l5 5 5-5M5 20h14"; live: root.shown;
+            activated => { root.action("download"); }
+        }
+        BarButton {
+            label: @tr("Bookmark"); icon: "M6 3h12v18l-6-4-6 4z"; live: root.shown;
+            activated => { root.action("bookmark"); }
+        }
+        BarButton {
+            label: @tr("More actions"); solid: true; live: root.shown;
+            icon: "M7 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM21 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0z";
+            activated => { root.menu-open = true; }
         }
     }
     if root.menu-open: SelectionMenu {
         width: root.width; height: root.height;
         single: root.count == 1; downloads: root.downloads;
-        anchor-right: bar.x + bar.width; anchor-bottom: bar.y - 8px;
+        anchor-right: bar.bar-right; anchor-bottom: bar.bar-top - 8px;
         picked(action) => { root.action(action); }
         closed => { root.menu-open = false; }
     }

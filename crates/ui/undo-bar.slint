@@ -2,7 +2,7 @@ import { Theme, Anim, SettingsStyle } from "@NovaUiShared";
 import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
 
 // The undo offer after a title or a read leaves its list (src/undo.rs, ported
-// from Nova): one line, an Undo action and a thin countdown along the bottom
+// from Nova): a line or two, an Undo action and a thin countdown along the bottom
 // edge. Always mounted, so it can fade out; it only takes input while shown.
 // The countdown runs while the offer is live, also on a page that hides the
 // bar, and `expired` ends the offer.
@@ -47,7 +47,7 @@ export component UndoBar inherits Rectangle {
             text: root.message;
             accessible-role: text; accessible-label: self.text;
             color: Theme.current.text_primary; font-size: 14px;
-            vertical-alignment: center; overflow: elide;
+            vertical-alignment: center; wrap: word-wrap; overflow: elide;
             min-width: 0px; horizontal-stretch: 1;
         }
         VerticalLayout {

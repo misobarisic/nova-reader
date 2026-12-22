@@ -816,6 +816,7 @@ fn publish(ui: &AppWindow, key: &str, image: Image) {
     set_timeline_posters(ui, |row| row == key, &image);
     crate::app::set_global_posters(ui, |row| row == key, &image);
     crate::app::set_pager_posters(ui, |row| row == key, &image);
+    crate::app::set_pick_poster(ui, |shown| shown == key, &image);
     if ui.get_series_artwork_key().as_str() == key {
         set_series_poster(ui, image);
     }
@@ -900,6 +901,7 @@ fn forget_images(ui: &AppWindow, id: u64, keys: &BTreeSet<String>) {
     set_timeline_posters(ui, |row| keys.contains(row), &Image::default());
     crate::app::set_global_posters(ui, |row| keys.contains(row), &Image::default());
     crate::app::set_pager_posters(ui, |row| keys.contains(row), &Image::default());
+    crate::app::set_pick_poster(ui, |shown| keys.contains(shown), &Image::default());
     if keys.contains(ui.get_series_artwork_key().as_str()) {
         set_series_poster(ui, Image::default());
     }

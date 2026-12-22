@@ -1,0 +1,210 @@
+// Select mode in My Library (src/library_selection.rs): the mark on a card,
+// the bar with what can be done to the whole selection, and the sheet that
+// edits its categories. The bar and the sheet are mounted by the window, over
+// every page, like the chapter selection's.
+import { Theme, SettingsStyle, Anim, Cinema, LibrarySelectCategory } from "@NovaUiShared";
+import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
+import { FeedbackProgress } from "@NovaUiBase/feedback-motion.slint";
+import { ScrollView } from "@NovaUiBase/scrollview.slint";
+import { SelectionBarFrame, BarButton } from "selection-bar.slint";
+import { SheetButton } from "cinema-controls.slint";
+
+// Whether a title is selected, on its cover's corner while selecting.
+export component LibrarySelectMark inherits Rectangle {
+    in property <bool> selected;
+    width: 28px; height: 28px;
+    border-radius: self.width / 2;
+    border-width: 2px;
+    border-color: Theme.current.primary_button.mix(white, feedback.value);
+    feedback := FeedbackProgress { active: root.selected; motion: Anim.enabled && Anim.transitions; duration: Anim.transition_fade; }
+    background: Theme.current.primary_button.mix(#0c0b0999, feedback.value);
+    Path {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        viewbox-width: 24; viewbox-height: 24;
+        commands: "M7 12.4l3.4 3.4 6.6-7.4";
+        stroke: Theme.current.on_accent; stroke-width: 2.5px; fill: transparent;
+        opacity: feedback.value;
+        accessible-role: none;
+    }
+}
+
+export component LibrarySelectionBar inherits Rectangle {
+    in property <bool> shown;
+    in property <int> count;
+    // Some selected title has chapters to mark.
+    in property <bool> chapters;
+    in property <length> safe-bottom;
+    in property <length> safe-left;
+    in property <length> safe-right;
+    // "status", "read", "unread", "categories" or "remove".
+    callback action(string);
+    private property <bool> live: root.shown && root.count > 0;
+    SelectionBarFrame {
+        width: 100%; height: 100%;
+        shown: root.shown; labelled: true; name: @tr("Selected titles");
+        safe-bottom: root.safe-bottom; safe-left: root.safe-left; safe-right: root.safe-right;
+        BarButton {
+            labelled: true; live: root.live;
+            label: @tr("Status"); icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12l3 3 5-6";
+            activated => { root.action("status"); }
+        }
+        BarButton {
+            labelled: true; live: root.live && root.chapters;
+            label: @tr("Read"); icon: "M5 12l5 5 9-10";
+            activated => { root.action("read"); }
+        }
+        BarButton {
+            labelled: true; live: root.live && root.chapters;
+            label: @tr("Unread"); icon: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0";
+            activated => { root.action("unread"); }
+        }
+        BarButton {
+            labelled: true; live: root.live;
+            label: @tr("Categories"); icon: "M4 6h7v5H4zM13 6h7v5h-7zM4 13h7v5H4zM13 13h7v5h-7z";
+            activated => { root.action("categories"); }
+        }
+        BarButton {
+            labelled: true; live: root.live; danger: true;
+            label: @tr("Remove"); icon: "M5 12h14";
+            activated => { root.action("remove"); }
+        }
+    }
+}
+
+// The selection's categories as a draft: a filled box is on every selected
+// title, a dash on some of them. Nothing changes before Apply; Cancel, Escape,
+// Back and a tap outside leave everything as it was.
+export component LibrarySelectionCategories inherits Rectangle {
+    in property <int> count;
+    in property <[LibrarySelectCategory]> categories;
+    in property <length> safe-top;
+    in property <length> safe-bottom;
+    in property <length> safe-left;
+    in property <length> safe-right;
+    callback toggled(string);
+    callback applied;
+    callback closed;
+    private property <bool> live: true;
+    private property <bool> motion: Anim.enabled && Anim.player;
+    private property <float> progress: 0;
+    animate progress { duration: root.motion ? (root.live ? Anim.player_fade : Anim.player_fast) : 0ms; easing: ease-out; }
+    init => { arm.start(); }
+    arm := Timer { interval: 1ms; running: false; triggered => { self.stop(); root.progress = 1; scope.focus(); } }
+    finish := Timer { interval: root.motion ? max(1ms, Anim.player_fast) : 1ms; running: false; triggered => { self.stop(); root.closed(); } }
+    function dismiss(apply: bool) {
+        if !root.live { return; }
+        root.live = false; root.progress = 0;
+        if apply { root.applied(); }
+        finish.start();
+    }
+    // Keyboard: the categories, then Cancel and Apply.
+    private property <int> selected: 0;
+    private property <int> rows: root.categories.length;
+    private property <bool> ring: scope.has-focus && SettingsStyle.keyboard-mode;
+    function step(by: int) {
+        SettingsStyle.keyboard-mode = true;
+        root.selected = Math.clamp(root.selected + by, 0, root.rows + 1);
+        if root.selected >= root.rows { return; }
+        let top = root.selected * 44px;
+        if top < -list.content-y { list.content-y = -top; }
+        else if top + 44px > list.height - list.content-y { list.content-y = list.height - top - 44px; }
+    }
+    scope := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace { root.dismiss(false); return accept; }
+            if e.text == Key.UpArrow { root.step(root.selected > root.rows ? -2 : -1); return accept; }
+            if e.text == Key.DownArrow { root.step(root.selected >= root.rows ? 0 : 1); return accept; }
+            if e.text == Key.Tab { root.step(1); return accept; }
+            if e.text == Key.Backtab { root.step(-1); return accept; }
+            if (e.text == Key.LeftArrow || e.text == Key.RightArrow) && root.selected >= root.rows {
+                root.selected = e.text == Key.LeftArrow ? root.rows : root.rows + 1; return accept;
+            }
+            if (e.text == Key.Return || e.text == " ") && !e.repeat {
+                SettingsStyle.keyboard-mode = true;
+                if root.selected < root.rows { root.toggled(root.categories[root.selected].id); }
+                else { root.dismiss(root.selected > root.rows && root.rows > 0); }
+            }
+            return accept;
+        }
+        Rectangle {
+            background: Theme.current.scrim_shadow; opacity: root.progress;
+            TouchArea { clicked => { root.dismiss(false); } }
+        }
+        panel := Rectangle {
+            private property <length> chrome: 46px + 68px;
+            private property <length> wanted: root.rows == 0 ? 60px : root.rows * 44px;
+            width: min(340px, max(1px, root.width - root.safe-left - root.safe-right - 32px));
+            height: min(self.chrome + self.wanted, max(200px, root.height - root.safe-top - root.safe-bottom - 32px));
+            x: root.safe-left + (root.width - root.safe-left - root.safe-right - self.width) / 2;
+            y: root.safe-top + max(16px, (root.height - root.safe-top - root.safe-bottom - self.height) / 2);
+            background: Theme.current.popup;
+            border-radius: 14px; border-width: 1px; border-color: Theme.current.border_soft;
+            drop-shadow-offset-y: 8px; drop-shadow-blur: 24px; drop-shadow-color: Theme.current.scrim_shadow;
+            clip: true;
+            opacity: root.progress;
+            transform-scale: 0.86 + 0.14 * root.progress;
+            accessible-role: groupbox; accessible-label: heading.text;
+            TouchArea {}
+            heading := Text {
+                x: 16px; y: 6px; width: parent.width - 32px; height: 40px;
+                text: @tr("Categories for {n} title" | "Categories for {n} titles" % root.count);
+                color: Theme.current.text_bright; font-size: 14px; font-weight: 600;
+                overflow: elide; vertical-alignment: center;
+                accessible-role: none;
+            }
+            if root.rows == 0: Text {
+                x: 16px; y: 46px; width: parent.width - 32px; height: 60px;
+                text: @tr("Create categories in More → Categories.");
+                color: Theme.current.text_muted; font-size: 13px; wrap: word-wrap;
+                vertical-alignment: center;
+            }
+            list := ScrollView {
+                x: 6px; y: 46px; width: parent.width - 12px; height: parent.height - parent.chrome;
+                content-height: root.rows * 44px;
+                mouse-drag-pan-enabled: true;
+                for category[index] in root.categories: Rectangle {
+                    private property <bool> ringed: root.ring && root.selected == index;
+                    y: index * 44px; width: parent.width; height: 44px; border-radius: 10px;
+                    background: category-touch.feedback-active || self.ringed ? Theme.current.control_hover : category.mark > 0 ? Theme.current.selection_wash : transparent;
+                    border-width: self.ringed ? 2px : 0px; border-color: Theme.current.focus_ring;
+                    accessible-role: checkbox;
+                    accessible-label: category.mark == 1 ? @tr("{}, on some of the titles", category.label) : category.label;
+                    accessible-checkable: true; accessible-checked: category.mark == 2;
+                    accessible-action-default => { root.toggled(category.id); }
+                    Rectangle {
+                        x: 12px; y: 12px; width: 20px; height: 20px; border-radius: 5px;
+                        border-width: 2px; border-color: category.mark > 0 ? Theme.current.primary_button : Theme.current.border_strong;
+                        background: category.mark > 0 ? Theme.current.primary_button : transparent;
+                        if category.mark > 0: Path {
+                            x: 3px; y: 3px; width: 14px; height: 14px; viewbox-width: 24; viewbox-height: 24;
+                            fill: transparent; stroke: Theme.current.on_accent; stroke-width: 3px;
+                            commands: category.mark == 2 ? "M5 12l5 5 9-10" : "M5 12h14";
+                            accessible-role: none;
+                        }
+                    }
+                    Text {
+                        x: 44px; width: parent.width - 56px; height: 100%;
+                        text: category.label; color: Theme.current.text_bright; font-size: 14px;
+                        vertical-alignment: center; overflow: elide;
+                        accessible-role: none;
+                    }
+                    category-touch := ControlTouchArea {
+                        enabled: root.live; mouse-cursor: pointer;
+                        clicked => { SettingsStyle.keyboard-mode = false; root.selected = index; root.toggled(category.id); }
+                    }
+                }
+            }
+            SheetButton {
+                x: 12px; y: parent.height - 56px; width: (parent.width - 32px) / 2;
+                label: @tr("Cancel"); focused: root.ring && root.selected == root.rows;
+                clicked => { root.dismiss(false); }
+            }
+            SheetButton {
+                x: parent.width - self.width - 12px; y: parent.height - 56px; width: (parent.width - 32px) / 2;
+                label: @tr("Apply"); primary: true; enabled: root.rows > 0;
+                focused: root.ring && root.selected == root.rows + 1;
+                clicked => { root.dismiss(true); }
+            }
+        }
+    }
+}

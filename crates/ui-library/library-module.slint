@@ -1,4 +1,5 @@
 import { LibraryPage } from "../ui/library-page.slint";
+import { LibraryPickSheet } from "../ui/library-pick-sheet.slint";
 import { LibraryBridge } from "@NovaUiShared";
 
 export component LibraryModule inherits Window {
@@ -33,6 +34,10 @@ export component LibraryModule inherits Window {
         filter-sections: LibraryBridge.filter-sections;
         active-filters: LibraryBridge.active-filters;
         filters-open <=> LibraryBridge.filters-open;
+        selecting: LibraryBridge.selecting;
+        selected-count: LibraryBridge.selected-count;
+        selected-hidden: LibraryBridge.selected-hidden;
+        can-select-all: LibraryBridge.can-select-all;
         category-selected(i) => { LibraryBridge.category-selected(i); }
         sort-changed => { LibraryBridge.sort-changed(); }
         search(q) => { LibraryBridge.search(q); }
@@ -48,5 +53,14 @@ export component LibraryModule inherits Window {
         refresh => { LibraryBridge.refresh(); }
         filter-toggled(section, key) => { LibraryBridge.filter-toggled(section, key); }
         filters-cleared => { LibraryBridge.filters-cleared(); }
+        select-toggle(i, range) => { LibraryBridge.select-toggle(i, range); }
+        select-all => { LibraryBridge.select-all(); }
+        select-stop => { LibraryBridge.select-stop(); }
+        pick-start => { LibraryBridge.pick-start(); }
+    }
+    if LibraryBridge.pick-open: LibraryPickSheet {
+        width: root.width; height: root.height;
+        sheet: LibraryBridge.narrow; bottom-inset: LibraryBridge.bottom-padding;
+        closed => { LibraryBridge.pick-close(); page.focus-pick(); }
     }
 }

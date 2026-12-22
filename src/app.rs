@@ -35,12 +35,17 @@ mod browse_page;
 mod library_navigation;
 #[path = "library_pager.rs"]
 mod library_pager;
+#[path = "library_pick.rs"]
+mod library_pick;
+#[path = "library_selection.rs"]
+mod library_selection;
 #[path = "library_view.rs"]
 mod library_view;
 #[path = "undo.rs"]
 mod undo;
 pub(crate) use browse_page::set_global_posters;
 pub(crate) use library_pager::set_posters as set_pager_posters;
+pub(crate) use library_pick::set_poster as set_pick_poster;
 #[path = "timeline_groups.rs"]
 mod timeline_groups;
 #[path = "timeline_page.rs"]
@@ -1694,6 +1699,10 @@ struct View {
     chapter_news: Option<crate::chapter_news::Visit>,
     /// Chapters selected on the detail screen; `Some` while selecting.
     chapter_selection: Option<BTreeSet<ChapterId>>,
+    /// Titles selected in My Library; `Some` while selecting.
+    library_selection: Option<library_selection::Selection>,
+    /// The open Pick for me sheet.
+    library_pick: Option<library_pick::Session>,
     rows: Vec<Row>,
     downloads: downloads::DownloadView,
     download_states: BTreeMap<ChapterId, reader_downloads::JobStatus>,
@@ -2750,6 +2759,7 @@ impl Controller {
         if view.section != 5 {
             view.chapter_selection = None;
         }
+        library_selection::settle(&mut view, &snapshot);
         chapter_selection::publish(&view, ui);
         downloads::publish_detail_queue(&view, ui);
         if view.section == 5
@@ -2829,8 +2839,10 @@ impl Controller {
             .rows
             .iter()
             .map(|row| match row {
-                Row::Series(s) => library_view::series_fields(&series_context, s)
-                    .into_row(self.artwork.cached_image(s).unwrap_or_default()),
+                Row::Series(s) => library_view::series_fields(&series_context, s).into_row(
+                    self.artwork.cached_image(s).unwrap_or_default(),
+                    library_selection::is_selected(&view, &s.id),
+                ),
                 Row::Chapter(c) => {
                     let local_import = c.id.series.source_id == "local";
                     let download = if local_import {
@@ -2992,6 +3004,8 @@ impl Controller {
             same_rows = crate::artwork::update_items(ui, items) && stayed;
             publish_chapter_filter_counts(ui);
         }
+        library_selection::publish(&view, ui);
+        library_pick::settle(&mut view, ui);
         // Refreshed titles in an unchanged list must not move it under a scroll.
         if view.section == 0 && !same_rows {
             let position = view.library_navigation.position(&snapshot.categories);
@@ -3201,6 +3215,11 @@ impl Controller {
                         .iter()
                         .filter(|_| view.section == 0)
                         .cloned(),
+                )
+                .chain(
+                    view.library_pick
+                        .as_ref()
+                        .and_then(|pick| pick.poster_key()),
                 )
                 .filter(|key| !key.is_empty())
                 .collect::<BTreeSet<_>>();
@@ -5336,7 +5355,7 @@ impl Controller {
             }
             if action == "remove" {
                 let message = text::removed_from_library(&series.title);
-                self.remove_with_undo(ui, message, move |state| undo::Removed::title(state, &id));
+                self.remove_with_undo(ui, message, move |state| undo::Change::title(state, &id));
                 return Ok(());
             }
             if action != "categories" {
@@ -5388,7 +5407,7 @@ impl Controller {
         if action == "remove-history" {
             if let Some(Row::Chapter(chapter)) = row {
                 self.remove_with_undo(ui, text::tr("Removed from history"), move |state| {
-                    undo::Removed::reads(state, std::slice::from_ref(&chapter.id))
+                    undo::Change::reads(state, std::slice::from_ref(&chapter.id))
                 });
             }
             return;
@@ -7232,6 +7251,8 @@ pub fn run(services: Services) -> Result<()> {
     wire_reader_context(&app, &ui);
     timeline_page::wire(&app, &ui);
     library_view::wire(&app, &ui);
+    library_selection::wire(&app, &ui);
+    library_pick::wire(&app, &ui);
     browse_page::wire(&app, &ui);
     profile_actions::wire(&app, &ui);
     backup_actions::wire(&app, &ui);
@@ -7576,7 +7597,7 @@ pub fn run(services: Services) -> Result<()> {
             if ui.get_in_library() {
                 let message = text::removed_from_library(&series.title);
                 app.remove_with_undo(&ui, message, move |state| {
-                    undo::Removed::title(state, &series.id)
+                    undo::Change::title(state, &series.id)
                 });
                 return;
             }

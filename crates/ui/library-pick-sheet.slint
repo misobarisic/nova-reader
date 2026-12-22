@@ -1,0 +1,369 @@
+// Pick for me: type, how many chapters and genre, then one title from the
+// library that fits. A bottom sheet on phones, a centred panel elsewhere.
+// Rust (src/library_pick.rs) chooses the title and never repeats one until
+// every fitting title has been shown.
+import { Theme, Cinema, Anim, SettingsStyle, LibraryBridge } from "@NovaUiShared";
+import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
+import { FeedbackProgress } from "@NovaUiBase/feedback-motion.slint";
+import { FadeInImage } from "@NovaUiBase/fade-image.slint";
+import { Dropdown } from "@NovaUiBase/dropdown.slint";
+import { ToggleSwitch } from "@NovaUiBase/settings-controls.slint";
+import { IcClose } from "@NovaUiBase/icons.slint";
+import { CinemaFocusRing, SheetButton } from "cinema-controls.slint";
+
+// The library header's Pick for me: an icon on phones, with its name on wider
+// windows.
+export component LibraryPickButton inherits Rectangle {
+    in property <bool> compact;
+    callback clicked();
+    public function focus-control() { key.focus(); }
+    width: root.compact ? Cinema.touch : name.preferred-width + 52px; height: Cinema.touch;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    background: touch.pressed ? Cinema.press-wash : touch.has-hover ? Cinema.hover-wash : transparent;
+    animate background { duration: Anim.hover_fast; easing: ease-out; }
+    accessible-role: button; accessible-label: @tr("Pick for me");
+    accessible-action-default => { root.clicked(); }
+    Path {
+        x: root.compact ? (parent.width - 22px) / 2 : 12px; y: (parent.height - 22px) / 2; width: 22px; height: 22px;
+        viewbox-width: 24; viewbox-height: 24; fill: transparent; stroke-width: 2px; stroke-line-cap: round;
+        stroke: Theme.current.text_secondary;
+        commands: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3";
+        accessible-role: none;
+    }
+    name := Text {
+        visible: !root.compact;
+        x: 40px; height: 100%;
+        text: @tr("Pick for me"); color: Theme.current.text_secondary;
+        font-size: 14px; font-weight: 600; vertical-alignment: center;
+        accessible-role: none;
+    }
+    key := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") && !e.repeat { SettingsStyle.keyboard-mode = true; root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    touch := ControlTouchArea { mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.clicked(); } }
+    CinemaFocusRing {
+        visible-focus: key.has-focus && SettingsStyle.keyboard-mode; radius: parent.border-radius;
+        target-width: parent.width; target-height: parent.height;
+    }
+}
+
+component PickLabel inherits Text {
+    font-size: 13px; font-weight: 600;
+    color: Theme.current.text_muted;
+    accessible-role: none;
+}
+
+// One choice out of a few, side by side.
+component PickSegments inherits Rectangle {
+    in property <string> name;
+    in property <[string]> labels;
+    in property <int> current;
+    in property <bool> focused;
+    callback picked(int);
+    height: 46px;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    border-width: root.focused ? 2px : 1px;
+    border-color: root.focused ? Theme.current.focus_ring : Theme.current.border_strong;
+    accessible-role: groupbox; accessible-label: root.name;
+    HorizontalLayout {
+        padding: 1px;
+        for label[i] in root.labels: Rectangle {
+            horizontal-stretch: 1; preferred-width: 0px; min-width: 0px;
+            border-radius: max(0px, root.border-radius - 1px);
+            feedback := FeedbackProgress { active: root.current == i; }
+            background: Theme.current.primary_button.mix(touch.feedback-active ? Theme.current.control_hover : transparent, feedback.value);
+            accessible-role: radio-button; accessible-label: label;
+            accessible-checkable: true; accessible-checked: root.current == i;
+            accessible-action-default => { root.picked(i); }
+            Text {
+                x: 6px; width: parent.width - 12px; height: 100%;
+                text: label; font-size: 14px; font-weight: 600;
+                color: Theme.current.on_accent.mix(Theme.current.text_secondary, feedback.value);
+                horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                accessible-role: none;
+            }
+            touch := ControlTouchArea { mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.picked(i); } }
+        }
+    }
+}
+
+// Mount it while open (`LibraryBridge.pick-open`); it plays its exit before
+// `closed`. Up and Down move between the controls, Left and Right change a
+// choice, Return presses; Escape and Back close.
+export component LibraryPickSheet inherits Rectangle {
+    // Bottom sheet instead of the centred panel.
+    in property <bool> sheet: true;
+    in property <length> bottom-inset;
+    callback closed();
+
+    private property <bool> motion: Anim.enabled && Anim.transitions;
+    private property <bool> revealed: false;
+    private property <float> progress: root.revealed ? 1 : 0;
+    // Leaving is quicker than arriving, like the filter sheet.
+    animate progress { duration: root.motion ? (root.revealed ? 240ms : 180ms) : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    init => { arm.start(); }
+    arm := Timer { interval: 1ms; running: false; triggered => { self.stop(); root.revealed = true; keys.focus(); } }
+    finish := Timer { interval: root.motion ? 180ms : 1ms; running: false; triggered => {
+        self.stop();
+        if root.opening { LibraryBridge.pick-open-title(); } else { root.closed(); }
+    } }
+    private property <bool> opening: false;
+    function dismiss() {
+        if !root.revealed { return; }
+        root.revealed = false;
+        finish.start();
+    }
+    // On a short screen the title is below the choices: bring it into view.
+    function another() {
+        LibraryBridge.pick-another();
+        if scroll.interactive { scroll.content-y = scroll.height - scroll.content-height; }
+    }
+    function open-title() {
+        if !LibraryBridge.pick-found { return; }
+        root.opening = true;
+        root.dismiss();
+    }
+
+    // Keyboard: 0 close, 1 type, 2 chapters, 3 genre, 4 unfinished,
+    // 5 another, 6 open.
+    private property <int> kb: 1;
+    private property <bool> ring: SettingsStyle.keyboard-mode && root.revealed;
+    function set-type(value: int) {
+        let v = Math.clamp(value, 0, 2);
+        if v != LibraryBridge.pick-type { LibraryBridge.pick-type = v; LibraryBridge.pick-changed(); }
+    }
+    function set-chapters(value: int) {
+        let v = Math.clamp(value, 0, 2);
+        if v != LibraryBridge.pick-chapters { LibraryBridge.pick-chapters = v; LibraryBridge.pick-changed(); }
+    }
+    function toggle-unfinished() {
+        LibraryBridge.pick-unfinished = !LibraryBridge.pick-unfinished;
+        LibraryBridge.pick-changed();
+    }
+    function step(by: int) {
+        root.kb = Math.clamp(root.kb + by, 0, 6);
+        // Keep the focused control in view when the panel scrolls.
+        if !scroll.interactive { return; }
+        let top = root.kb <= 1 ? 0px : root.kb == 2 ? chapters-row.y : root.kb == 3 ? genre-row.y : root.kb == 4 ? finished-row.y : result.y;
+        let bottom = root.kb <= 1 ? type-row.y + type-row.height : root.kb == 2 ? chapters-row.y + chapters-row.height
+            : root.kb == 3 ? genre-row.y + genre-row.height : root.kb == 4 ? finished-row.y + finished-row.height : scroll.content-height;
+        if top < -scroll.content-y { scroll.content-y = -top; }
+        else if bottom > scroll.height - scroll.content-y { scroll.content-y = scroll.height - bottom; }
+    }
+    function sideways(by: int) {
+        if root.kb == 1 { root.set-type(LibraryBridge.pick-type + by); }
+        else if root.kb == 2 { root.set-chapters(LibraryBridge.pick-chapters + by); }
+        else if root.kb >= 5 { root.kb = by < 0 ? 5 : 6; }
+    }
+    function activate() {
+        if root.kb == 0 { root.dismiss(); }
+        else if root.kb == 1 { root.set-type(LibraryBridge.pick-type == 2 ? 0 : LibraryBridge.pick-type + 1); }
+        else if root.kb == 2 { root.set-chapters(LibraryBridge.pick-chapters == 2 ? 0 : LibraryBridge.pick-chapters + 1); }
+        else if root.kb == 3 { genre-box.open_popup(); }
+        else if root.kb == 4 { root.toggle-unfinished(); }
+        else if root.kb == 5 { if LibraryBridge.pick-count > 1 { root.another(); } }
+        else { root.open-title(); }
+    }
+    keys := FocusScope {
+        width: 0px; height: 0px;
+        key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace { root.dismiss(); return accept; }
+            if e.text == Key.UpArrow { SettingsStyle.keyboard-mode = true; root.step(root.kb == 6 ? -2 : -1); }
+            else if e.text == Key.Backtab { SettingsStyle.keyboard-mode = true; root.step(-1); }
+            else if e.text == Key.DownArrow { SettingsStyle.keyboard-mode = true; root.step(root.kb >= 5 ? 0 : 1); }
+            else if e.text == Key.Tab { SettingsStyle.keyboard-mode = true; root.step(1); }
+            else if e.text == Key.LeftArrow { SettingsStyle.keyboard-mode = true; root.sideways(-1); }
+            else if e.text == Key.RightArrow { SettingsStyle.keyboard-mode = true; root.sideways(1); }
+            else if (e.text == Key.Return || e.text == " ") && !e.repeat { SettingsStyle.keyboard-mode = true; root.activate(); }
+            // The page behind takes no keys while the sheet is open.
+            return accept;
+        }
+    }
+
+    private property <length> gutter: root.sheet ? 20px : 26px;
+    private property <length> header-h: root.sheet ? 70px : 72px;
+    private property <length> panel-w: root.sheet ? Math.min(560px, root.width - 16px) : Math.min(520px, root.width - 24px);
+    private property <length> max-panel-h: root.height - root.bottom-inset - (root.sheet ? 32px : 48px);
+    private property <length> panel-h: Math.min(root.max-panel-h, root.header-h + body.preferred-height + root.footer-h);
+    // The buttons stay in view when the choices above them scroll.
+    private property <length> footer-h: 14px + 44px + (root.sheet ? 20px : 26px);
+
+    Rectangle { background: Theme.current.scrim_shadow; opacity: root.progress; }
+    TouchArea { enabled: root.revealed; clicked => { root.dismiss(); } scroll-event(e) => { accept } }
+    panel := Rectangle {
+        width: root.panel-w; height: root.panel-h;
+        x: (root.width - self.width) / 2;
+        y: root.sheet
+            ? root.height - root.bottom-inset - 8px - self.height + (1 - root.progress) * (self.height + 16px)
+            : (root.height - root.bottom-inset - self.height) / 2 + (1 - root.progress) * 24px;
+        background: Theme.current.popup;
+        border-radius: 24px; border-width: 1px; border-color: Cinema.line;
+        drop-shadow-offset-y: 8px; drop-shadow-blur: 24px; drop-shadow-color: Theme.current.scrim_shadow;
+        clip: true;
+        opacity: root.sheet ? 1 : root.progress;
+        accessible-role: groupbox; accessible-label: @tr("Pick for me");
+        // Taps on the panel never reach the backdrop.
+        TouchArea {}
+        if root.sheet: Rectangle {
+            x: (parent.width - 40px) / 2; y: 10px; width: 40px; height: 4px; border-radius: 2px;
+            background: Cinema.line-strong;
+        }
+        Text {
+            x: root.gutter; y: close.y; width: close.x - self.x - 8px; height: close.height;
+            text: @tr("Pick for me");
+            font-size: 20px; font-weight: 800; color: Theme.current.text_bright;
+            vertical-alignment: center; overflow: elide;
+        }
+        close := Rectangle {
+            x: parent.width - self.width - root.gutter + 8px; y: root.header-h - self.height - 4px;
+            width: 44px; height: 44px;
+            border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+            background: close-touch.feedback-active ? Theme.current.control_hover : transparent;
+            animate background { duration: Anim.hover_fast; }
+            border-width: root.ring && root.kb == 0 ? 2px : 0px; border-color: Theme.current.focus_ring;
+            accessible-role: button; accessible-label: @tr("Close");
+            accessible-action-default => { root.dismiss(); }
+            IcClose { x: 12px; y: 12px; width: 20px; height: 20px; fill: Theme.current.text_primary; }
+            close-touch := ControlTouchArea { mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.dismiss(); } }
+        }
+        scroll := Flickable {
+            x: 0px; y: root.header-h;
+            width: 100%; height: root.panel-h - root.header-h - root.footer-h;
+            content-width: self.width; content-height: body.preferred-height;
+            interactive: self.content-height > self.height + 1px;
+            body := VerticalLayout {
+                x: 0px; y: 0px; width: scroll.width; height: self.preferred-height;
+                padding-left: root.gutter; padding-right: root.gutter; spacing: 14px;
+                type-row := VerticalLayout {
+                    spacing: 7px;
+                    PickLabel { text: @tr("Type"); }
+                    PickSegments {
+                        name: @tr("Type");
+                        labels: [@tr("Any"), @tr("Manga"), @tr("Webtoon")];
+                        current: LibraryBridge.pick-type;
+                        focused: root.ring && root.kb == 1;
+                        picked(i) => { root.set-type(i); }
+                    }
+                }
+                chapters-row := VerticalLayout {
+                    spacing: 7px;
+                    PickLabel { text: @tr("Chapters"); }
+                    PickSegments {
+                        name: @tr("Chapters");
+                        labels: [@tr("Any"), @tr("Up to 25"), @tr("Up to 100")];
+                        current: LibraryBridge.pick-chapters;
+                        focused: root.ring && root.kb == 2;
+                        picked(i) => { root.set-chapters(i); }
+                    }
+                }
+                genre-row := VerticalLayout {
+                    spacing: 7px;
+                    PickLabel { text: @tr("Genre"); }
+                    Rectangle {
+                        height: genre-box.height;
+                        genre-box := Dropdown {
+                            x: 0px; width: 100%;
+                            roomy: true; prominent: true;
+                            name: @tr("Genre");
+                            model: LibraryBridge.pick-genres;
+                            current-index <=> LibraryBridge.pick-genre;
+                            // The sheet routes its own keys.
+                            keyboard-input-enabled: false;
+                            selected(_) => { LibraryBridge.pick-changed(); keys.focus(); }
+                        }
+                        if root.ring && root.kb == 3: Rectangle {
+                            border-radius: genre-box.border-radius;
+                            border-width: 2px; border-color: Theme.current.focus_ring;
+                        }
+                    }
+                }
+                finished-row := Rectangle {
+                    height: Math.max(48px, finished-text.preferred-height + 8px);
+                    accessible-role: switch; accessible-label: finished-text.text;
+                    accessible-checkable: true; accessible-checked: LibraryBridge.pick-unfinished;
+                    accessible-action-default => { root.toggle-unfinished(); }
+                    finished-text := Text {
+                        x: 0px; width: parent.width - finished-switch.width - 12px; height: 100%;
+                        text: @tr("Only what I haven't finished");
+                        font-size: 15px; color: Theme.current.text_primary;
+                        vertical-alignment: center; wrap: word-wrap;
+                        accessible-role: none;
+                    }
+                    finished-switch := ToggleSwitch {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        checked: LibraryBridge.pick-unfinished;
+                        focused: root.ring && root.kb == 4;
+                        accessible-role: none;
+                    }
+                    ControlTouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { SettingsStyle.keyboard-mode = false; root.toggle-unfinished(); }
+                    }
+                }
+                Rectangle { height: 1px; background: Cinema.line; }
+                result := Rectangle {
+                    height: Math.max(154px, facts.preferred-height);
+                    accessible-role: text;
+                    accessible-label: LibraryBridge.pick-loading ? @tr("Looking through your library")
+                        : LibraryBridge.pick-found ? LibraryBridge.pick-title + ", " + LibraryBridge.pick-facts : @tr("Nothing fits");
+                    if LibraryBridge.pick-found: Rectangle {
+                        x: 0px; y: (parent.height - self.height) / 2; width: 102px; height: 153px;
+                        border-radius: Theme.card_corner_radius; clip: true;
+                        background: Theme.current.home_artwork_placeholder;
+                        FadeInImage {
+                            source: LibraryBridge.pick-poster;
+                            image-fit: cover; width: 100%; height: 100%;
+                        }
+                    }
+                    facts := VerticalLayout {
+                        x: LibraryBridge.pick-found ? 118px : 0px; y: (parent.height - self.height) / 2;
+                        width: parent.width - self.x; height: self.preferred-height;
+                        spacing: 6px;
+                        Text {
+                            text: LibraryBridge.pick-loading ? @tr("Looking through your library")
+                                : LibraryBridge.pick-found ? LibraryBridge.pick-title : @tr("Nothing fits");
+                            font-size: 19px; font-weight: 700; color: Theme.current.text_bright; wrap: word-wrap;
+                        }
+                        if !LibraryBridge.pick-loading: Text {
+                            text: LibraryBridge.pick-found ? LibraryBridge.pick-facts : @tr("Try another type, more chapters or another genre.");
+                            font-size: 14px; color: Theme.current.text_secondary; wrap: word-wrap;
+                        }
+                        if LibraryBridge.pick-found && LibraryBridge.pick-genre-line != "": Text {
+                            text: LibraryBridge.pick-genre-line;
+                            font-size: 14px; color: Theme.current.text_secondary; wrap: word-wrap;
+                        }
+                        if LibraryBridge.pick-found: Text {
+                            text: @tr("{n} title fits" | "{n} titles fit" % LibraryBridge.pick-count);
+                            font-size: 14px; color: Theme.current.text_secondary; wrap: word-wrap;
+                        }
+                        if !LibraryBridge.pick-loading && LibraryBridge.pick-unknown > 0: Text {
+                            text: @tr("{n} title left out, its type or chapters are not known" | "{n} titles left out, their type or chapters are not known" % LibraryBridge.pick-unknown);
+                            font-size: 13px; color: Theme.current.text_muted; wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            x: root.gutter; y: parent.height - root.footer-h + 14px;
+            width: parent.width - 2 * root.gutter; height: 44px;
+            spacing: 10px;
+            SheetButton {
+                label: @tr("Another one");
+                icon: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3";
+                enabled: !LibraryBridge.pick-loading && LibraryBridge.pick-count > 1;
+                focused: root.ring && root.kb == 5;
+                clicked => { root.another(); }
+            }
+            SheetButton {
+                label: @tr("Open"); primary: true;
+                enabled: LibraryBridge.pick-found;
+                focused: root.ring && root.kb == 6;
+                clicked => { root.open-title(); }
+            }
+        }
+    }
+}

@@ -824,7 +824,7 @@ impl Controller {
                 // One domain update removes every read of the session.
                 let chapters = self.timeline_chapters(index);
                 self.remove_with_undo(ui, text::tr("Removed from history"), move |state| {
-                    super::undo::Removed::reads(state, &chapters)
+                    super::undo::Change::reads(state, &chapters)
                 });
             }
             _ => {
