@@ -67,6 +67,8 @@ fn reader_shared_edges_cover_fractional_scroll_at_each_device_scale() {
     })))
     .unwrap();
     let ui = AppWindow::new().unwrap();
+    // Measured on the settled page, not while the reader fades in.
+    ui.global::<nova_reader::Anim>().set_transitions(false);
     let first = page(0., 6201);
     let second = page(first.ratio, 5179);
     let third = page(second.position + second.ratio, 7307);
