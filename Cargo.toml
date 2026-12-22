@@ -21,7 +21,7 @@ slint-build = "=1.19.1"
 
 [package]
 name = "nova-reader"
-version = "0.1.50-beta.2"
+version = "0.1.50-beta.3"
 edition = "2024"
 license.workspace = true
 description = "A source-based manga and webtoon reader for desktop and Android"
