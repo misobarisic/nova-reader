@@ -135,6 +135,8 @@ cannot be established by host-side archive and compile checks alone.
 
 The Android shell includes host libclang with target-specific NDK sysroots for
 QuickJS bindgen, plus GN/Ninja/Git/Curl for ARMv7 Skia source builds.
+Its `SKIA_GN_COMMAND` wrapper also fixes the one zlib line NDK 26 cannot compile
+for ARMv7.
 `make check-android-java` compiles the SAF activity against API 35; Android CI
 runs it alongside the ARM64 Rust check with update checking enabled.
 
