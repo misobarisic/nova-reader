@@ -16,6 +16,9 @@ fn main() {
         // Android refuses to load a library with a missing function, so the app would
         // crash on every start. Fail the build instead.
         println!("cargo:rustc-link-arg-cdylib=-Wl,--no-undefined");
+        // One copy of functions that compile to the same code; the generated
+        // screens have many.
+        println!("cargo:rustc-link-arg-cdylib=-Wl,--icf=all");
     }
 }
 

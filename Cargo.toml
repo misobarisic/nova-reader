@@ -122,6 +122,35 @@ lto = "fat"
 codegen-units = 1
 incremental = false
 
+# The generated screens are most of the program and hardly any slower built for
+# size; a new screen crate belongs here too.
+[profile.cd-release.package.nova-reader-ui]
+opt-level = "s"
+
+[profile.cd-release.package.nova-reader-ui-browse]
+opt-level = "s"
+
+[profile.cd-release.package.nova-reader-ui-library]
+opt-level = "s"
+
+[profile.cd-release.package.nova-reader-ui-settings-capture]
+opt-level = "s"
+
+[profile.cd-release.package.nova-reader-ui-settings-look]
+opt-level = "s"
+
+[profile.cd-release.package.nova-reader-ui-settings-storage]
+opt-level = "s"
+
+[profile.cd-release.package.nova-reader-ui-settings-sync]
+opt-level = "s"
+
+[profile.cd-release.package.nova-reader-ui-shared]
+opt-level = "s"
+
+[profile.cd-release.package.nova-reader-ui-timeline]
+opt-level = "s"
+
 [package.metadata.android]
 package = "dev.misob.nova.reader"
 build_targets = ["aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android"]

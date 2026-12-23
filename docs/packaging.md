@@ -73,7 +73,8 @@ verified and compared with the original signing identity and payload.
 
 ## Desktop and distribution
 
-Tagged builds use `cd-release`. Linux release binaries are built on Ubuntu
+Tagged builds use `cd-release`, which builds the generated screens for size: a new
+`nova-reader-ui-*` crate needs its own `opt-level = "s"` entry in `Cargo.toml`. Linux release binaries are built on Ubuntu
 22.04 with system development libraries and packaged as Debian and AppImage
 artifacts. The AppImage tools use dated release URLs and pinned SHA-256
 checksums, as recorded below. Debian package
@@ -141,6 +142,8 @@ The upstream ARM64/x86_64 Skia is built with a newer NDK and needs a libc++
 function NDK 26 lacks; the kit's `nova-android` (`libcxx.rs`) provides it, and
 `build.rs` links with `--no-undefined`, so a missing function fails the build
 instead of crashing the app at startup.
+It also links with `--icf=all`, which keeps one copy of functions that compile to
+the same code.
 `make check-android-java` compiles the SAF activity against API 35; Android CI
 runs it alongside the ARM64 Rust check with update checking enabled.
 
