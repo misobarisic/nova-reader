@@ -1,5 +1,6 @@
 // An empty page: a tinted icon disc, a short title, one explanatory line and
-// one action (ported from Nova). It fades up once when it appears.
+// one action (ported from Nova). It rises in once when it appears, and the
+// disc springs to its size.
 import { Theme, Cinema, Anim } from "@NovaUiShared";
 import { PillButton } from "@NovaUiBase/settings-controls.slint";
 
@@ -9,26 +10,38 @@ export component EmptyState inherits Rectangle {
     in property <string> body;
     in property <string> action-label;
     in property <bool> action-primary;
+    // Not shown yet, as behind a page still held by a swipe: the entrance waits.
+    in property <bool> waiting;
+    // Another empty page of the same kind rises in again.
+    in property <int> page;
+    changed page => { root.entered = false; }
     callback action();
 
     private property <bool> motion: Anim.enabled && Anim.transitions;
     private property <bool> entered: false;
     // Values set while the element is created are the animation's baseline,
     // so the entrance starts a frame later.
-    entrance := Timer { interval: 16ms; running: !root.entered; triggered => { self.running = false; root.entered = true; } }
+    entrance := Timer { interval: 16ms; running: !root.entered && !root.waiting; triggered => { root.entered = true; } }
     min-height: content.preferred-height + 48px;
 
     content := VerticalLayout {
         x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2 + (root.entered || !root.motion ? 0px : 10px);
+        y: (parent.height - self.height) / 2 + (root.entered || !root.motion ? 0px : 16px);
         width: min(root.width, 420px); height: self.preferred-height;
         spacing: 10px;
         opacity: root.entered || !root.motion ? 1 : 0;
-        animate y, opacity { duration: root.motion ? 200ms : 0ms; easing: ease-out; }
+        animate y, opacity { duration: root.entered ? Anim.transition_slide : 0ms; easing: cubic-bezier(0.2, 0, 0, 1); }
         HorizontalLayout {
             alignment: center; padding-bottom: 4px;
             Rectangle {
                 width: 72px; height: 72px; border-radius: 36px; background: Theme.current.accent.with-alpha(0.14);
+                transform-origin: { x: self.width / 2, y: self.height / 2 };
+                transform-scale: root.entered || !root.motion ? 1 : 0.8;
+                animate transform-scale {
+                    duration: root.entered ? Anim.transition_slide : 0ms;
+                    delay: root.entered && root.motion ? 40ms : 0ms;
+                    easing: cubic-bezier(0.34, 1.4, 0.64, 1);
+                }
                 Image {
                     x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 30px; height: 30px;
                     source: root.icon; image-fit: contain; colorize: Theme.current.accent_soft; accessible-role: none;

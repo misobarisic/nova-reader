@@ -648,6 +648,11 @@ export component LibraryPage inherits Rectangle {
                 // filters, 3 a category without titles, 0 nothing saved yet.
                 if root.items.length == 0 && !root.busy: EmptyState {
                     private property <int> reason: root.query != "" ? 1 : root.active-filters.length > 0 ? 2 : root.category-index != 0 ? 3 : 0;
+                    // In the middle of the room under the lane, as in Nova; a
+                    // window too short for it scrolls.
+                    height: max(self.min-height, lib-scroll.visible-height - root.grid-top - library-content.spacing - library-content.padding-bottom);
+                    waiting: root.pager-held;
+                    page: root.category-index;
                     icon: @image-url("../../assets/icons/navigation/library.svg");
                     title: self.reason == 3 ? @tr("Nothing in this category yet")
                         : root.filtered ? @tr("No titles match") : @tr("Your next story starts here");

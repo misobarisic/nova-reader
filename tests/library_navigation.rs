@@ -747,3 +747,66 @@ fn library_navigation_captures_synchronously_and_restore_clamps_a_smaller_model(
     // A short viewport may not permit all 12px, but the result is always bounded.
     assert!(ui.get_library_scroll_y() >= -12. && ui.get_library_scroll_y() <= 0.);
 }
+
+/// An empty category rises in once the swipe has brought its page over, not
+/// unseen behind it, and does so again for the next empty one.
+#[test]
+fn an_empty_category_rises_in_after_the_swipe_to_it() {
+    i_slint_backend_testing::init_no_event_loop();
+    let ui = AppWindow::new().unwrap();
+    ui.global::<nova_reader::Anim>().set_enabled(true);
+    ui.global::<nova_reader::Anim>().set_transitions(true);
+    ui.set_touch_menus(true);
+    ui.set_items(rows(6));
+    ui.set_categories(ModelRc::new(VecModel::from(vec![
+        "All".into(),
+        "Reading".into(),
+        "Weekend".into(),
+    ])));
+    ui.on_category_selected({
+        let weak = ui.as_weak();
+        move |i| {
+            let ui = weak.unwrap();
+            ui.set_category_index(i);
+            ui.set_items(rows(if i == 0 { 6 } else { 0 }));
+            ui.set_library_restore_serial(ui.get_library_restore_serial() + 1);
+        }
+    });
+    ui.show().unwrap();
+    ui.window().set_size(LogicalSize::new(390., 844.));
+    settle();
+    let title = || {
+        ElementHandle::find_by_accessible_label(&ui, "Nothing in this category yet")
+            .next()
+            .map(|title| (title.absolute_position(), title.computed_opacity()))
+    };
+    for category in [1, 2] {
+        use i_slint_core::input::TouchPhase;
+        library_touch(&ui, 300., 500., TouchPhase::Started);
+        for step in 1..=6 {
+            i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
+            library_touch(&ui, 300. - 40. * step as f32, 500., TouchPhase::Moved);
+        }
+        library_touch(&ui, 60., 500., TouchPhase::Ended);
+        let mut seen = Vec::new();
+        for _ in 0..80 {
+            i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
+            if ui.get_category_index() == category {
+                seen.extend(title());
+            }
+        }
+        assert_eq!(ui.get_category_index(), category);
+        let (rest, _) = *seen.last().expect("the empty page");
+        assert!(
+            seen.iter().any(|(at, _)| at.y > rest.y + 8.),
+            "category {category} was already in place when it showed"
+        );
+        let middle = element(&ui, "LibraryPage::lib-scroll");
+        let middle = middle.absolute_position().y + middle.size().height / 2.;
+        assert!(
+            (rest.y - middle).abs() < 120.,
+            "the empty page is not in the middle: {} {middle}",
+            rest.y
+        );
+    }
+}
