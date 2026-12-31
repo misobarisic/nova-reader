@@ -83,5 +83,10 @@ could open a hold menu during a pinch. Any touch release now resolves it, as in
 1.18. The controls still see the second id, which `ReaderImageInteraction` uses
 to ignore that release.
 
+Once the item holding the pointer gets the release, a move at the same place
+refreshes what is hovered. Upstream it carries the lifted finger's id, so an item
+that follows a finger before its held-back press took it for a new touch. That
+move now has no finger (id 0), as in Nova; `tests/lifted_finger.rs` covers it.
+
 `window.rs` reveals a control that gets focus out of view at once, as in 1.18.
 Upstream 1.19 glides there, which adds to the pages' own scrolling.

@@ -100,9 +100,10 @@ export component ReaderImageInteraction inherits ControlTouchArea {
                 SettingsStyle.keyboard-mode = false;
                 root.context-requested(root.absolute-position.x + root.mouse-x, root.absolute-position.y + root.mouse-y);
             }
-        } else if event.kind == PointerEventKind.move && event.touch-finger-id != 0 && root.pending-tap {
-            // Flickable can observe a touch move before it delivers its delayed
-            // second press. Discard the old tap as soon as that touch pans.
+        } else if event.kind == PointerEventKind.move && root.press-finger-id != 0 && root.pending-tap {
+            // Flickable can take a touch before it delivers its delayed second
+            // press, and the move after its release names no finger. A tap made
+            // by touch is discarded once a touch has panned away from it.
             if Math.max(Math.abs(root.absolute-position.x + root.mouse-x - root.pending-window-x), Math.abs(root.absolute-position.y + root.mouse-y - root.pending-window-y)) > 12px {
                 root.cancel-pending();
             }
