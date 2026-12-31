@@ -164,43 +164,40 @@ fn image_storage_preferences_persist_recover_and_control_independent_groups() {
                 }
                 ui.window().set_size(slint::LogicalSize::new(390., 4600.));
                 settle();
-                for (id, index, label) in [
-                    ("cache_format", 3, "JPEG XL"),
-                    ("downloads_format", 3, "JPEG XL"),
-                ] {
-                    let dropdown = ElementHandle::find_by_element_id(
-                        &ui,
-                        &format!("ImageStorageSettingsPage::{id}"),
-                    )
-                    .next()
-                    .unwrap();
-                    dropdown.invoke_accessible_default_action();
-                    settle();
-                    for old_label in ["JPEG XL (lossless)", "JPEG XL (lossy)"] {
-                        assert!(
-                            !ElementHandle::find_by_accessible_label(&ui, old_label)
-                                .any(|element| element.accessible_role()
-                                    == Some(AccessibleRole::Button)
-                                    && element.type_name().as_deref() != Some("Dropdown"))
+                for old_label in ["JPEG XL (lossless)", "JPEG XL (lossy)"] {
+                    assert!(
+                        ElementHandle::find_by_accessible_label(&ui, old_label)
+                            .next()
+                            .is_none()
+                    );
+                }
+                for prefix in ["cache", "downloads"] {
+                    for (label, index) in [("AVIF", 2), ("JPEG XL", 3)] {
+                        let row = ElementHandle::find_by_element_id(
+                            &ui,
+                            &format!("ImageStorageSettingsPage::{prefix}_format_row"),
+                        )
+                        .next()
+                        .unwrap();
+                        let top = row.absolute_position().y;
+                        let bottom = top + row.size().height;
+                        ElementHandle::find_by_accessible_label(&ui, label)
+                            .find(|segment| {
+                                segment.accessible_role() == Some(AccessibleRole::Button)
+                                    && (top..bottom).contains(&segment.absolute_position().y)
+                            })
+                            .unwrap()
+                            .invoke_accessible_default_action();
+                        settle();
+                        assert_eq!(
+                            if prefix == "cache" {
+                                settings.get_cache_format()
+                            } else {
+                                settings.get_downloads_format()
+                            },
+                            index
                         );
                     }
-                    ElementHandle::find_by_accessible_label(&ui, label)
-                        .filter(|element| {
-                            element.accessible_role() == Some(AccessibleRole::Button)
-                                && element.type_name().as_deref() != Some("Dropdown")
-                        })
-                        .last()
-                        .unwrap()
-                        .invoke_accessible_default_action();
-                    settle();
-                    assert_eq!(
-                        if id == "cache_format" {
-                            settings.get_cache_format()
-                        } else {
-                            settings.get_downloads_format()
-                        },
-                        index
-                    );
                 }
                 assert!(
                     ElementHandle::find_by_accessible_label(&ui, "Cache quality")
@@ -254,7 +251,7 @@ fn image_storage_preferences_persist_recover_and_control_independent_groups() {
                 for width in [320., 390., 768., 1120.] {
                     ui.window().set_size(slint::LogicalSize::new(width, 4600.));
                     settle();
-                    for id in ["cache_format", "downloads_format"] {
+                    for id in ["cache_format_row", "downloads_format_row"] {
                         let dropdown = ElementHandle::find_by_element_id(
                             &ui,
                             &format!("ImageStorageSettingsPage::{id}"),
@@ -696,7 +693,7 @@ fn cache_policy_migrates_persists_and_publishes_cached_snapshots_after_commits()
                     let artwork_clear = button("Clear artwork cache");
                     let download_format = ElementHandle::find_by_element_id(
                         &ui,
-                        "ImageStorageSettingsPage::downloads_format",
+                        "ImageStorageSettingsPage::downloads_format_row",
                     )
                     .next()
                     .unwrap();

@@ -2,6 +2,17 @@
 //! the test, while the real controller, queue, admission and display planner run.
 use super::*;
 
+/// Scrolls as the UI does. While the image worker holds the view, a frame is
+/// put off to the event loop, which is not running here: ask again then.
+fn scroll(app: &Arc<Controller>, ui: &AppWindow, offset: f32) {
+    let before = POSITION_FRAME.load(Ordering::Acquire);
+    let start = std::time::Instant::now();
+    while POSITION_FRAME.load(Ordering::Acquire) == before {
+        assert!(start.elapsed() < std::time::Duration::from_secs(10));
+        app.position(ui, offset, 512., 800.);
+    }
+}
+
 /// (controller, page) for every window the image worker rendered.
 pub(super) static DECODE_LOG: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
 
@@ -711,7 +722,7 @@ fn live_worker_handoff_case(fail_shrink: bool) {
         reader_engine::set_limits(constrained);
     }
     let boundary = app.view().reader.as_ref().unwrap().page_position(2) * 512.;
-    app.position(&ui, boundary - 20., 512., 800.);
+    scroll(&app, &ui, boundary - 20.);
     {
         let view = app.view();
         let r = view.reader.as_ref().unwrap();
@@ -751,7 +762,7 @@ fn live_worker_handoff_case(fail_shrink: bool) {
             42,
             "failed replacement keeps the old source pixels"
         );
-        app.position(&ui, boundary - 20., 512., 800.);
+        scroll(&app, &ui, boundary - 20.);
         assert_eq!(app.view().reader.as_ref().unwrap().anchor.page_index, 1);
         app.image_worker_live.store(false, Ordering::Release);
         app.invalidate();
@@ -759,11 +770,11 @@ fn live_worker_handoff_case(fail_shrink: bool) {
         reader_engine::set_limits(original_limits);
         return;
     }
-    app.position(&ui, boundary - 20., 512., 800.);
+    scroll(&app, &ui, boundary - 20.);
     assert_eq!(app.view().reader.as_ref().unwrap().anchor.page_index, 1);
     let boundary = app.view().reader.as_ref().unwrap().page_position(1) * 512.;
-    app.position(&ui, boundary, 512., 800.);
-    app.position(&ui, boundary - 20., 512., 800.);
+    scroll(&app, &ui, boundary);
+    scroll(&app, &ui, boundary - 20.);
     pump(&app, false, |r| {
         r.retained.contains(&0) && r.retained.contains(&1)
     });
@@ -791,7 +802,7 @@ fn live_worker_handoff_case(fail_shrink: bool) {
             }
         }
     }
-    app.position(&ui, boundary - 20., 512., 800.);
+    scroll(&app, &ui, boundary - 20.);
     assert_eq!(app.view().reader.as_ref().unwrap().anchor.page_index, 0);
     app.image_worker_live.store(false, Ordering::Release);
     app.invalidate();
@@ -852,7 +863,7 @@ fn live_worker_large_reverse_and_forward_gestures_preserve_covered_anchor() {
     pump_reader_until(&app, |r| r.retained.contains(&0) && r.requested.is_empty());
     let initial = app.view().reader.as_ref().unwrap().decoded_windows[&0];
     assert!(initial.first_row > 0 && initial.first_row + initial.rows < initial.full_height);
-    app.position(&ui, 0., 512., 800.);
+    scroll(&app, &ui, 0.);
     let reverse_anchor = app.view().reader.as_ref().unwrap().anchor.clone();
     assert!(
         (reverse_anchor.offset() * f64::from(initial.full_height) - f64::from(initial.first_row))
@@ -874,7 +885,7 @@ fn live_worker_large_reverse_and_forward_gestures_preserve_covered_anchor() {
         "reverse overshoot is not replayed on completion"
     );
     let reverse = app.view().reader.as_ref().unwrap().decoded_windows[&0];
-    app.position(&ui, 90000., 512., 800.);
+    scroll(&app, &ui, 90000.);
     let forward_anchor = app.view().reader.as_ref().unwrap().anchor.clone();
     let forward_top = f64::from(reverse.first_row + reverse.rows) / f64::from(reverse.full_height)
         * 12500.
@@ -904,7 +915,7 @@ fn live_worker_large_reverse_and_forward_gestures_preserve_covered_anchor() {
     app.reader_seek(&ui, 0.9);
     let explicit = app.view().reader.as_ref().unwrap().anchor.clone();
     assert!((explicit.offset() - 0.9).abs() < 0.000001);
-    app.position(&ui, explicit.offset() as f32 * 12500. - 100., 512., 800.);
+    scroll(&app, &ui, explicit.offset() as f32 * 12500. - 100.);
     assert_eq!(
         app.view().reader.as_ref().unwrap().anchor,
         explicit,
@@ -1223,7 +1234,7 @@ fn live_scripted_scroll(test: &str, page_height: u32, each_once: bool) {
         let at = app.view().reader.as_ref().unwrap().page_position(page) * 512. + 1.;
         for _ in 0..8 {
             ui.set_scroll_y(-at);
-            app.position(&ui, at, 512., 800.);
+            scroll(&app, &ui, at);
             pump_reader_until(&app, settled());
             if app.view().reader.as_ref().unwrap().anchor.page_index == page {
                 break;

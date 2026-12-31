@@ -143,14 +143,19 @@ fn creating_and_renaming_validate_nothing_locally_and_report_the_name() {
     ui.set_section(24);
     tap(&ui, "Add profile");
     find(&ui, "Profile name").set_accessible_value("  Sam ");
-    tap(&ui, "Save");
+    // The editor has replaced the list, so this is its own submit row.
+    tap(&ui, "Add profile");
     assert_eq!(events.borrow().as_slice(), ["create:  Sam "]);
-    assert!(!exists(&ui, "Profile name"), "the editor closes after Save");
-    // Rename lives on the Manage profiles level and starts from the current
-    // name.
+    assert!(
+        !exists(&ui, "Profile name"),
+        "the editor closes after adding"
+    );
+    // Rename lives on the profile's own page, under Manage profiles, and
+    // starts from the current name.
     assert!(!exists(&ui, "Rename profile: Kid"));
     tap(&ui, "Manage profiles");
-    assert_eq!(buttons(&ui, "Rename profile: Mina").len(), 1);
+    assert_eq!(buttons(&ui, "Mina").len(), 1);
+    tap(&ui, "Kid");
     tap(&ui, "Rename profile: Kid");
     assert_eq!(
         find(&ui, "Profile name")
@@ -160,25 +165,27 @@ fn creating_and_renaming_validate_nothing_locally_and_report_the_name() {
         "Kid"
     );
     find(&ui, "Profile name").set_accessible_value("Kiddo");
-    tap(&ui, "Save");
+    tap(&ui, "Save name");
     assert_eq!(events.borrow().last().unwrap(), "rename:p1_1:Kiddo");
     assert!(
-        exists(&ui, "Rename profile: Kid"),
-        "Save returns to Manage profiles"
+        exists(&ui, "Rename profile: Kiddo"),
+        "Save returns to the profile's page, under its new name"
     );
+    // Back closes the profile's page first.
+    ui.invoke_go_back();
+    settle();
+    assert_eq!(ui.get_section(), 24);
+    assert!(!exists(&ui, "Rename profile: Kiddo"));
+    assert_eq!(buttons(&ui, "Kid").len(), 1, "Manage profiles again");
     // Cancel discards.
     tap(&ui, "Add profile");
     tap(&ui, "Cancel");
     assert!(!exists(&ui, "Profile name"));
-    // Done (and Back) leave Manage profiles for the picker.
-    tap(&ui, "Done");
-    assert!(!exists(&ui, "Rename profile: Kid"));
-    assert!(exists(&ui, "Manage profiles"));
-    tap(&ui, "Manage profiles");
+    // Back leaves Manage profiles for the picker.
     ui.invoke_go_back();
     settle();
     assert_eq!(ui.get_section(), 24, "Back first closes Manage profiles");
-    assert!(exists(&ui, "Manage profiles"));
+    assert!(exists(&ui, "Use profile: Kid"));
 }
 
 #[test]
@@ -187,6 +194,7 @@ fn deleting_a_profile_waits_for_confirmation() {
     ui.set_section(24);
     assert!(!exists(&ui, "Delete profile: Kid"));
     tap(&ui, "Manage profiles");
+    tap(&ui, "Kid");
     assert_eq!(buttons(&ui, "Delete profile: Kid").len(), 1);
     tap(&ui, "Delete profile: Kid");
     assert!(
@@ -198,6 +206,7 @@ fn deleting_a_profile_waits_for_confirmation() {
     settle();
     assert!(events.borrow().is_empty());
     assert!(!exists(&ui, "Delete profile"));
+    tap(&ui, "Kid");
     tap(&ui, "Delete profile: Kid");
     tap(&ui, "Delete profile");
     assert_eq!(events.borrow().as_slice(), ["delete:p1_1"]);
@@ -212,14 +221,16 @@ fn the_last_profile_cannot_be_deleted() {
         )])));
     ui.set_section(24);
     tap(&ui, "Manage profiles");
+    tap(&ui, "Mina");
     let deletes = buttons(&ui, "Delete profile: Mina");
-    assert_eq!(deletes.len(), 1, "the row keeps its Delete button");
+    assert_eq!(deletes.len(), 1, "the page keeps its Delete row");
     assert_eq!(deletes[0].accessible_enabled(), Some(false));
     assert!(exists(&ui, "Keep at least one profile."));
     deletes[0].invoke_accessible_default_action();
     settle();
+    // The row's own text is "Delete profile"; the sheet adds a button.
     assert!(
-        !exists(&ui, "Delete profile"),
+        buttons(&ui, "Delete profile").is_empty(),
         "no confirmation sheet opens"
     );
     assert!(events.borrow().is_empty());

@@ -13,10 +13,12 @@ fn settle() {
         i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
     }
 }
+#[track_caller]
 fn button(ui: &AppWindow, label: &str) -> ElementHandle {
-    ElementHandle::find_by_accessible_label(ui, label)
-        .find(|element| element.accessible_role() == Some(AccessibleRole::Button))
-        .unwrap_or_else(|| panic!("missing {label}"))
+    let found = ElementHandle::find_by_accessible_label(ui, label)
+        .find(|element| element.accessible_role() == Some(AccessibleRole::Button));
+    assert!(found.is_some(), "missing {label}");
+    found.unwrap()
 }
 /// The sort pill; its label names the current sort and direction.
 fn sort_button(ui: &AppWindow) -> ElementHandle {
@@ -24,10 +26,11 @@ fn sort_button(ui: &AppWindow) -> ElementHandle {
         .next()
         .expect("sort pill")
 }
+#[track_caller]
 fn element(ui: &AppWindow, id: &str) -> ElementHandle {
-    ElementHandle::find_by_element_id(ui, id)
-        .next()
-        .unwrap_or_else(|| panic!("missing {id}"))
+    let found = ElementHandle::find_by_element_id(ui, id).next();
+    assert!(found.is_some(), "missing {id}");
+    found.unwrap()
 }
 fn key(ui: &AppWindow, text: impl Into<slint::SharedString>) {
     let text = text.into();
@@ -183,14 +186,15 @@ fn library_search_reveals_focuses_filters_and_closes_like_nova() {
         );
         let category = button(&ui, "All");
         let sort = sort_button(&ui);
-        assert!(
-            category.absolute_position().y + category.size().height <= sort.absolute_position().y,
-            "categories sit above the sort pill at {width}px"
-        );
-        // Search is the header's one action, above the categories.
-        assert!(
-            button(&ui, "Search library").absolute_position().y < category.absolute_position().y
-        );
+        // Sort and Search are the title row's actions, above the categories.
+        for action in [sort, button(&ui, "Search library")] {
+            assert!(
+                action.absolute_position().y + action.size().height
+                    <= category.absolute_position().y,
+                "title row actions sit above the categories at {width}px"
+            );
+        }
+        // The very first tap counts; it must not only move the focus.
         button(&ui, "Search library").mock_single_click(PointerEventButton::Left);
         settle();
         assert_eq!(
@@ -530,7 +534,13 @@ fn assert_library_anchor(ui: &AppWindow, anchor: &(String, f32, f32)) {
     // The pinned toolbar ends where the grid is uncovered.
     let header = element(ui, "LibraryPage::library-header");
     let uncovered_top = header.absolute_position().y + header.size().height;
-    let stride = card.size().height + ui.global::<nova_reader::Theme>().get_card_spacing();
+    // The gap below a card differs between the grid and the list: measure it.
+    let top = card.absolute_position().y;
+    let next = ElementHandle::find_by_element_type_name(ui, "LibraryCard")
+        .map(|card| card.absolute_position().y)
+        .filter(|y| *y > top + 1.)
+        .fold(f32::INFINITY, f32::min);
+    let stride = next - top;
     let fraction = (uncovered_top - card.absolute_position().y) / stride;
     assert!(
         (fraction - anchor.1).abs() < 0.025,
@@ -608,7 +618,23 @@ fn library_pins_controls_and_restores_stable_rows_across_details_and_reflow() {
         ));
         restore_library(&ui, &anchor);
         assert_library_anchor(&ui, &anchor);
-        button(&ui, "List view").invoke_accessible_default_action();
+        // Both sit in the title row, which scrolls away with the content.
+        ui.set_library_scroll_y(0.);
+        settle();
+        // Wide windows (this one is now wide if it began as a phone) show a
+        // switch; phones find the layout in the title row's Sort menu.
+        if width < 700. {
+            button(&ui, "List view").invoke_accessible_default_action();
+        } else {
+            sort_button(&ui).invoke_accessible_default_action();
+            settle();
+            ElementHandle::find_by_accessible_label(&ui, "List")
+                .find(|e| e.accessible_checked() == Some(false))
+                .unwrap()
+                .invoke_accessible_default_action();
+        }
+        // The closing menu hands focus back to its button first.
+        settle();
         restore_library(&ui, &anchor);
         assert_library_anchor(&ui, &anchor);
     }

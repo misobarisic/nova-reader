@@ -120,7 +120,7 @@ fn library_holds_and_right_clicks_open_the_title_menu_for_the_full_identity() {
         settle();
         let category = || {
             ElementHandle::find_by_accessible_label(&ui, "Favorites")
-                .find(|e| e.accessible_checked().is_some())
+                .find(|e| e.accessible_role() == Some(AccessibleRole::Checkbox))
                 .unwrap()
         };
         category().invoke_accessible_default_action();
@@ -151,6 +151,8 @@ fn library_holds_and_right_clicks_open_the_title_menu_for_the_full_identity() {
             card.absolute_position().y + 30.,
         );
         pointer(&ui, point, true);
+        // The grid passes a press on after 100 ms; the hold takes 600 ms more.
+        settle();
         settle();
         pointer(&ui, point, false);
         settle();

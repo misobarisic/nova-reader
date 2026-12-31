@@ -237,7 +237,7 @@ fn color_presets() {
     settle();
     assert_eq!(last(&log), ("filter_red".into(), 0x13));
     // Grayscale and Invert are switches with the same keys.
-    let gray = get(&ui, "Grayscale", AccessibleRole::Switch);
+    let gray = get(&ui, "Grayscale", AccessibleRole::Checkbox);
     gray.invoke_accessible_default_action();
     settle();
     assert_eq!(last(&log), ("grayscale".into(), 1));
@@ -254,7 +254,7 @@ fn settings_page_variant_and_layout() {
         // default row is absent and there is no half-height handle.
         assert_eq!(count(&ui, "This series"), 0);
         assert!(count(&ui, "All series") >= 2);
-        assert!(find(&ui, "Use default", AccessibleRole::RadioButton).is_none());
+        assert!(find(&ui, "Use default", AccessibleRole::Checkbox).is_none());
         assert!(find(&ui, "Expand reader settings", AccessibleRole::Button).is_none());
         for tab in ["Layout", "Page", "Color"] {
             get(&ui, tab, AccessibleRole::Tab).invoke_accessible_default_action();

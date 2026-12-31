@@ -5,6 +5,32 @@ use nova_reader::{
 use reader_domain::{ReadingMode, SeriesId};
 use std::process::Command;
 
+/// Until storage holds what the app shows, for the global or a series' document.
+fn wait_saved(series: Option<&SeriesId>) {
+    let (key, shown) = match series {
+        None => (
+            reader_settings::SETTINGS_KEY.to_owned(),
+            serde_json::to_value(reader_settings::snapshot()).unwrap(),
+        ),
+        Some(series) => (
+            reader_settings::series_sync_key(series),
+            serde_json::to_value(reader_settings::series_snapshot(series)).unwrap(),
+        ),
+    };
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let saved = nova_storage::try_get_str(&key)
+            .unwrap()
+            .map(|raw| serde_json::from_str::<serde_json::Value>(&raw).unwrap());
+        // The document carries a schema version around the preferences.
+        if saved.is_some_and(|saved| saved == shown || saved["preferences"] == shown) {
+            return;
+        }
+        assert!(std::time::Instant::now() < deadline, "{key} was not saved");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
 #[test]
 fn defaults_overrides_legacy_modes_and_failed_edits_survive_process_boundaries() {
     const PHASE: &str = "READER_SETTINGS_PHASE";
@@ -16,11 +42,14 @@ fn defaults_overrides_legacy_modes_and_failed_edits_survive_process_boundaries()
         let missing = SeriesId::new("source-a", "missing");
         let legacy = SeriesId::new("source-a", "legacy");
         if phase == "unavailable" {
+            // Edits are saved in the background, so one that cannot be saved
+            // still holds for this session. A series cannot be read at all.
             let before = reader_settings::snapshot();
-            assert!(reader_settings::update("fullscreen", 0).is_err());
-            assert_eq!(reader_settings::snapshot(), before);
+            assert!(!reader_settings::update("fullscreen", 0).unwrap().fullscreen);
+            assert!(!reader_settings::snapshot().fullscreen);
+            assert_ne!(reader_settings::snapshot(), before);
             assert!(reader_settings::update_series(&a, "rotation", 3).is_err());
-            assert_eq!(reader_settings::effective(&a), before);
+            assert_eq!(reader_settings::effective(&a), reader_settings::snapshot());
             return;
         }
         nova_storage::init_at(std::path::Path::new(&std::env::var(DIRECTORY).unwrap()));
@@ -177,6 +206,12 @@ fn defaults_overrides_legacy_modes_and_failed_edits_survive_process_boundaries()
                 assert!(!reader_settings::snapshot().fullscreen);
             }
             _ => panic!("unknown phase: {phase}"),
+        }
+        // The next phase is a new process: let the background saver finish.
+        if matches!(phase.as_str(), "write" | "reload") {
+            for series in [None, Some(&a), Some(&b)] {
+                wait_saved(series);
+            }
         }
         return;
     }

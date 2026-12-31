@@ -283,10 +283,15 @@ fn durable_records_preserve_offline_edits_actions_deletions_and_source_identity(
             .unwrap()
             .is_deleted()
     );
-    assert_eq!(
-        nova_storage::get_str(&profile::key(STATE_KEY)).unwrap(),
-        serde_json::to_string(&domain.snapshot().unwrap()).unwrap()
-    );
+    // Stored one row per field, so compare the values, not the field order.
+    // Sources are shared by every profile and live under their own key.
+    let mut stored: serde_json::Value =
+        serde_json::from_str(&nova_storage::get_str(&profile::key(STATE_KEY)).unwrap()).unwrap();
+    let mut shown = serde_json::to_value(domain.snapshot().unwrap()).unwrap();
+    for value in [&mut stored, &mut shown] {
+        value.as_object_mut().unwrap().remove("sources");
+    }
+    assert_eq!(stored, shown);
     nova_storage::try_set_str(
         "reader:test:sync-digest",
         &serde_json::to_string(&before).unwrap(),

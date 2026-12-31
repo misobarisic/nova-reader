@@ -6,7 +6,8 @@ use slint::{ComponentHandle, LogicalSize, ModelRc, VecModel};
 use std::time::Duration;
 
 fn settle() {
-    for _ in 0..4 {
+    // Long enough for the floating bar to glide to its new width.
+    for _ in 0..24 {
         i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
     }
 }

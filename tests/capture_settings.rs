@@ -21,13 +21,16 @@ fn select_format(ui: &AppWindow, label: &str) {
 
 fn select_option(ui: &AppWindow, selector: &str, label: &str) {
     ElementHandle::find_by_accessible_label(ui, selector)
-        .find(|element| element.accessible_role() == Some(AccessibleRole::Combobox))
-        .expect("accessible screenshot format selector")
+        .find(|element| element.accessible_role() == Some(AccessibleRole::Button))
+        .expect("accessible settings row")
         .invoke_accessible_default_action();
     settle();
     ElementHandle::find_by_accessible_label(ui, label)
-        .find(|element| element.accessible_role() == Some(AccessibleRole::Button))
-        .expect("accessible format option")
+        .find(|element| {
+            element.accessible_role() == Some(AccessibleRole::Button)
+                && element.accessible_checkable() == Some(true)
+        })
+        .expect("accessible option")
         .invoke_accessible_default_action();
     settle();
 }
@@ -181,10 +184,7 @@ fn capture_preferences_persist_recover_and_drive_accessible_controls() {
                     .expect("accessible JPEG quality slider");
                 quality.invoke_accessible_increment_action();
                 assert_eq!(capture_settings::preferences(&ui).jpeg_quality, 86);
-                ElementHandle::find_by_accessible_label(&ui, "Increase screenshot quality")
-                    .find(|element| element.accessible_role() == Some(AccessibleRole::Button))
-                    .unwrap()
-                    .invoke_accessible_default_action();
+                quality.invoke_accessible_increment_action();
                 assert_eq!(capture_settings::preferences(&ui).jpeg_quality, 87);
                 ElementHandle::find_by_accessible_label(&ui, "Series folders")
                     .find(|element| element.accessible_checkable() == Some(true))
@@ -212,10 +212,7 @@ fn capture_preferences_persist_recover_and_drive_accessible_controls() {
                     .expect("accessible AVIF quality slider");
                 quality.invoke_accessible_increment_action();
                 assert_eq!(capture_settings::preferences(&ui).avif_quality, 86);
-                ElementHandle::find_by_accessible_label(&ui, "Increase screenshot quality")
-                    .find(|element| element.accessible_role() == Some(AccessibleRole::Button))
-                    .unwrap()
-                    .invoke_accessible_default_action();
+                quality.invoke_accessible_increment_action();
                 assert_eq!(capture_settings::preferences(&ui).avif_quality, 87);
                 assert_eq!(capture_settings::preferences(&ui).jpeg_quality, 87);
                 assert_eq!(capture_settings::preferences(&ui).webp_quality, 84);
@@ -247,12 +244,12 @@ fn capture_preferences_persist_recover_and_drive_accessible_controls() {
                     let selector =
                         ElementHandle::find_by_accessible_label(&ui, "Screenshot format")
                             .find(|element| {
-                                element.accessible_role() == Some(AccessibleRole::Combobox)
+                                element.accessible_role() == Some(AccessibleRole::Button)
                             })
                             .unwrap();
                     assert!(selector.size().width <= width && selector.size().width > 0.);
                     let conflicts = ElementHandle::find_by_accessible_label(&ui, "File conflicts")
-                        .find(|element| element.accessible_role() == Some(AccessibleRole::Combobox))
+                        .find(|element| element.accessible_role() == Some(AccessibleRole::Button))
                         .unwrap();
                     assert!(conflicts.absolute_position().x >= 0.);
                     assert!(
@@ -261,7 +258,7 @@ fn capture_preferences_persist_recover_and_drive_accessible_controls() {
                     let resolution =
                         ElementHandle::find_by_accessible_label(&ui, "Screencap resolution")
                             .find(|element| {
-                                element.accessible_role() == Some(AccessibleRole::Combobox)
+                                element.accessible_role() == Some(AccessibleRole::Button)
                             })
                             .unwrap();
                     assert!(resolution.size().width > 0.);

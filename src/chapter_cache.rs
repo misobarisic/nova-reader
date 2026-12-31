@@ -1157,6 +1157,14 @@ mod tests {
             until(|| seeded.cache.tracked_usage().is_some());
         }
         let index = directory.join(".image-usage-v1.json");
+        // The usage index follows the pages from the cache's worker.
+        until(|| {
+            fs::read(&index)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+                .and_then(|index| Some(index["records"].as_object()?.len() == 3))
+                .unwrap_or(false)
+        });
         let mut records: serde_json::Value =
             serde_json::from_slice(&fs::read(&index).unwrap()).unwrap();
         for record in records["records"].as_object_mut().unwrap().values_mut() {

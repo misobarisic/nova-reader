@@ -166,8 +166,11 @@ fn reader_osd_slides_to_its_edges_and_lets_go_of_input_while_hiding() {
     assert_eq!(back(&ui).accessible_enabled(), Some(false));
     assert!((back(&ui).computed_opacity() - 1.).abs() < 0.01);
     // A tap where Back was reaches the page underneath instead.
-    let center = back(&ui).absolute_position();
-    click(&ui, LogicalPosition::new(center.x + 30., center.y + 22.));
+    let x = back(&ui).absolute_position().x;
+    click(&ui, LogicalPosition::new(x + 30., shown.0 + 22.));
+    // The page passes the press on after 100 ms, then waits 250 ms for a
+    // second tap before it counts as a single one.
+    settle();
     settle();
     assert!(!went_back.get(), "a hiding OSD must not take taps");
     assert_eq!(taps.get(), 1, "the page receives the tap");

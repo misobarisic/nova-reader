@@ -1,4 +1,4 @@
-use i_slint_backend_testing::ElementHandle;
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use nova_reader::{Anim, AppWindow, Appearance, Theme, appearance};
 use slint::ComponentHandle;
 use std::process::Command;
@@ -13,16 +13,6 @@ fn control(ui: &AppWindow, label: &str) -> ElementHandle {
     ElementHandle::find_by_accessible_label(ui, label)
         .find(|element| element.accessible_checkable() == Some(true))
         .unwrap_or_else(|| panic!("missing {label}"))
-}
-
-fn open_advanced(ui: &AppWindow) {
-    let advanced = ElementHandle::find_by_accessible_label(ui, "Advanced")
-        .find(|element| element.accessible_expandable() == Some(true))
-        .expect("Advanced group");
-    if advanced.accessible_expanded() != Some(true) {
-        advanced.invoke_accessible_default_action();
-    }
-    settle();
 }
 
 #[test]
@@ -131,41 +121,55 @@ fn appearance_survives_restart_and_theme_reset_preserves_motion() {
                 assert!(theme.get_true_black());
                 control(&ui, "Blue").invoke_accessible_default_action();
                 assert_eq!(prefs.get_accent_color(), 2);
-                // The bar and motion switches sit in the collapsed Advanced group.
-                open_advanced(&ui);
-                let toggle = control(&ui, "Transparent bottom navigation bar");
+                // Restoring asks first, then moves an already clicked switch.
+                let toggle = control(&ui, "Compact spacing");
                 toggle.mock_single_click(slint::platform::PointerEventButton::Left);
                 settle();
-                assert!(!prefs.get_transparent_navbar());
-                assert_eq!(toggle.accessible_checked(), Some(false));
-                let reset = ElementHandle::find_by_accessible_label(&ui, "Restore theme defaults")
-                    .find(|element| element.accessible_enabled() == Some(true))
-                    .unwrap();
-                assert!(
-                    reset.size().width > 140.,
-                    "reset must retain Nova's intrinsic button width"
-                );
-                reset.invoke_accessible_default_action();
+                assert!(prefs.get_compact_cards());
+                assert_eq!(toggle.accessible_checked(), Some(true));
+                let action = |label: &str| {
+                    ElementHandle::find_by_accessible_label(&ui, label)
+                        .find(|element| {
+                            element.accessible_role() == Some(AccessibleRole::Button)
+                                && element.accessible_enabled() == Some(true)
+                        })
+                        .unwrap_or_else(|| panic!("missing {label}"))
+                };
+                action("Restore theme defaults").invoke_accessible_default_action();
+                settle();
+                assert!(prefs.get_compact_cards(), "the first press only asks");
+                action("Restore defaults").invoke_accessible_default_action();
+                settle();
+                assert!(!prefs.get_compact_cards());
                 assert_eq!(
                     toggle.accessible_checked(),
-                    Some(true),
+                    Some(false),
                     "reset updates a previously clicked retained toggle"
                 );
                 toggle.invoke_accessible_default_action();
-                assert!(!prefs.get_transparent_navbar());
-                assert_eq!(toggle.accessible_checked(), Some(false));
+                assert!(prefs.get_compact_cards());
+                assert_eq!(toggle.accessible_checked(), Some(true));
                 prefs.invoke_restore_theme();
                 ui.set_section(15);
                 settle();
-                open_advanced(&ui);
+                let bar = control(&ui, "See-through navigation bar");
+                bar.mock_single_click(slint::platform::PointerEventButton::Left);
+                settle();
+                assert!(!prefs.get_transparent_navbar());
+                prefs.invoke_restore_theme();
+                assert_eq!(bar.accessible_checked(), Some(true));
                 control(&ui, "Page transitions").invoke_accessible_default_action();
                 assert!(
                     !prefs.get_transitions(),
                     "master-off motion options must reject activation"
                 );
-                control(&ui, "Enable animations").invoke_accessible_default_action();
+                control(&ui, "Animations").invoke_accessible_default_action();
                 assert!(prefs.get_animations());
-                for label in ["Page transitions", "Hover effects", "Navigation feedback"] {
+                for label in [
+                    "Page transitions",
+                    "Hover and press effects",
+                    "Tab bar bounce",
+                ] {
                     control(&ui, label).invoke_accessible_default_action();
                 }
                 assert!(ui.global::<Anim>().get_transitions());

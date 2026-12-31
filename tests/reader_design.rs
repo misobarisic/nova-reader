@@ -394,7 +394,10 @@ fn chapter_download_delete_actions_follow_saved_remote_jobs() {
     );
     options().invoke_accessible_default_action();
     settle();
-    button(&ui, "Download").invoke_accessible_default_action();
+    // The page's own Download button carries the same label.
+    menu_item("Download")
+        .expect("download in the chapter menu")
+        .invoke_accessible_default_action();
     settle();
     assert_eq!(actions.borrow().last().unwrap(), &(1, "download".into()));
 
@@ -407,11 +410,7 @@ fn chapter_download_delete_actions_follow_saved_remote_jobs() {
             .next()
             .is_none()
     );
-    assert!(
-        ElementHandle::find_by_accessible_label(&ui, "Download")
-            .next()
-            .is_none()
-    );
+    assert!(menu_item("Download").is_none());
     ElementHandle::find_by_accessible_label(&ui, "Chapter options")
         .filter(|element| element.accessible_role() == Some(AccessibleRole::Button))
         .nth(1)
@@ -423,11 +422,7 @@ fn chapter_download_delete_actions_follow_saved_remote_jobs() {
             .next()
             .is_none()
     );
-    assert!(
-        ElementHandle::find_by_accessible_label(&ui, "Download")
-            .next()
-            .is_none()
-    );
+    assert!(menu_item("Download").is_none());
 }
 
 #[test]
@@ -486,7 +481,16 @@ fn poster_layout_timelines_chapters_and_reader_controls() {
     assert!(cards[3].absolute_position().y > cards[0].absolute_position().y);
     cards[1].invoke_accessible_default_action();
     assert_eq!(selected.get(), 1);
-    button(&ui, "List view").invoke_accessible_default_action();
+    // Phones find the layout in the Sort menu; wider windows show a switch.
+    ElementHandle::find_by_element_id(&ui, "LibraryPage::sort-button")
+        .next()
+        .unwrap()
+        .invoke_accessible_default_action();
+    settle();
+    ElementHandle::find_by_accessible_label(&ui, "List")
+        .find(|e| e.accessible_checked() == Some(false))
+        .unwrap()
+        .invoke_accessible_default_action();
     settle();
     let cards = ElementHandle::find_by_element_type_name(&ui, "LibraryCard").collect::<Vec<_>>();
     assert!((cards[0].absolute_position().x - cards[1].absolute_position().x).abs() < 1.);
@@ -750,8 +754,22 @@ fn poster_layout_timelines_chapters_and_reader_controls() {
         .next()
         .unwrap();
     let initial_height = reader.size().height;
-    let touch = button(&ui, "Toggle reader controls");
-    touch.mock_single_click(PointerEventButton::Left);
+    button(&ui, "Toggle reader controls");
+    // The page is taller than the window: tap a point of it that shows.
+    let tap = slint::LogicalPosition::new(195., 320.);
+    for event in [
+        WindowEvent::PointerPressed {
+            position: tap,
+            button: PointerEventButton::Left,
+        },
+        WindowEvent::PointerReleased {
+            position: tap,
+            button: PointerEventButton::Left,
+        },
+    ] {
+        ui.window().dispatch_event(event);
+    }
+    settle();
     settle();
     assert!(ui.get_reader_osd());
     assert!(
@@ -767,10 +785,21 @@ fn poster_layout_timelines_chapters_and_reader_controls() {
     assert!(!ui.get_reader_osd());
     assert!(immersive.get());
     // Flickable pan arbitration must cancel click-to-toggle after a swipe.
-    touch.mock_drag(
-        slint::LogicalPosition::new(195., 320.),
-        PointerEventButton::Left,
-    );
+    ui.window().dispatch_event(WindowEvent::PointerPressed {
+        position: slint::LogicalPosition::new(195., 700.),
+        button: PointerEventButton::Left,
+    });
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(120));
+    for step in 1..=6 {
+        ui.window().dispatch_event(WindowEvent::PointerMoved {
+            position: slint::LogicalPosition::new(195., 700. - 60. * step as f32),
+        });
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
+    }
+    ui.window().dispatch_event(WindowEvent::PointerReleased {
+        position: slint::LogicalPosition::new(195., 340.),
+        button: PointerEventButton::Left,
+    });
     settle();
     assert!(!ui.get_reader_osd(), "scrolling must not reveal controls");
     assert!(

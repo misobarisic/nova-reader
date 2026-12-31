@@ -9,7 +9,8 @@ fn image_limit_drafts_apply_together_and_reset_is_separate() {
     for width in [390., 1120.] {
         let ui = AppWindow::new().unwrap();
         ui.global::<Anim>().set_enabled(false);
-        ui.window().set_size(slint::LogicalSize::new(width, 844.));
+        // Tall enough for the whole page: rows scrolled away are not built.
+        ui.window().set_size(slint::LogicalSize::new(width, 1800.));
         ui.set_section(22);
         let settings = ui.global::<ImageLimitSettings>();
         settings.set_encoded_mib("64".into());

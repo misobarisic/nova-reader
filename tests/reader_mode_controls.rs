@@ -172,11 +172,10 @@ fn rtl_progress_paints_completed_pixels_from_the_right_edge() {
     let ui = AppWindow::new().unwrap();
     ui.set_section(6);
     ui.set_reading_mode(2);
-    // Distinct opaque test colors isolate filled/unfilled rail pixels from
-    // the dark reader scrim, without depending on a user's chosen palette.
+    // The reading layer's track is fixed (`OsdStyle.track`); a distinct accent
+    // isolates the filled pixels without depending on a chosen palette.
     let mut palette = ui.global::<Theme>().get_current();
-    palette.slider_track = slint::Color::from_rgb_u8(30, 45, 60);
-    palette.accent_soft = slint::Color::from_rgb_u8(170, 210, 250);
+    palette.accent = slint::Color::from_rgb_u8(170, 210, 250);
     ui.global::<Theme>().set_current(palette);
     ui.show().unwrap();
     settle();
@@ -191,18 +190,23 @@ fn rtl_progress_paints_completed_pixels_from_the_right_edge() {
             let size = slider.size();
             let snapshot = ui.window().take_snapshot().unwrap();
             for fraction in [0.1, 0.5, 0.9] {
+                // The thumb (20px) covers the track near its own position.
+                if (size.width * (fraction - (1. - progress))).abs() <= 24. {
+                    continue;
+                }
                 let x = (position.x + size.width * fraction) as usize;
                 let y = (position.y + size.height / 2.) as usize;
                 let pixel = snapshot.as_slice()[y * snapshot.width() as usize + x];
                 let expected = if fraction >= 1. - progress {
                     [170, 210, 250]
                 } else {
-                    [30, 45, 60]
+                    [59, 56, 53]
                 };
-                assert_eq!(
-                    [pixel.r, pixel.g, pixel.b],
-                    expected,
-                    "RTL rail at {width}px, progress {progress}, position {fraction}"
+                let shown = [pixel.r, pixel.g, pixel.b];
+                // Blending may round a channel down by one.
+                assert!(
+                    shown.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1),
+                    "{shown:?} is not {expected:?}: RTL rail at {width}px, progress {progress}, position {fraction}"
                 );
             }
         }

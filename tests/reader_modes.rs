@@ -133,12 +133,19 @@ fn button(ui: &AppWindow, label: &str) -> ElementHandle {
 /// the half-height sheet shows only part of the grid, and clipped elements are
 /// not searchable.
 fn tile(ui: &AppWindow, label: &str) -> ElementHandle {
+    scroll_to(ui, label, AccessibleRole::RadioButton)
+}
+fn use_default(ui: &AppWindow) -> ElementHandle {
+    scroll_to(ui, "Use default", AccessibleRole::Checkbox)
+}
+fn scroll_to(ui: &AppWindow, label: &str, role: AccessibleRole) -> ElementHandle {
     let find = || {
         ElementHandle::find_by_accessible_label(ui, label)
-            .find(|e| e.accessible_role() == Some(AccessibleRole::RadioButton))
+            .find(|e| e.accessible_role() == Some(role))
     };
     for direction in [-60., 60.] {
-        for _ in 0..12 {
+        // Enough steps to cross the whole sheet and come back.
+        for _ in 0..40 {
             if let Some(tile) = find() {
                 return tile;
             }
@@ -150,11 +157,18 @@ fn tile(ui: &AppWindow, label: &str) -> ElementHandle {
             settle();
         }
     }
-    panic!("missing tile {label}")
+    panic!("missing {label}")
 }
 #[test]
 fn mode_tiles_send_the_dropdown_values_and_show_the_saved_choice() {
-    i_slint_backend_testing::init_no_event_loop();
+    use i_slint_backend_testing::{TestingBackend, TestingBackendOptions};
+    // Real fonts: the default test metrics make the tiles wider than a phone.
+    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
+        mock_time: true,
+        threading: false,
+        renderer_name: Some("software".into()),
+    })))
+    .unwrap();
     let ui = AppWindow::new().unwrap();
     let picked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     ui.on_mode_changed({
@@ -186,22 +200,22 @@ fn mode_tiles_send_the_dropdown_values_and_show_the_saved_choice() {
             tile(&ui, label).invoke_accessible_default_action();
             settle();
         }
-        tile(&ui, "Use default").invoke_accessible_default_action();
+        // Following the global default is a switch under the tiles.
+        use_default(&ui).invoke_accessible_default_action();
         settle();
         assert_eq!(*picked.borrow(), vec![4, 1, 2, 3, 0, 5, 6]);
         // The selection reflects the saved series choice independently of page
         // progress, and keeps inheritance separate from explicit Automatic.
-        // (Every tile was reached above; a taller window shows them all.)
         ui.window().set_size(slint::LogicalSize::new(width, 1200.));
         ui.set_reader_mode_choice(2);
         ui.set_reading_mode(2);
         settle();
         assert_eq!(tile(&ui, "Right to left").accessible_checked(), Some(true));
         assert_eq!(tile(&ui, "Automatic").accessible_checked(), Some(false));
-        assert_eq!(tile(&ui, "Use default").accessible_checked(), Some(false));
+        assert_eq!(use_default(&ui).accessible_checked(), Some(false));
         ui.set_reader_mode_choice(6);
         settle();
-        assert_eq!(tile(&ui, "Use default").accessible_checked(), Some(true));
+        assert_eq!(use_default(&ui).accessible_checked(), Some(true));
         assert_eq!(tile(&ui, "Automatic").accessible_checked(), Some(false));
         button(&ui, "Close reader settings").invoke_accessible_default_action();
         settle();

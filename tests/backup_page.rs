@@ -138,7 +138,7 @@ fn the_data_page_dispatches_export_and_import_choices_on_phone_and_desktop() {
             false,
         )])));
         mock_elapsed_time(Duration::from_millis(100));
-        click("Change");
+        click("Default →");
         toggle("Replace selected data");
         click("Review changes");
         assert_eq!(*calls.borrow(), ["target p0", "replace true", "preview"]);
