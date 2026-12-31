@@ -19,8 +19,11 @@ export component UndoBar inherits Rectangle {
 
     private property <bool> shown: root.armed && root.allowed;
     private property <duration> started;
-    changed serial => { root.started = animation-tick(); countdown.restart(); }
-    changed armed => { if root.armed { root.started = animation-tick(); countdown.restart(); } else { countdown.stop(); } }
+    // `restart()` alone does nothing on a Timer that never ran, and `start()`
+    // alone keeps the old deadline when it already runs: both, so every new
+    // offer gets the full window.
+    changed serial => { if root.armed { root.started = animation-tick(); countdown.start(); countdown.restart(); } }
+    changed armed => { if root.armed { root.started = animation-tick(); countdown.start(); countdown.restart(); } else { countdown.stop(); } }
     countdown := Timer {
         interval: root.window; running: false;
         triggered => { self.stop(); root.expired(root.serial); }
