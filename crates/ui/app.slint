@@ -1213,7 +1213,12 @@ export component AppWindow inherits Window {
                                             : root.chapter-filter == 2 ? root.detail-downloaded-count : root.detail-bookmarked-count;
                                         private property <length> column-width: (self.width - (self.columns - 1) * 24px) / self.columns;
                                         height: Math.ceil(self.shown-count / self.columns) * 60px;
-                                        for chapter[i] in root.items: Rectangle {
+                                        // The part of the list on screen, with a screenful to spare
+                                        // each way: a title can have a thousand chapters, and only
+                                        // these get a row. The others keep just their place.
+                                        private property <length> window-top: page-scroll.absolute-position.y - self.absolute-position.y - page-scroll.height;
+                                        private property <length> window-bottom: self.window-top + 3 * page-scroll.height;
+                                        for chapter[i] in root.items: chapter-place := Rectangle {
                                             private property <bool> shown: (root.chapter-filter == 0 || (root.chapter-filter == 1 && !chapter.read) || (root.chapter-filter == 2 && chapter.downloaded) || (root.chapter-filter == 3 && chapter.bookmarked))
                                                 && (!parent.searching || root.detail-search-match[i]);
                                             private property <int> rank: parent.searching ? root.detail-rank-search[i]
@@ -1224,7 +1229,7 @@ export component AppWindow inherits Window {
                                             y: Math.floor(self.rank / parent.columns) * 60px;
                                             width: parent.column-width;
                                             height: 60px; visible: self.shown; clip: true;
-                                            ChapterRow {
+                                            if chapter-place.shown && chapter-place.y + 60px > chapter-list.window-top && chapter-place.y < chapter-list.window-bottom: ChapterRow {
                                                 y: 0px; width: parent.width; height: 60px; visible: parent.shown;
                                                 show-menu: !root.mobile-ui;
                                                 match-lead: chapter-list.searching && i < root.detail-search-lead.length ? root.detail-search-lead[i] : "";

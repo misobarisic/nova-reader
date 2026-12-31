@@ -288,3 +288,71 @@ fn wide_screens_show_the_chapters_two_to_a_row() {
     assert_eq!(fourth.x, second.x);
     assert!((fourth.y - third.y).abs() < 0.5);
 }
+
+/// Every item in the window, clipped ones too: `ElementHandle` skips those,
+/// so it cannot tell whether an off-screen row was created.
+fn item_count(ui: &AppWindow) -> usize {
+    use i_slint_core::item_tree::ItemRc;
+    let mut stack = vec![ItemRc::new_root(
+        i_slint_core::window::WindowInner::from_pub(ui.window()).component(),
+    )];
+    let mut count = 0;
+    while let Some(item) = stack.pop() {
+        count += 1;
+        stack.extend(item.next_sibling());
+        stack.extend(item.first_child());
+    }
+    count
+}
+
+#[test]
+fn long_lists_create_only_the_rows_near_the_screen() {
+    i_slint_backend_testing::init_no_event_loop();
+    for (width, columns) in [(390., 1), (1280., 2)] {
+        let ui = detail(width);
+        ui.set_items(ModelRc::new(VecModel::from(
+            (0..1000)
+                .map(|n| ItemRow {
+                    title: format!("Chapter {n}").into(),
+                    number: n.to_string().into(),
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>(),
+        )));
+        ui.window().set_size(LogicalSize::new(width, 800.));
+        settle();
+        // Every row that belongs on screen exists, and the others are only places.
+        let check = |from: usize| {
+            let rows: Vec<_> = ElementHandle::find_by_element_type_name(&ui, "ChapterRow")
+                .map(|row| (row.accessible_label().unwrap(), row.absolute_position().y))
+                .collect();
+            let on_screen = rows
+                .iter()
+                .filter(|(_, y)| *y > -60. && *y < 800.)
+                .map(|(label, _)| label["Chapter ".len()..].parse::<usize>().unwrap())
+                .collect::<Vec<_>>();
+            assert!(on_screen.windows(2).all(|pair| pair[1] == pair[0] + 1));
+            assert!(on_screen[0] >= from, "starts at {}", on_screen[0]);
+            // A place for each of the 1000 chapters, but not a row's 20+ items.
+            let items = item_count(&ui);
+            assert!(items < 10_000, "{items} items at {width}px");
+            on_screen
+        };
+        assert_eq!(check(0)[0], 0);
+        let scroll = |by: f32| {
+            ElementHandle::find_by_element_id(&ui, "AppWindow::page-scroll")
+                .next()
+                .unwrap()
+                .scroll(0., by);
+            settle();
+        };
+        scroll(-9000.);
+        let shown = check(100);
+        assert!(shown.len() >= 13 * columns, "{shown:?}");
+        // The page is as long as before: the end is still the last chapter.
+        scroll(-90000.);
+        assert_eq!(check(900).last(), Some(&999));
+        scroll(90000.);
+        assert_eq!(check(0)[0], 0);
+    }
+}
