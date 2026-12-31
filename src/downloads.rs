@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 pub(super) struct DownloadView {
     pub jobs: Vec<ChapterDownload>,
     pub catalogue: Option<Arc<ReaderState>>,
+    /// Lookups over `catalogue`; prepared by the poll's worker.
+    pub index: Option<Arc<Index>>,
     pub pending: BTreeMap<ChapterId, Option<JobStatus>>,
     pub prepare_errors: BTreeMap<ChapterId, String>,
     pub selected: BTreeSet<ChapterId>,
@@ -20,6 +22,61 @@ pub(super) struct DownloadView {
     /// Delete awaiting the reader's confirmation: (row key, action).
     pub confirm: Option<(String, String)>,
     pub busy: bool,
+}
+/// Finds a catalogue's records by identity. A library can hold tens of
+/// thousands of chapters, so this is built once per catalogue and off the UI
+/// thread rather than on every progress update.
+pub(super) struct Index {
+    catalogue: Arc<ReaderState>,
+    chapters: Vec<u32>,
+    series: Vec<u32>,
+    progress: Vec<u32>,
+    history: Vec<u32>,
+}
+fn order<T, K: Ord>(items: &[T], id: impl Fn(&T) -> &K) -> Vec<u32> {
+    let mut order: Vec<u32> = (0..items.len() as u32).collect();
+    order.sort_by(|a, b| id(&items[*a as usize]).cmp(id(&items[*b as usize])));
+    order
+}
+/// The last record wins when an identity repeats, as in a collected map.
+fn find<'a, T, K: Ord>(
+    items: &'a [T],
+    order: &[u32],
+    id: impl Fn(&T) -> &K,
+    wanted: &K,
+) -> Option<&'a T> {
+    let end = order.partition_point(|i| id(&items[*i as usize]) <= wanted);
+    let item = &items[*order.get(end.checked_sub(1)?)? as usize];
+    (id(item) == wanted).then_some(item)
+}
+impl Index {
+    pub fn new(catalogue: Arc<ReaderState>) -> Self {
+        Self {
+            chapters: order(&catalogue.chapters, |c| &c.id),
+            series: order(&catalogue.series, |s| &s.id),
+            progress: order(&catalogue.progress, |p| &p.chapter),
+            history: order(&catalogue.history, |h| &h.chapter),
+            catalogue,
+        }
+    }
+    /// `current` when it already describes `catalogue`.
+    pub fn reuse(current: Option<Arc<Self>>, catalogue: &Arc<ReaderState>) -> Arc<Self> {
+        current
+            .filter(|index| Arc::ptr_eq(&index.catalogue, catalogue))
+            .unwrap_or_else(|| Arc::new(Self::new(catalogue.clone())))
+    }
+    fn chapter(&self, id: &ChapterId) -> Option<&Chapter> {
+        find(&self.catalogue.chapters, &self.chapters, |c| &c.id, id)
+    }
+    fn series(&self, id: &SeriesId) -> Option<&Series> {
+        find(&self.catalogue.series, &self.series, |s| &s.id, id)
+    }
+    fn progress(&self, id: &ChapterId) -> Option<&ReadingProgress> {
+        find(&self.catalogue.progress, &self.progress, |p| &p.chapter, id)
+    }
+    fn read(&self, id: &ChapterId) -> bool {
+        find(&self.catalogue.history, &self.history, |h| &h.chapter, id).is_some()
+    }
 }
 fn key<T: serde::Serialize>(id: &T) -> String {
     serde_json::to_string(id).expect("download identities serialize")
@@ -286,6 +343,11 @@ impl Controller {
         publish_detail_queue(&view, ui);
     }
     pub(super) fn publish_downloads(&self, ui: &AppWindow) {
+        self.publish_download_lists(ui, true);
+    }
+    /// `saved: false` publishes only the queue: while a chapter downloads its
+    /// progress changes on every poll, but the finished ones do not.
+    pub(super) fn publish_download_lists(&self, ui: &AppWindow, saved: bool) {
         let mut view = self.view();
         if view.section != 7 {
             return;
@@ -294,180 +356,26 @@ impl Controller {
         let Some(catalogue) = &downloads.catalogue else {
             return;
         };
-        let chapters: BTreeMap<_, _> = catalogue.chapters.iter().map(|c| (&c.id, c)).collect();
-        let series: BTreeMap<_, _> = catalogue.series.iter().map(|s| (&s.id, s)).collect();
-        let progress: BTreeMap<_, _> = catalogue.progress.iter().map(|p| (&p.chapter, p)).collect();
-        let history: BTreeSet<_> = catalogue.history.iter().map(|h| &h.chapter).collect();
-        let query = ui.get_download_query().to_lowercase();
-        let unread = ui.get_download_unread_only();
-        let sort = ui.get_download_sort();
-        // Chapter files are shared by every profile on this device, but each
-        // profile lists only the downloads of series it knows.
-        let completed: Vec<_> = downloads
-            .jobs
-            .iter()
-            .filter(|j| {
-                j.status == JobStatus::Complete
-                    && j.chapter.series.source_id != "local"
-                    && series.contains_key(&j.chapter.series)
-            })
-            .collect();
-        let saved_bytes: u64 = completed.iter().map(|j| j.downloaded_bytes()).sum();
-        let titles = completed
-            .iter()
-            .map(|j| &j.chapter.series)
-            .collect::<BTreeSet<_>>()
-            .len();
-        let mut groups: BTreeMap<&SeriesId, Vec<&ChapterDownload>> = BTreeMap::new();
-        for job in &completed {
-            let title = series
-                .get(&job.chapter.series)
-                .map(|s| s.title.as_str())
-                .unwrap_or(&job.chapter.series.local_id);
-            let chapter = chapters
-                .get(&job.chapter)
-                .map(|c| c.title.as_str())
-                .unwrap_or(&job.chapter.local_id);
-            if unread && progress.get(&job.chapter).is_some_and(|p| p.completed) {
-                continue;
-            }
-            if !query.is_empty()
-                && !format!("{title} {chapter} {}", job.chapter.series.source_id)
-                    .to_lowercase()
-                    .contains(&query)
-            {
-                continue;
-            }
-            groups.entry(&job.chapter.series).or_default().push(job);
-        }
-        let mut groups: Vec<_> = groups.into_iter().collect();
-        groups.sort_by(|(a, aj), (b, bj)| {
-            let title = |id: &SeriesId| {
-                series
-                    .get(id)
-                    .map(|s| s.title.to_lowercase())
-                    .unwrap_or_else(|| id.local_id.to_lowercase())
-            };
-            if sort == 1 {
-                bj.iter()
-                    .map(|j| j.downloaded_bytes())
-                    .sum::<u64>()
-                    .cmp(&aj.iter().map(|j| j.downloaded_bytes()).sum::<u64>())
-                    .then_with(|| a.cmp(b))
-            } else {
-                title(a).cmp(&title(b)).then_with(|| a.cmp(b))
-            }
-        });
-        if !downloads.initialized
-            && let Some((first, _)) = groups.first()
-        {
-            downloads.expanded.insert((*first).clone());
-            downloads.initialized = true;
-        }
-        let valid: BTreeSet<_> = completed.iter().map(|j| j.chapter.clone()).collect();
-        downloads.selected.retain(|id| valid.contains(id));
-        downloads.eligible.clear();
-        let mut rows = Vec::new();
-        for (id, mut jobs) in groups {
-            jobs.sort_by(|a, b| {
-                if sort == 1 {
-                    b.downloaded_bytes()
-                        .cmp(&a.downloaded_bytes())
-                        .then_with(|| a.chapter.cmp(&b.chapter))
-                } else {
-                    chapters
-                        .get(&b.chapter)
-                        .map(|c| c.source_order)
-                        .cmp(&chapters.get(&a.chapter).map(|c| c.source_order))
-                        .then_with(|| b.chapter.cmp(&a.chapter))
-                }
-            });
-            let title = series
-                .get(id)
-                .map(|s| s.title.clone())
-                .unwrap_or_else(|| id.local_id.clone());
-            let source = catalogue
-                .sources
-                .iter()
-                .find(|s| s.id == id.source_id || id.source_id.starts_with(&format!("{}.", s.id)))
-                .map(|s| s.name.clone())
-                .unwrap_or_else(|| id.source_id.clone());
-            let art = series
-                .get(id)
-                .map(|s| crate::artwork::key(s))
-                .unwrap_or_default();
-            let poster = series
-                .get(id)
-                .and_then(|s| self.artwork.cached_image(s))
-                .unwrap_or_default();
-            let expanded = downloads.expanded.contains(id);
-            let total = jobs.iter().map(|j| j.downloaded_bytes()).sum();
-            rows.push(DownloadEntry {
-                key: key(id).into(),
-                series_key: key(id).into(),
-                series_title: title.clone().into(),
-                source: source.clone().into(),
-                meta: text::chapters_label(jobs.len()).into(),
-                size_label: size(total).into(),
-                artwork_key: art.clone().into(),
-                poster: poster.clone(),
-                expanded,
-                ..Default::default()
-            });
-            for job in jobs {
-                downloads.eligible.push(job.chapter.clone());
-                if !expanded {
-                    continue;
-                }
-                let p = progress.get(&job.chapter);
-                let read_meta = if p.is_some_and(|p| p.completed) {
-                    text::tr("Read")
-                } else if let Some(p) =
-                    p.filter(|p| p.last_read_at > 0 && history.contains(&job.chapter))
-                {
-                    format!(
-                        "{} {} / {}",
-                        text::tr("Page"),
-                        p.anchor.page_index + 1,
-                        job.pages.len()
-                    )
-                } else {
-                    text::tr("Unread")
-                };
-                rows.push(DownloadEntry {
-                    key: key(&job.chapter).into(),
-                    series_key: key(id).into(),
-                    kind: 1,
-                    title: chapters
-                        .get(&job.chapter)
-                        .map(|c| c.title.clone())
-                        .unwrap_or_else(|| job.chapter.local_id.clone())
-                        .into(),
-                    series_title: title.clone().into(),
-                    source: source.clone().into(),
-                    meta: text::pages_label(job.pages.len()).into(),
-                    read_meta: read_meta.into(),
-                    size_label: size(job.downloaded_bytes()).into(),
-                    selected: downloads.selected.contains(&job.chapter),
-                    ..Default::default()
-                });
-            }
-        }
-        // Count, size and bulk delete must describe only what the reader can see.
-        DownloadView::trim_selection(&mut downloads.selected, &downloads.eligible);
+        let index = Index::reuse(downloads.index.take(), catalogue);
+        downloads.index = Some(index.clone());
+        let index = index.as_ref();
+        let rows = saved.then(|| self.saved_downloads(ui, downloads, index));
         let mut queued: Vec<_> = downloads
             .jobs
             .iter()
             .filter(|j| {
                 j.status != JobStatus::Complete
                     && j.chapter.series.source_id != "local"
-                    && series.contains_key(&j.chapter.series)
+                    && index.series(&j.chapter.series).is_some()
             })
             .cloned()
             .collect();
+        let listed = |job: &ChapterDownload| {
+            job.status == JobStatus::Complete && index.series(&job.chapter.series).is_some()
+        };
         for (id, desired) in &downloads.pending {
             if !queued.iter().any(|j| &j.chapter == id)
-                && !completed.iter().any(|j| &j.chapter == id)
+                && !downloads.jobs.iter().any(|j| &j.chapter == id && listed(j))
             {
                 queued.push(ChapterDownload {
                     schema_version: 1,
@@ -554,13 +462,13 @@ impl Controller {
                 series_key: key(id).into(),
                 kind: 1,
                 state: state(&job.status),
-                title: chapters
-                    .get(&job.chapter)
+                title: index
+                    .chapter(&job.chapter)
                     .map(|c| c.title.clone())
                     .unwrap_or_else(|| job.chapter.local_id.clone())
                     .into(),
-                series_title: series
-                    .get(id)
+                series_title: index
+                    .series(id)
                     .map(|s| s.title.clone())
                     .unwrap_or_else(|| id.local_id.clone())
                     .into(),
@@ -580,13 +488,13 @@ impl Controller {
                     .unwrap_or_default()
                     .into(),
                 size_label: size(job.downloaded_bytes()).into(),
-                poster: series
-                    .get(id)
+                poster: index
+                    .series(id)
                     .and_then(|s| self.artwork.cached_image(s))
                     .unwrap_or_default(),
-                artwork_key: series
-                    .get(id)
-                    .map(|s| crate::artwork::key(s))
+                artwork_key: index
+                    .series(id)
+                    .map(crate::artwork::key)
                     .unwrap_or_default()
                     .into(),
                 ..Default::default()
@@ -595,28 +503,7 @@ impl Controller {
         downloads
             .samples
             .retain(|id, _| queued.iter().any(|j| &j.chapter == id));
-        let selected_bytes: u64 = completed
-            .iter()
-            .filter(|j| downloads.selected.contains(&j.chapter))
-            .map(|j| j.downloaded_bytes())
-            .sum();
-        ui.set_downloaded_count(completed.len() as i32);
-        ui.set_download_unread_count(
-            completed
-                .iter()
-                .filter(|job| !progress.get(&job.chapter).is_some_and(|p| p.completed))
-                .count() as i32,
-        );
         ui.set_download_queue_count(queue.len() as i32);
-        ui.set_download_summary(
-            format!(
-                "{} · {} · {}",
-                text::titles_label(titles),
-                text::chapters_label(completed.len()),
-                size(saved_bytes)
-            )
-            .into(),
-        );
         ui.set_download_queue_summary(
             format!(
                 "{running} {} · {waiting} {} · {attention} {}",
@@ -626,12 +513,201 @@ impl Controller {
             )
             .into(),
         );
-        ui.set_download_selected_count(downloads.selected.len() as i32);
-        ui.set_download_selected_size(size(selected_bytes).into());
         ui.set_download_busy(downloads.busy);
         drop(view);
-        model(ui, rows, false);
+        if let Some(rows) = rows {
+            model(ui, rows, false);
+        }
         model(ui, queue, true);
+    }
+    /// Rows for the finished chapters; publishes their counts and sizes.
+    fn saved_downloads(
+        &self,
+        ui: &AppWindow,
+        downloads: &mut DownloadView,
+        index: &Index,
+    ) -> Vec<DownloadEntry> {
+        let query = ui.get_download_query().to_lowercase();
+        let unread = ui.get_download_unread_only();
+        let sort = ui.get_download_sort();
+        // Chapter files are shared by every profile on this device, but each
+        // profile lists only the downloads of series it knows.
+        let completed: Vec<_> = downloads
+            .jobs
+            .iter()
+            .filter(|j| {
+                j.status == JobStatus::Complete
+                    && j.chapter.series.source_id != "local"
+                    && index.series(&j.chapter.series).is_some()
+            })
+            .collect();
+        let saved_bytes: u64 = completed.iter().map(|j| j.downloaded_bytes()).sum();
+        let titles = completed
+            .iter()
+            .map(|j| &j.chapter.series)
+            .collect::<BTreeSet<_>>()
+            .len();
+        let mut groups: BTreeMap<&SeriesId, Vec<&ChapterDownload>> = BTreeMap::new();
+        for job in &completed {
+            let title = index
+                .series(&job.chapter.series)
+                .map(|s| s.title.as_str())
+                .unwrap_or(&job.chapter.series.local_id);
+            let chapter = index
+                .chapter(&job.chapter)
+                .map(|c| c.title.as_str())
+                .unwrap_or(&job.chapter.local_id);
+            if unread && index.progress(&job.chapter).is_some_and(|p| p.completed) {
+                continue;
+            }
+            if !query.is_empty()
+                && !format!("{title} {chapter} {}", job.chapter.series.source_id)
+                    .to_lowercase()
+                    .contains(&query)
+            {
+                continue;
+            }
+            groups.entry(&job.chapter.series).or_default().push(job);
+        }
+        let mut groups: Vec<_> = groups.into_iter().collect();
+        groups.sort_by(|(a, aj), (b, bj)| {
+            let title = |id: &SeriesId| {
+                index
+                    .series(id)
+                    .map(|s| s.title.to_lowercase())
+                    .unwrap_or_else(|| id.local_id.to_lowercase())
+            };
+            if sort == 1 {
+                bj.iter()
+                    .map(|j| j.downloaded_bytes())
+                    .sum::<u64>()
+                    .cmp(&aj.iter().map(|j| j.downloaded_bytes()).sum::<u64>())
+                    .then_with(|| a.cmp(b))
+            } else {
+                title(a).cmp(&title(b)).then_with(|| a.cmp(b))
+            }
+        });
+        if !downloads.initialized
+            && let Some((first, _)) = groups.first()
+        {
+            downloads.expanded.insert((*first).clone());
+            downloads.initialized = true;
+        }
+        let valid: BTreeSet<_> = completed.iter().map(|j| j.chapter.clone()).collect();
+        downloads.selected.retain(|id| valid.contains(id));
+        downloads.eligible.clear();
+        let mut rows = Vec::new();
+        for (id, mut jobs) in groups {
+            jobs.sort_by(|a, b| {
+                if sort == 1 {
+                    b.downloaded_bytes()
+                        .cmp(&a.downloaded_bytes())
+                        .then_with(|| a.chapter.cmp(&b.chapter))
+                } else {
+                    index
+                        .chapter(&b.chapter)
+                        .map(|c| c.source_order)
+                        .cmp(&index.chapter(&a.chapter).map(|c| c.source_order))
+                        .then_with(|| b.chapter.cmp(&a.chapter))
+                }
+            });
+            let title = index
+                .series(id)
+                .map(|s| s.title.clone())
+                .unwrap_or_else(|| id.local_id.clone());
+            let source = index
+                .catalogue
+                .sources
+                .iter()
+                .find(|s| s.id == id.source_id || id.source_id.starts_with(&format!("{}.", s.id)))
+                .map(|s| s.name.clone())
+                .unwrap_or_else(|| id.source_id.clone());
+            let art = index
+                .series(id)
+                .map(crate::artwork::key)
+                .unwrap_or_default();
+            let poster = index
+                .series(id)
+                .and_then(|s| self.artwork.cached_image(s))
+                .unwrap_or_default();
+            let expanded = downloads.expanded.contains(id);
+            let total = jobs.iter().map(|j| j.downloaded_bytes()).sum();
+            rows.push(DownloadEntry {
+                key: key(id).into(),
+                series_key: key(id).into(),
+                series_title: title.clone().into(),
+                source: source.clone().into(),
+                meta: text::chapters_label(jobs.len()).into(),
+                size_label: size(total).into(),
+                artwork_key: art.clone().into(),
+                poster: poster.clone(),
+                expanded,
+                ..Default::default()
+            });
+            for job in jobs {
+                downloads.eligible.push(job.chapter.clone());
+                if !expanded {
+                    continue;
+                }
+                let p = index.progress(&job.chapter);
+                let read_meta = if p.is_some_and(|p| p.completed) {
+                    text::tr("Read")
+                } else if let Some(p) = p.filter(|p| p.last_read_at > 0 && index.read(&job.chapter))
+                {
+                    format!(
+                        "{} {} / {}",
+                        text::tr("Page"),
+                        p.anchor.page_index + 1,
+                        job.pages.len()
+                    )
+                } else {
+                    text::tr("Unread")
+                };
+                rows.push(DownloadEntry {
+                    key: key(&job.chapter).into(),
+                    series_key: key(id).into(),
+                    kind: 1,
+                    title: index
+                        .chapter(&job.chapter)
+                        .map(|c| c.title.clone())
+                        .unwrap_or_else(|| job.chapter.local_id.clone())
+                        .into(),
+                    series_title: title.clone().into(),
+                    source: source.clone().into(),
+                    meta: text::pages_label(job.pages.len()).into(),
+                    read_meta: read_meta.into(),
+                    size_label: size(job.downloaded_bytes()).into(),
+                    selected: downloads.selected.contains(&job.chapter),
+                    ..Default::default()
+                });
+            }
+        }
+        // Count, size and bulk delete must describe only what the reader can see.
+        DownloadView::trim_selection(&mut downloads.selected, &downloads.eligible);
+        let selected_bytes: u64 = completed
+            .iter()
+            .filter(|j| downloads.selected.contains(&j.chapter))
+            .map(|j| j.downloaded_bytes())
+            .sum();
+        ui.set_downloaded_count(completed.len() as i32);
+        ui.set_download_unread_count(
+            completed
+                .iter()
+                .filter(|job| !index.progress(&job.chapter).is_some_and(|p| p.completed))
+                .count() as i32,
+        );
+        ui.set_download_summary(
+            format!(
+                "{} · {} · {}",
+                text::titles_label(titles),
+                text::chapters_label(completed.len()),
+                size(saved_bytes)
+            )
+            .into(),
+        );
+        ui.set_download_selected_count(downloads.selected.len() as i32);
+        ui.set_download_selected_size(size(selected_bytes).into());
+        rows
     }
     pub(super) fn download_artwork(&self, key: &str) {
         let Ok(id) = serde_json::from_str::<SeriesId>(key) else {
@@ -1166,6 +1242,18 @@ mod tests {
         let existing = ui.get_downloaded_rows();
         app.publish_downloads(&ui);
         assert_eq!(existing.row_count(), ui.get_downloaded_rows().row_count());
+        // A progress poll touches the queue alone; the saved list keeps its
+        // rows (marked here) until something about it really changed.
+        let mut marked = existing.row_data(1).unwrap();
+        marked.size_label = "untouched".into();
+        existing.set_row_data(1, marked);
+        ui.set_download_queue(Default::default());
+        app.publish_download_lists(&ui, false);
+        assert_eq!(ui.get_download_queue().row_data(0).unwrap().state, 3);
+        let kept = || ui.get_downloaded_rows().row_data(1).unwrap().size_label;
+        assert_eq!(kept(), "untouched");
+        app.publish_downloads(&ui);
+        assert_ne!(kept(), "untouched");
         app.downloads_action(&ui, &key(&sid), "toggle-series");
         assert_eq!(ui.get_downloaded_rows().row_count(), 1);
         app.downloads_action(&ui, "", "select-all");

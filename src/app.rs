@@ -5597,6 +5597,8 @@ impl Controller {
         };
         let app = self.clone();
         let weak = ui.as_weak();
+        // Only the Downloads page looks its rows up in the whole library.
+        let listing = self.view().section == 7;
         crate::profiles::spawn(move || {
             let states = app
                 .services
@@ -5611,14 +5613,25 @@ impl Controller {
                         .map_err(error)
                 });
             // What the Downloads page shows comes from these two; hashed here
-            // so an unchanged poll can skip its full rebuild on the UI thread.
+            // so an unchanged poll can skip its rebuild on the UI thread, and
+            // one with only new progress can skip the finished chapters.
             let fingerprint = states.as_ref().ok().map(|(jobs, state)| {
                 use std::hash::{Hash, Hasher};
-                let mut hasher = std::collections::hash_map::DefaultHasher::new();
-                serde_json::to_string(jobs)
-                    .unwrap_or_default()
-                    .hash(&mut hasher);
-                (hasher.finish(), Arc::as_ptr(state) as usize)
+                let hash = |jobs: Vec<&reader_downloads::ChapterDownload>| {
+                    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                    serde_json::to_string(&jobs)
+                        .unwrap_or_default()
+                        .hash(&mut hasher);
+                    hasher.finish()
+                };
+                let (saved, queue): (Vec<_>, Vec<_>) = jobs
+                    .iter()
+                    .partition(|job| job.status == reader_downloads::JobStatus::Complete);
+                ((hash(saved), Arc::as_ptr(state) as usize), hash(queue))
+            });
+            let index = states.as_ref().ok().filter(|_| listing).map(|(_, state)| {
+                let current = app.view().downloads.index.clone();
+                crate::app::downloads::Index::reuse(current, state)
             });
             let _ = weak.on_ui(move |ui| {
                 let mut view = app.view();
@@ -5635,6 +5648,9 @@ impl Controller {
                                 .collect();
                             view.downloads.jobs = jobs;
                             view.downloads.catalogue = Some(catalogue);
+                            if index.is_some() {
+                                view.downloads.index = index;
+                            }
                         }
                         Err(message) => ui.set_status(message.into()),
                     }
@@ -5645,13 +5661,16 @@ impl Controller {
                 } else if app.view().section == 7 {
                     // The page's own edits (query, sort, selection) publish
                     // directly; this poll rebuilt every row each 600 ms.
-                    static SHOWN: std::sync::Mutex<Option<(u64, usize)>> =
+                    type Fingerprint = ((u64, usize), u64);
+                    static SHOWN: std::sync::Mutex<Option<Fingerprint>> =
                         std::sync::Mutex::new(None);
                     let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
                     if fingerprint.is_none() || *shown != fingerprint {
+                        let saved = fingerprint.is_none()
+                            || shown.map(|shown| shown.0) != fingerprint.map(|new| new.0);
                         *shown = fingerprint;
                         drop(shown);
-                        app.publish_downloads(&ui);
+                        app.publish_download_lists(&ui, saved);
                     }
                 }
                 if again {
