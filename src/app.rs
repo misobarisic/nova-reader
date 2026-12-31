@@ -1842,37 +1842,68 @@ fn update_entry_membership(
     Ok(())
 }
 type DomainWrite = Box<dyn FnOnce() + Send>;
-static DOMAIN_WRITER: std::sync::Mutex<Option<std::sync::mpsc::Sender<DomainWrite>>> =
-    std::sync::Mutex::new(None);
+/// One thread that runs its jobs in the order they were sent.
+pub(crate) struct Writer {
+    name: &'static str,
+    sender: std::sync::Mutex<Option<std::sync::mpsc::Sender<DomainWrite>>>,
+}
+pub(crate) static DOMAIN_WRITER: Writer = Writer::new("reader-domain-writer");
+/// Addon settings wait for addon installs and updates, which can take long;
+/// library edits must not queue behind them.
+pub(crate) static ADDON_WRITER: Writer = Writer::new("reader-addon-writer");
 
-/// Hand a job to the single domain-writer thread, starting it on first use.
-fn send_domain_write(job: DomainWrite) {
-    let mut writer = DOMAIN_WRITER.lock().unwrap_or_else(|e| e.into_inner());
-    let job = match writer.as_ref() {
-        Some(sender) => match sender.send(job) {
-            Ok(()) => return,
-            Err(std::sync::mpsc::SendError(job)) => job,
-        },
-        None => job,
-    };
-    let (sender, receiver) = std::sync::mpsc::channel::<DomainWrite>();
-    let spawned = std::thread::Builder::new()
-        .name("reader-domain-writer".into())
-        .spawn(move || {
-            for job in receiver {
+impl Writer {
+    const fn new(name: &'static str) -> Self {
+        Self {
+            name,
+            sender: std::sync::Mutex::new(None),
+        }
+    }
+    /// Hand over a job, starting the thread on first use.
+    pub(crate) fn send(&self, job: DomainWrite) {
+        let mut writer = self.sender.lock().unwrap_or_else(|e| e.into_inner());
+        let job = match writer.as_ref() {
+            Some(sender) => match sender.send(job) {
+                Ok(()) => return,
+                Err(std::sync::mpsc::SendError(job)) => job,
+            },
+            None => job,
+        };
+        let (sender, receiver) = std::sync::mpsc::channel::<DomainWrite>();
+        let spawned = std::thread::Builder::new()
+            .name(self.name.into())
+            .spawn(move || {
+                for job in receiver {
+                    job();
+                }
+            });
+        match spawned {
+            Ok(_) => {
+                let _ = sender.send(job);
+                *writer = Some(sender);
+            }
+            // No thread: store it here rather than lose the edit.
+            Err(_) => {
+                drop(writer);
                 job();
             }
-        });
-    match spawned {
-        Ok(_) => {
-            let _ = sender.send(job);
-            *writer = Some(sender);
         }
-        // No thread: store it here rather than lose the edit.
-        Err(_) => {
-            drop(writer);
-            job();
+    }
+    /// Wait until every job handed over so far has run.
+    fn wait(&self) {
+        if self
+            .sender
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_none()
+        {
+            return;
         }
+        let (done, finished) = std::sync::mpsc::channel();
+        self.send(Box::new(move || {
+            let _ = done.send(());
+        }));
+        let _ = finished.recv();
     }
 }
 
@@ -1893,22 +1924,6 @@ fn rendered(app: &Arc<Controller>, ui: &AppWindow, result: Result<()>) {
         ui.set_status(message.into());
     }
     app.render(ui);
-}
-
-/// Wait until every edit handed to the writer so far is stored.
-fn wait_domain_writes() {
-    if DOMAIN_WRITER
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .is_none()
-    {
-        return;
-    }
-    let (done, finished) = std::sync::mpsc::channel();
-    send_domain_write(Box::new(move || {
-        let _ = done.send(());
-    }));
-    let _ = finished.recv();
 }
 
 struct Controller {
@@ -2098,11 +2113,12 @@ impl Controller {
         self.checkpoint_library();
         self.checkpoint_progress();
         self.save_queued();
+        ADDON_WRITER.wait();
     }
     /// Write what the checkpoints queued and wait for it (any thread), and
     /// for the library edits already handed to the domain writer.
     fn save_queued(&self) {
-        wait_domain_writes();
+        DOMAIN_WRITER.wait();
         if let Err(error) = library_navigation::flush() {
             tracing::warn!("could not save Library location: {error}");
         }
@@ -2326,7 +2342,7 @@ impl Controller {
             let app = self.clone();
             let weak = ui.as_weak();
             let profile = reader_domain::profile::active();
-            send_domain_write(Box::new(move || {
+            DOMAIN_WRITER.send(Box::new(move || {
                 let result = if checkpoint {
                     app.progress_checkpoint.flush(None)
                 } else {
@@ -3120,7 +3136,7 @@ impl Controller {
                 return;
             };
             view.selected = index;
-            if let Err(e) = view.source_browser.used(&choice.id) {
+            if let Err(e) = view.source_browser.used(ui, &choice.id) {
                 tracing::warn!("{e}");
             }
             view.source_filters = crate::source_filters::FilterSet::default();
@@ -5131,16 +5147,30 @@ impl Controller {
                 }
                 _ => None,
             } {
-                let saved = crate::content_presentation::Settings::set_user(&id, user);
-                // Always project durable state after a failure, rather than
-                // showing a selection that could not be saved.
-                let settings = crate::content_presentation::Settings::load(&id).unwrap_or_default();
-                ui.set_entry_menu_presentation(match settings.user {
-                    crate::content_presentation::UserPreference::Default => 0,
-                    crate::content_presentation::UserPreference::Reader => 1,
-                    crate::content_presentation::UserPreference::Gallery => 2,
-                });
-                saved?;
+                let previous = crate::content_presentation::Settings::choose(&id, user)?;
+                let show = |ui: &AppWindow, user| {
+                    ui.set_entry_menu_presentation(match user {
+                        crate::content_presentation::UserPreference::Default => 0,
+                        crate::content_presentation::UserPreference::Reader => 1,
+                        crate::content_presentation::UserPreference::Gallery => 2,
+                    });
+                };
+                show(ui, user);
+                let app = self.clone();
+                crate::preference_saver::off_ui(
+                    ui,
+                    &DOMAIN_WRITER,
+                    move || crate::content_presentation::Settings::store(&id, user, previous),
+                    move |ui, saved| {
+                        if let Err(message) = saved {
+                            // Show the stored choice again, not one that
+                            // could not be saved.
+                            show(ui, previous);
+                            app.render(ui);
+                            ui.set_status(message.into());
+                        }
+                    },
+                );
                 self.render(ui);
                 return Ok(());
             }
@@ -7348,14 +7378,22 @@ pub fn run(services: Services) -> Result<()> {
     wire!(on_chapter_order_changed, |app, ui, descending| {
         let series = app.view().series.as_ref().map(|series| series.id.clone());
         if let Some(series) = series {
-            match crate::reading_preferences::save_chapter_order(&ui, &series, descending) {
-                Ok(()) => {
-                    app.render(&ui);
+            let failed = {
+                let app = app.clone();
+                let series = series.clone();
+                move |ui: &AppWindow, error: String| {
+                    let shown = app.view().series.as_ref().map(|s| s.id.clone()) == Some(series);
+                    if shown {
+                        ui.set_chapters_descending(!descending);
+                        app.render(ui);
+                    }
+                    ui.set_status(
+                        format!("{}: {error}", text::tr("Could not save chapter order")).into(),
+                    );
                 }
-                Err(error) => ui.set_status(
-                    format!("{}: {error}", text::tr("Could not save chapter order")).into(),
-                ),
-            }
+            };
+            crate::reading_preferences::save_chapter_order(&ui, &series, descending, failed);
+            app.render(&ui);
         }
     });
     wire!(on_navigate, |app, ui, section| app.navigate(&ui, section));
@@ -7392,7 +7430,7 @@ pub fn run(services: Services) -> Result<()> {
     wire!(on_source_latest_selected, |app, ui, index| app
         .select_source(&ui, index, "latest"));
     wire!(on_source_pin_picked, |app, ui, id| {
-        let result = app.view().source_browser.toggle_pin(&id);
+        let result = app.view().source_browser.toggle_pin(&ui, &id);
         if let Err(e) = result {
             ui.set_status(e.into());
         } else {
@@ -7649,11 +7687,25 @@ pub fn run(services: Services) -> Result<()> {
         .position(&ui, offset, width, height));
     wire!(on_page_step, |app, ui, step| app.step_page(&ui, step));
     wire!(on_chapter_step, |app, ui, step| app.step_chapter(&ui, step));
-    wire!(on_mode_changed, |app, ui, index| app.choose_reader_mode(
-        &ui,
-        index,
-        reader_modes::save
-    ));
+    wire!(on_mode_changed, |app, ui, index| {
+        let failed = app.clone();
+        app.choose_reader_mode(&ui, index, |series, choice| {
+            let shown = series.clone();
+            reader_modes::save_in_background(&ui, series, choice, move |ui, error, previous| {
+                let current = failed
+                    .view()
+                    .reader
+                    .as_ref()
+                    .is_some_and(|reader| reader.chapter.series == shown);
+                if current {
+                    failed.choose_reader_mode(ui, previous.selection(), |_, _| Ok(()));
+                }
+                ui.set_status(
+                    format!("{}: {error}", text::tr("Could not save reading mode")).into(),
+                );
+            })
+        });
+    });
     wire!(on_download_chapter, |app, ui| {
         let chapter = app.view().reader.as_ref().map(|r| r.chapter.clone());
         if let Some(chapter) = chapter {

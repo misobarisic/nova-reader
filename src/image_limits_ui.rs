@@ -39,47 +39,57 @@ fn message(ui: &AppWindow, result: Result<(), String>) {
     }
 }
 
-pub(crate) fn init(ui: &AppWindow, changed: impl Fn() + 'static) {
-    let changed = std::rc::Rc::new(changed);
+/// Store the limits in the background; `changed` runs when they differ.
+fn save(ui: &AppWindow, settings: Settings, changed: impl Fn() + Send + 'static) {
+    crate::preference_saver::off_ui(
+        ui,
+        &crate::app::DOMAIN_WRITER,
+        move || {
+            let previous = reader_engine::limits_revision();
+            settings
+                .save()
+                .map(|()| previous != reader_engine::limits_revision())
+        },
+        move |ui, saved| {
+            if saved == Ok(true) {
+                changed();
+            }
+            message(ui, saved.map(|_| ()));
+        },
+    );
+}
+
+pub(crate) fn init(ui: &AppWindow, changed: impl Fn() + Clone + Send + 'static) {
     let save_changed = changed.clone();
     refresh(ui);
     let weak = ui.as_weak();
     ui.global::<ImageLimitSettings>()
         .on_save(move |encoded, width, height, pixels, decoded| {
             let Some(ui) = weak.upgrade() else { return };
-            let previous = reader_engine::limits_revision();
-            let result = (|| {
-                let parse = |text: &str| {
-                    text.trim().parse::<u32>().map_err(|_| {
-                        nova_reader_ui::backend_text::tr(
-                            "Enter a positive whole number in every field",
-                        )
+            let parse = |text: &str| {
+                text.trim().parse::<u32>().map_err(|_| {
+                    nova_reader_ui::backend_text::tr("Enter a positive whole number in every field")
                         .to_string()
-                    })
-                };
-                Settings {
+                })
+            };
+            let settings = (|| {
+                Ok(Settings {
                     encoded_mib: parse(&encoded)?,
                     width: parse(&width)?,
                     height: parse(&height)?,
                     megapixels: parse(&pixels)?,
                     decoded_mib: parse(&decoded)?,
-                }
-                .save()
+                })
             })();
-            if result.is_ok() && previous != reader_engine::limits_revision() {
-                save_changed();
+            match settings {
+                Ok(settings) => save(&ui, settings, save_changed.clone()),
+                Err(error) => message(&ui, Err(error)),
             }
-            message(&ui, result);
         });
     let weak = ui.as_weak();
     ui.global::<ImageLimitSettings>().on_reset(move || {
         if let Some(ui) = weak.upgrade() {
-            let previous = reader_engine::limits_revision();
-            let result = Settings::reset();
-            if result.is_ok() && previous != reader_engine::limits_revision() {
-                changed();
-            }
-            message(&ui, result);
+            save(&ui, Settings::default(), changed.clone());
         }
     });
 }

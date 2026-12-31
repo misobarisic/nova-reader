@@ -45,6 +45,7 @@ pub mod page_store;
 pub mod page_thumbnails;
 mod paths;
 mod perf;
+mod preference_saver;
 pub mod profiles;
 mod progress_checkpoint;
 #[cfg(not(target_os = "android"))]

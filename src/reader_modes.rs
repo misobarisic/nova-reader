@@ -9,6 +9,7 @@
 //! Nova changes: Rust port, explicit Default/Automatic options, composite series
 //! keys, fallible persistence, device-default inheritance without progress writes,
 //! and explicit RTL for recognized manga tags while retaining unknown fallback.
+use crate::preference_saver::Saver;
 use reader_domain::{ReadingMode, SeriesId};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
@@ -93,12 +94,33 @@ pub fn sync_key(series: &SeriesId) -> String {
         serde_json::to_string(series).expect("SeriesId serializes")
     )
 }
-fn write(series: &SeriesId, choice: ModeChoice) -> Result<(), String> {
-    let previous = reader_domain::profile::kv::try_get_str(&sync_key(series))
+static SAVER: Saver<ModeChoice> = Saver::new();
+
+fn stored(series: &SeriesId) -> Result<ModeChoice, String> {
+    Ok(reader_domain::profile::kv::try_get_str(&sync_key(series))
         .map_err(|e| e.to_string())?
         .and_then(|raw| serde_json::from_str::<Record>(&raw).ok())
         .filter(|record| record.schema_version == 1)
-        .map_or(ModeChoice::Default, |record| record.choice);
+        .map_or(ModeChoice::Default, |record| record.choice))
+}
+/// Save without waiting for storage. `failed` gets the error and the choice
+/// storage still holds, on the UI thread.
+pub(crate) fn save_in_background(
+    ui: &crate::AppWindow,
+    series: &SeriesId,
+    choice: ModeChoice,
+    failed: impl FnOnce(&crate::AppWindow, String, ModeChoice) + Send + 'static,
+) -> Result<(), String> {
+    let previous = stored(series)?;
+    SAVER.save(ui, &sync_key(series), previous, choice, |ui, saved| {
+        if let Err((error, previous)) = saved {
+            failed(ui, error, previous);
+        }
+    });
+    Ok(())
+}
+fn write(series: &SeriesId, choice: ModeChoice) -> Result<(), String> {
+    let previous = stored(series)?;
     crate::sync_settings::persist_preferences(&sync_key(series), &previous, &choice).map(|_| ())
 }
 pub fn save(series: &SeriesId, choice: ModeChoice) -> Result<(), String> {
@@ -109,6 +131,9 @@ pub fn save(series: &SeriesId, choice: ModeChoice) -> Result<(), String> {
 /// or old chapter progress is never evidence that this series was overridden.
 /// Explicit Automatic is a record (not deletion), so legacy data cannot revive.
 pub fn load(series: &SeriesId, legacy: Option<ReadingMode>) -> Result<ModeChoice, String> {
+    if let Some(unsaved) = SAVER.pending(&sync_key(series)) {
+        return Ok(unsaved);
+    }
     let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(raw) =
         reader_domain::profile::kv::try_get_str(&sync_key(series)).map_err(|e| e.to_string())?

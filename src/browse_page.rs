@@ -478,7 +478,7 @@ impl Controller {
                 .map(|c| c.name.clone())
                 .unwrap_or_default()
         };
-        let result = self.view().source_browser.toggle_pin(id);
+        let result = self.view().source_browser.toggle_pin(ui, id);
         match result {
             Err(e) => ui.set_status(e.into()),
             Ok(()) => {
@@ -544,7 +544,7 @@ pub(super) fn wire(app: &Arc<Controller>, ui: &AppWindow) {
                 .and_then(|i| sections.languages.get(i))
                 .map(|(name, _)| name.clone())
         };
-        let result = app.view().source_browser.set_language(language);
+        let result = app.view().source_browser.set_language(&ui, language);
         if let Err(e) = result {
             ui.set_status(e.into());
         }
@@ -717,7 +717,7 @@ mod tests {
         ] {
             let path = fixture(dir.path(), id, failing, adult);
             app.install_sources(path, true).unwrap();
-            app.view().source_browser.toggle_pin(id).unwrap();
+            app.view().source_browser.toggle_pin(&ui, id).unwrap();
         }
         app.services
             .sources

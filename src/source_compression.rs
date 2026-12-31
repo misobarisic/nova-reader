@@ -158,64 +158,77 @@ pub fn init(ui: &AppWindow, services: Services) {
                 .global::<SourceCompressionSettings>()
                 .get_source_id()
                 .to_string();
-            let result = crate::sync_addons::local_change(&services, || {
-                // Only an installed package can be edited from this retained page.
-                if !services
-                    .sources
-                    .list()
-                    .map_err(|e| e.to_string())?
-                    .iter()
-                    .any(|s| s.id == source)
-                {
-                    return Err(nova_reader_ui::backend_text::tr("Source unavailable"));
-                }
-                let next = if key == "use_global" {
-                    match value {
-                        1 => None,
-                        0 => {
-                            let p = image_storage::effective_for_source(&source);
-                            Some(CompressionOverride {
-                                cache: p.cache,
-                                downloads: p.downloads,
-                            })
+            let services = services.clone();
+            let edited = source.clone();
+            let work = move || {
+                crate::sync_addons::local_change(&services, || {
+                    // Only an installed package can be edited from this retained page.
+                    if !services
+                        .sources
+                        .list()
+                        .map_err(|e| e.to_string())?
+                        .iter()
+                        .any(|s| s.id == source)
+                    {
+                        return Err(nova_reader_ui::backend_text::tr("Source unavailable"));
+                    }
+                    let next = if key == "use_global" {
+                        match value {
+                            1 => None,
+                            0 => {
+                                let p = image_storage::effective_for_source(&source);
+                                Some(CompressionOverride {
+                                    cache: p.cache,
+                                    downloads: p.downloads,
+                                })
+                            }
+                            _ => return Ok(()),
                         }
-                        _ => return Ok(()),
-                    }
-                } else {
-                    let Some(previous) = snapshot(&source) else {
-                        return Ok(());
+                    } else {
+                        let Some(previous) = snapshot(&source) else {
+                            return Ok(());
+                        };
+                        if !key.starts_with("cache_") && !key.starts_with("downloads_") {
+                            return Ok(());
+                        }
+                        let mut p = ImageStoragePreferences {
+                            cache: previous.cache,
+                            downloads: previous.downloads,
+                            ..Default::default()
+                        };
+                        if !p.change(&key, value) {
+                            return Ok(());
+                        }
+                        Some(CompressionOverride {
+                            cache: p.cache,
+                            downloads: p.downloads,
+                        })
                     };
-                    if !key.starts_with("cache_") && !key.starts_with("downloads_") {
-                        return Ok(());
+                    persist(&source, next)
+                })
+            };
+            crate::preference_saver::off_ui(
+                &ui,
+                &crate::app::ADDON_WRITER,
+                work,
+                move |ui, result| {
+                    if ui.global::<SourceCompressionSettings>().get_source_id() == edited.as_str() {
+                        select(ui, &edited);
                     }
-                    let mut p = ImageStoragePreferences {
-                        cache: previous.cache,
-                        downloads: previous.downloads,
-                        ..Default::default()
-                    };
-                    if !p.change(&key, value) {
-                        return Ok(());
+                    match result {
+                        Ok(()) => ui.set_status("".into()),
+                        Err(error) => ui.set_status(
+                            format!(
+                                "{}: {error}",
+                                nova_reader_ui::backend_text::tr(
+                                    "Could not save addon compression settings"
+                                )
+                            )
+                            .into(),
+                        ),
                     }
-                    Some(CompressionOverride {
-                        cache: p.cache,
-                        downloads: p.downloads,
-                    })
-                };
-                persist(&source, next)
-            });
-            select(&ui, &source);
-            match result {
-                Ok(()) => ui.set_status("".into()),
-                Err(error) => ui.set_status(
-                    format!(
-                        "{}: {error}",
-                        nova_reader_ui::backend_text::tr(
-                            "Could not save addon compression settings"
-                        )
-                    )
-                    .into(),
-                ),
-            }
+                },
+            );
         });
 }
 

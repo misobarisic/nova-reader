@@ -1,4 +1,5 @@
 //! Device screenshot choices, separate from portable library metadata.
+use crate::preference_saver::{Saved, Saver};
 use crate::{AppWindow, CaptureSettings};
 use nova_reader_ui::backend_text as text;
 use serde::{Deserialize, Serialize};
@@ -281,28 +282,35 @@ pub fn change(ui: &AppWindow, key: &str, value: i32) {
         .invoke_settings_changed(key.into(), value);
 }
 
-fn persist(
-    previous: &CapturePreferences,
-    preferences: &CapturePreferences,
-) -> Result<CapturePreferences, String> {
-    crate::sync_settings::persist_preferences(KEY, previous, preferences)
+static SAVER: Saver<CapturePreferences> = Saver::new();
+thread_local! {
+    // The UI-thread draft that the callbacks edit; a synced reload replaces it.
+    static DRAFT: RefCell<Option<Rc<RefCell<CapturePreferences>>>> = const { RefCell::new(None) };
 }
 
-fn save(
-    ui: &AppWindow,
-    state: &RefCell<CapturePreferences>,
-    next: CapturePreferences,
-    write: impl FnOnce(&CapturePreferences) -> Result<CapturePreferences, String>,
-) {
-    match write(&next) {
-        Ok(next) => {
-            next.apply(ui);
-            *state.borrow_mut() = next;
-            ui.set_status("".into());
+fn save(ui: &AppWindow, state: &RefCell<CapturePreferences>, next: CapturePreferences) {
+    next.apply(ui);
+    ui.set_status("".into());
+    let previous = state.replace(next);
+    SAVER.save(ui, KEY, previous, next, |ui, saved| {
+        let state = DRAFT.with(|draft| draft.borrow().clone());
+        if let Some(state) = state {
+            finish(ui, &state, saved);
         }
-        Err(error) => {
+    });
+}
+
+fn finish(ui: &AppWindow, state: &RefCell<CapturePreferences>, saved: Saved<CapturePreferences>) {
+    match saved {
+        Ok(stored) => {
+            if state.replace(stored) != stored {
+                stored.apply(ui);
+            }
+        }
+        Err((error, previous)) => {
             // Two-way controls hold a draft; restore it when persistence fails.
-            state.borrow().apply(ui);
+            state.replace(previous);
+            previous.apply(ui);
             ui.set_status(
                 format!(
                     "{}: {error}",
@@ -330,16 +338,17 @@ pub fn init(ui: &AppWindow) -> Result<(), String> {
         },
         None => CapturePreferences::default(),
     };
+    let prefs = SAVER.pending(KEY).unwrap_or(prefs);
     prefs.apply(ui);
     let state = Rc::new(RefCell::new(prefs));
+    DRAFT.with(|draft| *draft.borrow_mut() = Some(state.clone()));
     let weak = ui.as_weak();
     ui.global::<CaptureSettings>()
         .on_settings_changed(move |key, value| {
             if let Some(ui) = weak.upgrade() {
                 let mut next = *state.borrow();
                 if next.change(&key, value) {
-                    let previous = *state.borrow();
-                    save(&ui, &state, next, |next| persist(&previous, next));
+                    save(&ui, &state, next);
                 } else {
                     state.borrow().apply(&ui);
                 }
@@ -389,7 +398,6 @@ mod tests {
         let ui = AppWindow::new().unwrap();
         let previous = CapturePreferences::default();
         previous.apply(&ui);
-        let state = RefCell::new(previous);
         let next = CapturePreferences {
             format: CaptureFormat::JxlLossy,
             resolution: CaptureResolution::Chapter,
@@ -402,11 +410,11 @@ mod tests {
             ..previous
         };
         next.apply(&ui);
-        save(
+        let state = RefCell::new(next);
+        finish(
             &ui,
             &state,
-            next,
-            |_| Err("test storage unavailable".into()),
+            Err(("test storage unavailable".into(), previous)),
         );
         assert_eq!(preferences(&ui), previous);
         assert_eq!(*state.borrow(), previous);

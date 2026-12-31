@@ -108,7 +108,9 @@ pub(crate) fn init(ui: &AppWindow, domain: DomainStore) {
     ui.global::<DownloadCleanupSettings>()
         .on_changed(move |key| {
             let Some(ui) = weak.upgrade() else { return };
-            let result = (|| {
+            let current = domain.clone();
+            let domain = domain.clone();
+            let work = move || {
                 let state = domain.snapshot().map_err(|e| e.to_string())?;
                 let mut settings = Settings::load()?;
                 // A deleted category has no membership; remove stale IDs on the
@@ -125,24 +127,29 @@ pub(crate) fn init(ui: &AppWindow, domain: DomainStore) {
                 }
                 settings.save()?;
                 Ok::<_, String>(state)
-            })();
-            match result {
-                Ok(state) => refresh(&ui, &state),
-                Err(error) => {
-                    ui.set_status(
-                        format!(
-                            "{}: {error}",
-                            nova_reader_ui::backend_text::tr(
-                                "Could not save download cleanup settings"
+            };
+            crate::preference_saver::off_ui(
+                &ui,
+                &crate::app::DOMAIN_WRITER,
+                work,
+                move |ui, result| match result {
+                    Ok(state) => refresh(ui, &state),
+                    Err(error) => {
+                        ui.set_status(
+                            format!(
+                                "{}: {error}",
+                                nova_reader_ui::backend_text::tr(
+                                    "Could not save download cleanup settings"
+                                )
                             )
-                        )
-                        .into(),
-                    );
-                    if let Ok(state) = domain.snapshot() {
-                        refresh(&ui, &state);
+                            .into(),
+                        );
+                        if let Ok(state) = current.snapshot() {
+                            refresh(ui, &state);
+                        }
                     }
-                }
-            }
+                },
+            );
         });
 }
 

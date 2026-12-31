@@ -60,6 +60,9 @@ fn cache_key(series: &SeriesId) -> String {
     reader_domain::profile::key(&key(series))
 }
 
+/// Orders writes; taken before `SNAPSHOTS`, which is never held over a commit.
+static WRITE: Mutex<()> = Mutex::new(());
+
 /// Forget cached entries (profile switch); the next load reads the new profile's KV.
 pub fn reset() {
     SNAPSHOTS.lock().unwrap_or_else(|e| e.into_inner()).clear();
@@ -360,8 +363,8 @@ pub(crate) fn publish_projection(changed: Vec<(String, Settings)>) {
 }
 
 impl Settings {
-    /// Cold reads and mutations share one lock, so a stale load cannot replace
-    /// a successfully published write. Hot card projections use memory only.
+    /// Cold reads and snapshot changes share one lock, so a stale load cannot
+    /// replace a newer choice. Hot card projections use memory only.
     pub fn load(series: &SeriesId) -> Result<Self, String> {
         let mut snapshots = SNAPSHOTS.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(settings) = snapshots.get(&cache_key(series)) {
@@ -373,32 +376,64 @@ impl Settings {
     }
 
     pub fn set_user(series: &SeriesId, user: UserPreference) -> Result<Self, String> {
-        let mut snapshots = SNAPSHOTS.lock().unwrap_or_else(|e| e.into_inner());
-        let mut settings = match snapshots.get(&cache_key(series)) {
-            Some(settings) => settings.clone(),
-            None => read(series)?,
-        };
+        let previous = Self::choose(series, user)?;
+        Self::store(series, user, previous)?;
+        Self::load(series)
+    }
+
+    /// Show `user` from now on, without storing it; returns the choice before.
+    /// [`Self::store`] must follow, on a worker.
+    pub(crate) fn choose(
+        series: &SeriesId,
+        user: UserPreference,
+    ) -> Result<UserPreference, String> {
+        let previous = Self::load(series)?.user;
+        Self::remember(series, |shown| shown.user = user);
+        Ok(previous)
+    }
+
+    pub(crate) fn store(
+        series: &SeriesId,
+        user: UserPreference,
+        previous: UserPreference,
+    ) -> Result<(), String> {
+        let _write = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut settings = Self::load(series)?;
         settings.user = user;
-        write(series, &settings)?;
-        snapshots.insert(cache_key(series), settings.clone());
-        Ok(settings)
+        let result = write(series, &settings);
+        if result.is_err() {
+            Self::remember(series, |shown| {
+                if shown.user == user {
+                    shown.user = previous;
+                }
+            });
+        }
+        result
+    }
+
+    /// Change a loaded entry's snapshot.
+    fn remember(series: &SeriesId, change: impl FnOnce(&mut Self)) {
+        let mut snapshots = SNAPSHOTS.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(settings) = snapshots.get_mut(&cache_key(series)) {
+            change(settings);
+        }
     }
 
     /// A missing hint withdraws the suggestion; never changes the user's choice.
     /// Only a full details response may withdraw; listings use `record_listing_hint`.
     pub fn record_hint(series: &SeriesId, hint: Option<&str>) -> Result<Self, String> {
-        let mut snapshots = SNAPSHOTS.lock().unwrap_or_else(|e| e.into_inner());
-        let mut settings = match snapshots.get(&cache_key(series)) {
-            Some(settings) => settings.clone(),
-            None => read(series)?,
-        };
+        // Not under the snapshot lock: the UI thread reads those for every
+        // card and would wait for the commit.
+        let _write = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut settings = Self::load(series)?;
         // Persist only known bounded tokens, never arbitrary addon payloads.
         let hint = hint.filter(|hint| known_hint(hint));
         if settings.last_known_addon_hint.as_deref() != hint {
             settings.last_known_addon_hint = hint.map(str::to_owned);
             write(series, &settings)?;
+            let hint = settings.last_known_addon_hint.clone();
+            Self::remember(series, |shown| shown.last_known_addon_hint = hint);
         }
-        snapshots.insert(cache_key(series), settings.clone());
         Ok(settings)
     }
 

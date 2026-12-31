@@ -1139,7 +1139,9 @@ mod tests {
             ReadingMode::Vertical,
         ] {
             for descending in [true, false] {
-                crate::reading_preferences::save_chapter_order(&ui, &series, descending).unwrap();
+                crate::reading_preferences::save_chapter_order(&ui, &series, descending, |_, e| {
+                    panic!("{e}")
+                });
                 crate::reader_modes::save(&series, ModeChoice::Manual(mode)).unwrap();
                 app.flush();
                 app.services

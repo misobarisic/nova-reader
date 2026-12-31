@@ -1,4 +1,5 @@
 //! Device cache budgets and future-write compression for artwork/chapter pages.
+use crate::preference_saver::{Saved, Saver};
 use crate::{AppWindow, ImageStorageSettings, page_store::SplitPlan};
 use nova_cache::config::{CacheSettings, DISK_CACHE_LIMITS, IMAGE_RESOLUTION_PRESETS};
 use nova_reader_ui::backend_text as text;
@@ -537,32 +538,43 @@ pub fn load() -> ImageStoragePreferences {
     read().unwrap_or_default()
 }
 
-fn persist(
-    previous: &ImageStoragePreferences,
-    preferences: &ImageStoragePreferences,
-) -> Result<ImageStoragePreferences, String> {
-    crate::sync_settings::persist_preferences(KEY, previous, preferences)
+static SAVER: Saver<ImageStoragePreferences> = Saver::new();
+thread_local! {
+    // The UI-thread draft that the callbacks edit; a synced reload replaces it.
+    static DRAFT: RefCell<Option<Rc<RefCell<ImageStoragePreferences>>>> = const { RefCell::new(None) };
 }
 
-fn save(
+fn save(ui: &AppWindow, state: &RefCell<ImageStoragePreferences>, next: ImageStoragePreferences) {
+    ui.set_status("".into());
+    let previous = state.replace(next);
+    SAVER.save(ui, KEY, previous, next, |ui, saved| {
+        let state = DRAFT.with(|draft| draft.borrow().clone());
+        if let Some(state) = state {
+            finish(ui, &state, saved);
+        }
+    });
+}
+
+/// The controls already show the choice. Workers get it only once it is
+/// stored: a failed save must not change what they delete.
+fn finish(
     ui: &AppWindow,
     state: &RefCell<ImageStoragePreferences>,
-    next: ImageStoragePreferences,
-    write: impl FnOnce(&ImageStoragePreferences) -> Result<ImageStoragePreferences, String>,
+    saved: Saved<ImageStoragePreferences>,
 ) {
-    match write(&next) {
-        Ok(next) => {
-            let changed = next != *state.borrow();
-            publish(next);
-            next.apply(ui);
-            *state.borrow_mut() = next;
-            ui.set_status("".into());
+    match saved {
+        Ok(stored) => {
+            let changed = stored != settings_snapshot();
+            publish(stored);
+            stored.apply(ui);
+            state.replace(stored);
             if changed {
                 ui.global::<ImageStorageSettings>().invoke_policy_changed();
             }
         }
-        Err(error) => {
-            state.borrow().apply(ui);
+        Err((error, previous)) => {
+            state.replace(previous);
+            previous.apply(ui);
             ui.set_status(
                 format!(
                     "{}: {error}",
@@ -586,16 +598,17 @@ pub fn init(ui: &AppWindow) -> Result<(), String> {
         }
     };
     publish(preferences);
+    let preferences = SAVER.pending(KEY).unwrap_or(preferences);
     preferences.apply(ui);
     let state = Rc::new(RefCell::new(preferences));
+    DRAFT.with(|draft| *draft.borrow_mut() = Some(state.clone()));
     let weak = ui.as_weak();
     ui.global::<ImageStorageSettings>()
         .on_settings_changed(move |key, value| {
             if let Some(ui) = weak.upgrade() {
                 let mut next = *state.borrow();
                 if next.change(&key, value) {
-                    let previous = *state.borrow();
-                    save(&ui, &state, next, |next| persist(&previous, next));
+                    save(&ui, &state, next);
                 } else {
                     state.borrow().apply(&ui);
                 }
@@ -613,7 +626,6 @@ mod tests {
         i_slint_backend_testing::init_no_event_loop();
         let ui = AppWindow::new().unwrap();
         let previous = ImageStoragePreferences::default();
-        let state = RefCell::new(previous);
         let wakes = Rc::new(std::cell::Cell::new(0));
         ui.global::<ImageStorageSettings>().on_policy_changed({
             let wakes = wakes.clone();
@@ -643,7 +655,8 @@ mod tests {
             },
         };
         next.apply(&ui);
-        save(&ui, &state, next, |_| Err("test write failure".into()));
+        let state = RefCell::new(next);
+        finish(&ui, &state, Err(("test write failure".into(), previous)));
         let settings = ui.global::<ImageStorageSettings>();
         assert!(settings.get_cache_enabled());
         assert_eq!(settings.get_cache_format(), 1);

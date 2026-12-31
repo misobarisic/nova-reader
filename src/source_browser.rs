@@ -94,8 +94,8 @@ impl SourceBrowser {
         }
     }
 
-    pub fn toggle_pin(&mut self, id: &str) -> Result<(), String> {
-        self.toggle_pin_with(id, persist)
+    pub fn toggle_pin(&mut self, ui: &crate::AppWindow, id: &str) -> Result<(), String> {
+        self.toggle_pin_with(id, |stored| persist(ui, stored))
     }
 
     fn toggle_pin_with(
@@ -116,11 +116,11 @@ impl SourceBrowser {
         self.commit(next, write)
     }
 
-    pub fn used(&mut self, id: &str) -> Result<(), String> {
+    pub fn used(&mut self, ui: &crate::AppWindow, id: &str) -> Result<(), String> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
-        self.used_at(id, now, persist)
+        self.used_at(id, now, |stored| persist(ui, stored))
     }
 
     #[cfg(test)]
@@ -152,13 +152,17 @@ impl SourceBrowser {
     }
 
     /// Pick the All sources language chip (`None` for All). Device-only.
-    pub fn set_language(&mut self, language: Option<String>) -> Result<(), String> {
+    pub fn set_language(
+        &mut self,
+        ui: &crate::AppWindow,
+        language: Option<String>,
+    ) -> Result<(), String> {
         if self.language == language {
             return Ok(());
         }
         let mut next = self.clone();
         next.language = language;
-        self.commit(next, persist)
+        self.commit(next, |stored| persist(ui, stored))
     }
 
     pub fn is_pinned(&self, id: &str) -> bool {
@@ -322,8 +326,25 @@ pub fn opened_ago(at: i64, now: i64) -> String {
     text::opened_ago(amount, unit)
 }
 
-fn persist(stored: &str) -> Result<(), String> {
-    reader_domain::profile::kv::try_set_str(STORAGE_KEY, stored).map_err(|error| error.to_string())
+/// Stored in the background, in order: opening a source waited for the commit.
+/// The choice stays for this session when that fails.
+fn persist(ui: &crate::AppWindow, stored: &str) -> Result<(), String> {
+    let stored = stored.to_owned();
+    crate::preference_saver::off_ui(
+        ui,
+        &crate::app::DOMAIN_WRITER,
+        move || {
+            reader_domain::profile::kv::try_set_str(STORAGE_KEY, &stored)
+                .map_err(|error| error.to_string())
+        },
+        |ui, saved| {
+            if let Err(error) = saved {
+                tracing::warn!("could not save the source list: {error}");
+                ui.set_status(error.into());
+            }
+        },
+    );
+    Ok(())
 }
 
 fn valid_id(id: &str) -> bool {

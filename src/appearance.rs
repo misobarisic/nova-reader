@@ -1,5 +1,5 @@
 //! Device appearance preferences, independent of portable library metadata.
-use crate::{Anim, AppWindow, Appearance};
+use crate::{Anim, AppWindow, Appearance, preference_saver::Saver};
 use serde::{Deserialize, Serialize};
 use slint::ComponentHandle;
 use std::{cell::RefCell, rc::Rc};
@@ -213,26 +213,35 @@ pub(crate) fn migrate_legacy(mut value: serde_json::Value) -> serde_json::Value 
     value
 }
 
+static SAVER: Saver<Preferences> = Saver::new();
+
 fn save(ui: &AppWindow, state: &RefCell<Preferences>, next: Preferences) {
-    let result = crate::sync_settings::persist_preferences(KEY, &*state.borrow(), &next);
-    match result {
-        Ok(next) => {
-            next.apply(ui);
-            *state.borrow_mut() = next;
-            ui.set_status("".into());
-        }
-        Err(e) => {
-            // Kit toggles edit a two-way UI draft; failed persistence must
-            // restore both the draft control and the effective globals.
-            state.borrow().apply(ui);
+    next.apply(ui);
+    ui.set_status("".into());
+    let previous = state.replace(next.clone());
+    SAVER.save(ui, KEY, previous, next, |ui, saved| match saved {
+        // Storage may have merged in values from another device.
+        Ok(stored) => adopt(ui, stored),
+        Err((error, previous)) => {
+            adopt(ui, previous);
             ui.set_status(
                 format!(
-                    "{}: {e}",
+                    "{}: {error}",
                     nova_reader_ui::backend_text::tr("Could not save appearance")
                 )
                 .into(),
             );
         }
+    });
+}
+
+fn adopt(ui: &AppWindow, stored: Preferences) {
+    let state = DRAFT.with(|draft| draft.borrow().clone());
+    if let Some(state) = state
+        && *state.borrow() != stored
+    {
+        stored.apply(ui);
+        state.replace(stored);
     }
 }
 
@@ -248,6 +257,9 @@ fn parse(json: &str) -> serde_json::Result<Preferences> {
 }
 
 fn load(ui: &AppWindow) -> Result<Preferences, String> {
+    if let Some(unsaved) = SAVER.pending(KEY) {
+        return Ok(unsaved);
+    }
     Ok(
         match reader_domain::profile::kv::try_get_str(KEY).map_err(|e| e.to_string())? {
             Some(json) => match parse(&json) {
