@@ -275,13 +275,10 @@ export component ProfilesPage inherits Rectangle {
             SettingsToggleRow {
                 title: @tr("Open the last profile on startup");
                 subtitle: @tr("This device");
-                checked: ProfilesBridge.remember-last;
+                // Two-way: a click would replace a one-way binding for good.
+                checked <=> ProfilesBridge.remember-last;
                 enabled: root.idle;
-                toggled(on) => {
-                    ProfilesBridge.remember-last-changed(on);
-                    // Restore the saved value if the write failed.
-                    self.checked = ProfilesBridge.remember-last;
-                }
+                toggled(on) => { ProfilesBridge.remember-last-changed(on); }
             }
             if !root.required: SettingsNavRow {
                 title: @tr("Manage profiles"); enabled: root.idle;

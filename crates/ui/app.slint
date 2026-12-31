@@ -1643,6 +1643,8 @@ export component AppWindow inherits Window {
                                                 }
                                                 sticky-resume-touch := ControlTouchArea { enabled: root.detail-sticky; mouse-cursor: pointer; clicked => { root.chapter-step(0); } }
                                                 sticky-resume-focus := FocusScope {
+                                                    // It lies over the touch area: taking focus would use up the first tap.
+                                                    focus-on-click: false;
                                                     enabled: root.detail-sticky;
                                                     key-pressed(e) => { if (e.text == Key.Return || e.text == " ") && !e.repeat { root.chapter-step(0); return accept; } return reject; }
                                                 }

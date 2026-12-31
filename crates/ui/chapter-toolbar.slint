@@ -27,6 +27,8 @@ component ToolbarButton inherits Rectangle {
     }
     touch := ControlTouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { SettingsStyle.keyboard-mode = false; root.clicked(); } }
     key := FocusScope {
+        // It lies over the touch area: taking focus would use up the first tap.
+        focus-on-click: false;
         enabled: root.enabled;
         key-pressed(e) => {
             if (e.text == Key.Return || e.text == " ") && !e.repeat { SettingsStyle.keyboard-mode = true; root.clicked(); return accept; }
@@ -165,6 +167,8 @@ export component ChapterToolbar inherits Rectangle {
                     clicked => { SettingsStyle.keyboard-mode = false; root.highlight = -1; filter-menu.show(); }
                 }
                 chip-focus := FocusScope {
+                    // It lies over the touch area: taking focus would use up the first tap.
+                    focus-on-click: false;
                     enabled: !root.search-open;
                     key-pressed(e) => {
                         if (e.text == Key.Return || e.text == " " || e.text == Key.DownArrow) && !e.repeat { SettingsStyle.keyboard-mode = true; root.highlight = root.current; filter-menu.show(); return accept; }

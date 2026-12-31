@@ -132,8 +132,8 @@ export component ThemeSettings inherits VerticalLayout {
             title: @tr("Compact spacing");
             subtitle: @tr("Tighter gaps between covers and rows");
             enabled: root.interactive;
-            checked: Appearance.compact-cards;
-            toggled => { Appearance.setting-changed("compact_cards", Appearance.compact-cards ? 0 : 1); }
+            checked <=> Appearance.compact-cards;
+            toggled => { Appearance.setting-changed("compact_cards", self.checked ? 1 : 0); }
         }
     }
 
@@ -187,8 +187,8 @@ export component MotionSettings inherits VerticalLayout {
             title: @tr("Animations");
             subtitle: @tr("Off makes every change instant");
             enabled: root.interactive;
-            checked: Appearance.animations;
-            toggled => { Appearance.setting-changed("animations", Appearance.animations ? 0 : 1); }
+            checked <=> Appearance.animations;
+            toggled => { Appearance.setting-changed("animations", self.checked ? 1 : 0); }
         }
     }
 
@@ -200,23 +200,23 @@ export component MotionSettings inherits VerticalLayout {
             title: @tr("Page transitions");
             subtitle: @tr("Slide and fade between pages");
             enabled: root.interactive && Appearance.animations;
-            checked: Appearance.transitions;
-            toggled => { Appearance.setting-changed("transitions", Appearance.transitions ? 0 : 1); }
+            checked <=> Appearance.transitions;
+            toggled => { Appearance.setting-changed("transitions", self.checked ? 1 : 0); }
         }
         SettingsToggleRow {
             setting-key: "reader:appearance/hover";
             title: @tr("Hover and press effects");
             enabled: root.interactive && Appearance.animations;
-            checked: Appearance.hover;
-            toggled => { Appearance.setting-changed("hover", Appearance.hover ? 0 : 1); }
+            checked <=> Appearance.hover;
+            toggled => { Appearance.setting-changed("hover", self.checked ? 1 : 0); }
         }
         SettingsToggleRow {
             setting-key: "reader:appearance/navigation_feedback";
             title: @tr("Tab bar bounce");
             subtitle: @tr("Pop the picked navigation icon");
             enabled: root.interactive && Appearance.animations;
-            checked: Appearance.navigation-feedback;
-            toggled => { Appearance.setting-changed("navigation_feedback", Appearance.navigation-feedback ? 0 : 1); }
+            checked <=> Appearance.navigation-feedback;
+            toggled => { Appearance.setting-changed("navigation_feedback", self.checked ? 1 : 0); }
         }
         // Covers and details that arrive after a page opens ease in rather
         // than popping. Off shows them at once, for slower devices.
@@ -225,8 +225,8 @@ export component MotionSettings inherits VerticalLayout {
             title: @tr("Fade in loaded content");
             subtitle: @tr("Covers and details ease in as they arrive");
             enabled: root.interactive && Appearance.animations;
-            checked: Appearance.fade-content;
-            toggled => { Appearance.setting-changed("fade_content", Appearance.fade-content ? 0 : 1); }
+            checked <=> Appearance.fade-content;
+            toggled => { Appearance.setting-changed("fade_content", self.checked ? 1 : 0); }
         }
     }
 
@@ -237,8 +237,8 @@ export component MotionSettings inherits VerticalLayout {
             title: @tr("See-through navigation bar");
             subtitle: root.phone-layout ? @tr("Show content behind the bottom bar") : @tr("Available when using bottom navigation.");
             enabled: root.interactive && root.phone-layout;
-            checked: Appearance.transparent-navbar;
-            toggled => { Appearance.setting-changed("transparent_navbar", Appearance.transparent-navbar ? 0 : 1); }
+            checked <=> Appearance.transparent-navbar;
+            toggled => { Appearance.setting-changed("transparent_navbar", self.checked ? 1 : 0); }
         }
     }
 }

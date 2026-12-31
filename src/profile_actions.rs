@@ -278,7 +278,11 @@ pub(super) fn wire(app: &Arc<Controller>, ui: &AppWindow) {
                 bridge.set_error("".into());
                 bridge.set_remember_last(enabled);
             }
-            Err(error) => bridge.set_error(text::tr(&error).into()),
+            Err(error) => {
+                // The switch already moved; show the saved choice again.
+                bridge.set_remember_last(!enabled);
+                bridge.set_error(text::tr(&error).into());
+            }
         }
     });
     app.publish_profiles(ui);
