@@ -960,8 +960,7 @@ pub(super) fn wire(app: &Arc<Controller>, ui: &AppWindow) {
     on!(on_menu_action, |app, ui, action| app
         .timeline_menu_action(&ui, &action));
     on!(on_search, |app, ui, query| {
-        app.view().query = query.to_string();
-        app.render(&ui);
+        app.search_history(&ui, &query);
     });
     // Crossing the two-column width lays the lines out again.
     on!(on_columns_changed, |app, ui| app.timeline_relayout(&ui));
@@ -979,6 +978,29 @@ pub(super) fn wire(app: &Arc<Controller>, ui: &AppWindow) {
             first.max(0) as usize,
             last.max(0) as usize
         ));
+}
+
+/// Letters typed closer together than this share one redraw.
+const SEARCH_QUIET: std::time::Duration = std::time::Duration::from_millis(120);
+
+impl Controller {
+    /// Search History. Its rows are laid out on the event loop, so quick
+    /// typing draws only the last query.
+    pub(super) fn search_history(self: &Arc<Self>, ui: &AppWindow, query: &str) {
+        self.view().query = query.to_owned();
+        let (app, weak, query) = (Arc::downgrade(self), ui.as_weak(), query.to_owned());
+        slint::Timer::single_shot(SEARCH_QUIET, move || {
+            if let (Some(app), Some(ui)) = (app.upgrade(), weak.upgrade()) {
+                let latest = {
+                    let view = app.view();
+                    view.section == 2 && view.query == query
+                };
+                if latest {
+                    app.render(&ui);
+                }
+            }
+        });
+    }
 }
 
 #[cfg(test)]
@@ -1221,7 +1243,12 @@ mod tests {
         assert_eq!(history.len(), 1);
         assert_eq!(kinds(&ui), [0, 6]);
         // Searching hides the shelf.
+        bridge.invoke_search("zz".into());
         bridge.invoke_search("zzz".into());
+        assert_eq!(kinds(&ui), [0, 6], "typing waits for a pause");
+        for _ in 0..10 {
+            i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(16));
+        }
         assert_eq!(bridge.get_shelf().row_count(), 0);
         assert_eq!(kinds(&ui), Vec::<i32>::new());
     }

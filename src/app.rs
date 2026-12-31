@@ -1960,7 +1960,7 @@ impl Controller {
             SYNCED_WHILE_READING.store(true, Ordering::Release);
             return;
         }
-        self.render(ui);
+        self.refresh_library(ui);
         self.refresh_download_states(ui);
         if self.view().section != 3 || ui.get_source_catalog_open() {
             return;
@@ -2012,7 +2012,7 @@ impl Controller {
                         if done {
                             crate::startup_trace::mark("metadata_refresh.batch_rendered");
                         }
-                        app.render(&ui);
+                        app.refresh_library(&ui);
                     }
                 });
             });
@@ -2148,9 +2148,18 @@ impl Controller {
             if let Err(error) = library_navigation::flush() {
                 tracing::warn!("could not save Library location: {error}");
             }
-            let saved = app.progress_checkpoint.flush(None);
+            let result = app.progress_checkpoint.flush(None);
+            // The screen was already drawn with these positions. Once they
+            // are stored the state is usually the very same: compared here,
+            // so the event loop does not draw the whole page a second time.
+            let shown = app.view().rendered.clone();
+            let saved = app.services.domain.shared().ok();
+            let same = shown
+                .as_ref()
+                .zip(saved.as_ref())
+                .is_some_and(|(shown, saved)| Arc::ptr_eq(shown, saved) || shown == saved);
             let _ = weak.on_ui(move |ui| {
-                match saved {
+                match result {
                     Ok(()) => {
                         let mut view = app.view();
                         if view.left_progress == left {
@@ -2162,16 +2171,25 @@ impl Controller {
                     }
                 }
                 let stale = {
-                    let view = app.view();
-                    matches!(view.section, 0 | 1 | 2 | 5)
-                        && app.services.domain.shared().is_ok_and(|saved| {
-                            view.rendered
-                                .as_ref()
-                                .is_some_and(|shown| !Arc::ptr_eq(shown, &saved))
-                        })
+                    let mut view = app.view();
+                    let now = app.services.domain.shared().ok();
+                    let holds = |a: &Option<Arc<_>>, b: &Option<Arc<_>>| {
+                        a.as_ref()
+                            .zip(b.as_ref())
+                            .is_some_and(|(a, b)| Arc::ptr_eq(a, b))
+                    };
+                    if same && holds(&view.rendered, &shown) && holds(&now, &saved) {
+                        view.rendered = saved;
+                        false
+                    } else {
+                        matches!(view.section, 0 | 1 | 2 | 5)
+                            && view.rendered.is_some()
+                            && now.is_some()
+                            && !holds(&view.rendered, &now)
+                    }
                 };
                 if stale {
-                    app.render(&ui);
+                    app.refresh_library(&ui);
                 }
             });
         });
@@ -2442,39 +2460,12 @@ impl Controller {
                     .into(),
             );
         }
-        let builtins = reader_domain::ReadingStatus::BUILTINS;
-        view.library_navigation
-            .reconcile_categories(&snapshot.categories);
-        let category = view.library_navigation.category_index(&snapshot.categories);
-        ui.set_category_index(category as i32);
-        let category_id = category
-            .checked_sub(builtins.len() + 1)
-            .and_then(|index| snapshot.categories.get(index))
-            .map(|category| category.id.clone());
-        let status_filter = category
-            .checked_sub(1)
-            .and_then(|index| builtins.get(index))
-            .copied();
+        let category = library_navigation::publish_categories(&mut view, &snapshot, ui);
+        let (category_id, status_filter) =
+            library_view::filter_for(category.index, &snapshot.categories);
         // The list counts as unchanged only while it shows the same category:
         // one that is removed or switched hands over to that category's place.
-        let shown = format!("{category}:{category_id:?}");
-        let same_category = SHOWN_CATEGORY.with(|last| last.replace(shown.clone()) == shown);
-        let stayed = stayed && same_category;
-        ui.set_categories(ModelRc::new(VecModel::from(
-            std::iter::once(text::tr("All").into())
-                .chain(
-                    builtins
-                        .iter()
-                        .map(|status| text::tr(status.label()).into()),
-                )
-                .chain(
-                    snapshot
-                        .categories
-                        .iter()
-                        .map(|category| category.name.clone().into()),
-                )
-                .collect::<Vec<_>>(),
-        )));
+        let stayed = stayed && category.stayed;
         // Indexes built once: a category switch re-renders everything, so
         // per-title scans of the chapter/progress lists would be quadratic.
         let counts = series_chapter_counts(&snapshot.chapters, &snapshot.progress);
@@ -3008,18 +2999,7 @@ impl Controller {
         library_pick::settle(&mut view, ui);
         // Refreshed titles in an unchanged list must not move it under a scroll.
         if view.section == 0 && !same_rows {
-            let position = view.library_navigation.position(&snapshot.categories);
-            let index = view.rows.iter().position(|row| {
-                matches!(row, Row::Series(series) if !position.series_key.is_empty() && serde_json::to_string(&series.id).ok().as_deref() == Some(position.series_key.as_str()))
-            });
-            ui.set_library_scroll_y(position.scroll_y);
-            ui.set_library_restore_index(
-                index
-                    .and_then(|index| i32::try_from(index).ok())
-                    .unwrap_or(-1),
-            );
-            ui.set_library_restore_fraction(position.fraction);
-            ui.set_library_restore_serial(ui.get_library_restore_serial().wrapping_add(1));
+            library_navigation::restore_position(&view, &snapshot, ui);
         }
         if view.section == 0 {
             self.schedule_library_pages(ui);
@@ -5358,37 +5338,59 @@ impl Controller {
                 self.remove_with_undo(ui, message, move |state| undo::Change::title(state, &id));
                 return Ok(());
             }
-            if action != "categories" {
-                self.services
-                    .domain
-                    .update(|state| update_entry_membership(state, &id, action))
-                    .map_err(error)?;
-                self.render(ui);
+            if action == "categories" {
+                return self.publish_entry_categories(ui, &id);
             }
-            if action == "categories" || action.starts_with("category:") {
-                let snapshot = self.services.domain.shared().map_err(error)?;
-                let entry = snapshot
-                    .library
-                    .iter()
-                    .find(|entry| entry.series == id)
-                    .ok_or_else(|| text::tr("Title is no longer in your library."))?;
-                ui.set_entry_categories(ModelRc::new(VecModel::from(
-                    snapshot
-                        .categories
-                        .iter()
-                        .map(|category| EntryCategoryRow {
-                            id: category.id.clone().into(),
-                            label: category.name.clone().into(),
-                            checked: entry.categories.contains(&category.id),
-                        })
-                        .collect::<Vec<_>>(),
-                )));
-            }
+            // Saved by the domain writer; the menu's ticks and the page
+            // follow once it is stored.
+            let edit = action.to_owned();
+            let title = id.clone();
+            self.write_domain(
+                ui,
+                reader_domain::UpdateKind::Local,
+                move |state| update_entry_membership(state, &title, &edit),
+                {
+                    let categories = action.starts_with("category:");
+                    move |app, ui, result| {
+                        let result = result.and_then(|()| {
+                            app.refresh_library(ui);
+                            if categories {
+                                app.publish_entry_categories(ui, &id)?;
+                            }
+                            Ok(())
+                        });
+                        if let Err(error) = result {
+                            ui.set_status(error.into());
+                        }
+                    }
+                },
+            );
             Ok(())
         })();
         if let Err(error) = result {
             ui.set_status(error.into());
         }
+    }
+    /// The categories of a title's menu, with the ones it is in ticked.
+    fn publish_entry_categories(&self, ui: &AppWindow, id: &reader_domain::SeriesId) -> Result<()> {
+        let snapshot = self.services.domain.shared().map_err(error)?;
+        let entry = snapshot
+            .library
+            .iter()
+            .find(|entry| &entry.series == id)
+            .ok_or_else(|| text::tr("Title is no longer in your library."))?;
+        ui.set_entry_categories(ModelRc::new(VecModel::from(
+            snapshot
+                .categories
+                .iter()
+                .map(|category| EntryCategoryRow {
+                    id: category.id.clone().into(),
+                    label: category.name.clone().into(),
+                    checked: entry.categories.contains(&category.id),
+                })
+                .collect::<Vec<_>>(),
+        )));
+        Ok(())
     }
     fn item_action(self: &Arc<Self>, ui: &AppWindow, index: usize, action: &str) {
         if action == "clear-history" {
@@ -7472,15 +7474,11 @@ pub fn run(services: Services) -> Result<()> {
         app.browse(&ui, "filtered", Some(String::new()), false);
     });
     wire!(on_search, |app, ui, query| {
-        if app.view().section == 0 || app.view().section == 2 {
-            {
-                let mut view = app.view();
-                if view.section == 0 && view.query.as_str() != query.as_str() {
-                    view.library_navigation.reset_position();
-                }
-                view.query = query.to_string();
-            }
-            app.render(&ui);
+        let section = app.view().section;
+        if section == 0 {
+            app.search_library(&ui, &query);
+        } else if section == 2 {
+            app.search_history(&ui, &query);
         } else {
             app.browse(&ui, "", Some(query.to_string()), false);
         }

@@ -431,9 +431,9 @@ pub(super) struct Projection {
 /// One category's titles in order, with the indexes their cards need.
 pub(super) struct Selection {
     pub rows: Vec<Series>,
-    filters: FilterSheet,
+    pub(super) filters: FilterSheet,
     counts: HashMap<SeriesId, (usize, usize)>,
-    buckets: HashMap<SeriesId, reader_domain::ReadingStatus>,
+    pub(super) buckets: HashMap<SeriesId, reader_domain::ReadingStatus>,
 }
 
 // The Library's view state, passed as it is held by the caller.

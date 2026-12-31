@@ -308,6 +308,22 @@ impl Controller {
     /// event loop only swaps them in. A newer pick or any full render
     /// supersedes an unfinished one.
     pub(super) fn select_library_category(self: &Arc<Self>, ui: &AppWindow, index: i32) {
+        self.project_library(ui, index, std::time::Duration::ZERO);
+    }
+    /// Search the Library as you type: the same worker projection, started
+    /// once the letters pause, so quick typing builds and lays out the grid
+    /// for the last query only.
+    pub(super) fn search_library(self: &Arc<Self>, ui: &AppWindow, query: &str) {
+        {
+            let mut view = self.view();
+            if view.query != query {
+                view.library_navigation.reset_position();
+                view.query = query.to_owned();
+            }
+        }
+        self.project_library(ui, ui.get_category_index(), SEARCH_QUIET);
+    }
+    fn project_library(self: &Arc<Self>, ui: &AppWindow, index: i32, quiet: std::time::Duration) {
         let index = index.max(0) as usize;
         let rendered = {
             let view = self.view();
@@ -347,6 +363,12 @@ impl Controller {
         let app = self.clone();
         let weak = ui.as_weak();
         crate::profiles::spawn(move || {
+            if !quiet.is_zero() {
+                std::thread::sleep(quiet);
+                if PROJECTION_GENERATION.load(Ordering::Acquire) != generation {
+                    return;
+                }
+            }
             let projection = library_view::project(
                 &snapshot,
                 &query,
@@ -407,23 +429,221 @@ impl Controller {
         crate::artwork::set_items(ui, ModelRc::new(VecModel::from(items)));
         projection.filters.publish(ui);
         publish_chapter_filter_counts(ui);
-        let position = view.library_navigation.position(&snapshot.categories);
-        let restore = view.rows.iter().position(|row| {
-            matches!(row, Row::Series(series) if !position.series_key.is_empty() && serde_json::to_string(&series.id).ok().as_deref() == Some(position.series_key.as_str()))
-        });
-        ui.set_library_scroll_y(position.scroll_y);
-        ui.set_library_restore_index(
-            restore
-                .and_then(|index| i32::try_from(index).ok())
-                .unwrap_or(-1),
-        );
-        ui.set_library_restore_fraction(position.fraction);
-        ui.set_library_restore_serial(ui.get_library_restore_serial().wrapping_add(1));
+        restore_position(&view, snapshot, ui);
         library_selection::publish(&view, ui);
         drop(view);
         self.refresh_library_pages(ui);
     }
+    /// Show data that changed behind the Library (sync, refreshed titles, a
+    /// saved reading position). A worker builds the cards; the event loop
+    /// writes only the ones that differ. Other pages are drawn as usual.
+    pub(super) fn refresh_library(self: &Arc<Self>, ui: &AppWindow) {
+        let on_library = {
+            let view = self.view();
+            view.section == 0 && view.rendered.is_some()
+        };
+        if !on_library || ui.get_section() != 0 {
+            self.render(ui);
+            return;
+        }
+        let shown = Shown::capture(&self.view(), ui);
+        // Tests drive the controller without an event loop: in place.
+        #[cfg(test)]
+        match self.prepare_library_refresh(&shown) {
+            Ok(fresh) => self.apply_library_refresh(ui, shown, fresh),
+            Err(message) => ui.set_status(message.into()),
+        }
+        #[cfg(not(test))]
+        {
+            let generation = REFRESH_GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
+            let app = self.clone();
+            let weak = ui.as_weak();
+            crate::profiles::spawn(move || {
+                let fresh = app.prepare_library_refresh(&shown);
+                let _ = weak.on_ui(move |ui| {
+                    // A later request reads later data.
+                    if REFRESH_GENERATION.load(Ordering::Acquire) != generation {
+                        return;
+                    }
+                    match fresh {
+                        Ok(fresh) => app.apply_library_refresh(&ui, shown, fresh),
+                        Err(message) => ui.set_status(message.into()),
+                    }
+                });
+            });
+        }
+    }
+    fn prepare_library_refresh(&self, shown: &Shown) -> Result<Refresh> {
+        let snapshot = self.with_unsaved_progress(self.services.domain.shared().map_err(error)?);
+        let category = shown.navigation.category_index(&snapshot.categories);
+        let (category_id, status) = library_view::filter_for(category, &snapshot.categories);
+        let selection = library_view::select(
+            &snapshot,
+            &shown.query.to_lowercase(),
+            category_id.as_deref(),
+            status,
+            shown.sort,
+            shown.reversed,
+            &shown.download_states,
+            &shown.navigation.filters,
+        );
+        Ok(Refresh {
+            items: selection.fields(&snapshot, &selection.rows, &shown.download_states),
+            counts: library_view::category_counts(&snapshot, &selection.buckets),
+            selection,
+            snapshot,
+        })
+    }
+    fn apply_library_refresh(self: &Arc<Self>, ui: &AppWindow, shown: Shown, fresh: Refresh) {
+        let mut view = self.view();
+        if view.section != 0 || ui.get_section() != 0 {
+            // Another page was drawn since, from data at least this new.
+            return;
+        }
+        if !Shown::capture(&view, ui).same(&shown) {
+            // Another category, search or render came first; show that one.
+            drop(view);
+            self.refresh_library(ui);
+            return;
+        }
+        let Refresh {
+            snapshot,
+            selection,
+            items,
+            counts,
+        } = fresh;
+        view.rendered = Some(snapshot.clone());
+        let stayed = publish_categories(&mut view, &snapshot, ui).stayed;
+        ui.set_category_counts(ModelRc::new(VecModel::from(counts)));
+        library_selection::settle(&mut view, &snapshot);
+        let items: Vec<_> = selection
+            .rows
+            .iter()
+            .zip(items)
+            .map(|(series, fields)| {
+                fields.into_row(
+                    self.artwork.cached_image(series).unwrap_or_default(),
+                    library_selection::is_selected(&view, &series.id),
+                )
+            })
+            .collect();
+        view.artwork_rows = selection.rows.iter().cloned().map(Some).collect();
+        view.artwork_seen.clear();
+        view.rows = selection.rows.into_iter().map(Row::Series).collect();
+        selection.filters.publish(ui);
+        let same_rows = crate::artwork::update_items(ui, items);
+        publish_chapter_filter_counts(ui);
+        library_selection::publish(&view, ui);
+        library_pick::settle(&mut view, ui);
+        // Refreshed titles in an unchanged list must not move it under a scroll.
+        if !(same_rows && stayed) {
+            restore_position(&view, &snapshot, ui);
+        }
+        drop(view);
+        self.schedule_library_pages(ui);
+    }
 }
+
+/// What the Library showed when a refresh of its data started.
+struct Shown {
+    rendered: Option<Arc<reader_domain::ReaderState>>,
+    /// The picked category and filters, without the row positions.
+    navigation: State,
+    query: String,
+    sort: i32,
+    reversed: bool,
+    download_states: BTreeMap<ChapterId, reader_downloads::JobStatus>,
+}
+impl Shown {
+    fn capture(view: &View, ui: &AppWindow) -> Self {
+        let appearance = ui.global::<Appearance>();
+        Self {
+            rendered: view.rendered.clone(),
+            navigation: State {
+                selected: view.library_navigation.selected.clone(),
+                filters: view.library_navigation.filters.clone(),
+                ..State::default()
+            },
+            query: view.query.clone(),
+            sort: appearance.get_library_sort(),
+            reversed: appearance.get_library_sort_reversed(),
+            download_states: view.download_states.clone(),
+        }
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.rendered.as_ref().map(Arc::as_ptr) == other.rendered.as_ref().map(Arc::as_ptr)
+            && self.navigation == other.navigation
+            && self.query == other.query
+            && self.sort == other.sort
+            && self.reversed == other.reversed
+            && self.download_states == other.download_states
+    }
+}
+/// New Library data, ready to be shown.
+struct Refresh {
+    snapshot: Arc<reader_domain::ReaderState>,
+    selection: library_view::Selection,
+    items: Vec<library_view::SeriesFields>,
+    counts: Vec<i32>,
+}
+
+pub(super) struct ShownCategory {
+    pub(super) index: usize,
+    /// The same category, in the same place, as at the last draw.
+    pub(super) stayed: bool,
+}
+/// Name the category chips and mark the picked one, or All once it is gone.
+pub(super) fn publish_categories(
+    view: &mut View,
+    snapshot: &reader_domain::ReaderState,
+    ui: &AppWindow,
+) -> ShownCategory {
+    view.library_navigation
+        .reconcile_categories(&snapshot.categories);
+    let index = view.library_navigation.category_index(&snapshot.categories);
+    ui.set_category_index(index as i32);
+    let (id, _) = library_view::filter_for(index, &snapshot.categories);
+    let shown = format!("{index}:{id:?}");
+    let stayed = SHOWN_CATEGORY.with(|last| last.replace(shown.clone()) == shown);
+    ui.set_categories(ModelRc::new(VecModel::from(
+        std::iter::once(text::tr("All").into())
+            .chain(
+                ReadingStatus::BUILTINS
+                    .iter()
+                    .map(|status| text::tr(status.label()).into()),
+            )
+            .chain(
+                snapshot
+                    .categories
+                    .iter()
+                    .map(|category| category.name.clone().into()),
+            )
+            .collect::<Vec<_>>(),
+    )));
+    ShownCategory { index, stayed }
+}
+/// Put the list back where the shown category was left.
+pub(super) fn restore_position(view: &View, snapshot: &reader_domain::ReaderState, ui: &AppWindow) {
+    let position = view.library_navigation.position(&snapshot.categories);
+    let index = view.rows.iter().position(|row| {
+        matches!(row, Row::Series(series) if !position.series_key.is_empty() && serde_json::to_string(&series.id).ok().as_deref() == Some(position.series_key.as_str()))
+    });
+    ui.set_library_scroll_y(position.scroll_y);
+    ui.set_library_restore_index(
+        index
+            .and_then(|index| i32::try_from(index).ok())
+            .unwrap_or(-1),
+    );
+    ui.set_library_restore_fraction(position.fraction);
+    ui.set_library_restore_serial(ui.get_library_restore_serial().wrapping_add(1));
+}
+
+/// Letters typed closer together than this share one search.
+const SEARCH_QUIET: std::time::Duration = std::time::Duration::from_millis(80);
+
+/// The latest data refresh; an older one finishing late is dropped.
+#[cfg(not(test))]
+static REFRESH_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Which category pick the latest projection belongs to.
 static PROJECTION_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -796,8 +1016,35 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+        // New data behind the Library keeps the cards and where they are
+        // scrolled to, and draws what a full render would.
+        let cards = ui.get_items();
+        let place = ui.get_library_restore_serial();
+        app.refresh_library(&ui);
+        settle();
+        let refreshed: Vec<_> = ui.get_items().iter().collect();
+        assert_eq!(refreshed.len(), 100);
+        assert_eq!(
+            ui.get_category_index(),
+            (ReadingStatus::BUILTINS.len() + 2) as i32
+        );
+        assert_ne!(cards.row_count(), 0);
+        let counts: Vec<_> = ui.get_category_counts().iter().collect();
+        let after = ui.get_library_restore_serial();
+        app.refresh_library(&ui);
+        assert_eq!(
+            ui.get_library_restore_serial(),
+            after,
+            "unchanged titles never move the list"
+        );
+        assert!(
+            after > place,
+            "the category moved, so its place is found again"
+        );
         app.render(&ui);
         settle();
+        assert_eq!(ui.get_items().iter().collect::<Vec<_>>(), refreshed);
+        assert_eq!(ui.get_category_counts().iter().collect::<Vec<_>>(), counts);
         assert_eq!(
             ui.get_category_index(),
             (ReadingStatus::BUILTINS.len() + 2) as i32
