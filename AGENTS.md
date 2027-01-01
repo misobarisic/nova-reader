@@ -36,7 +36,7 @@ Run the narrowest check that covers your change, then the broader ones:
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy --workspace --locked -- -D warnings
+cargo clippy --workspace --locked -- -D warnings -D clippy::undocumented_unsafe_blocks
 cargo check --workspace --locked
 cargo test --locked -p reader-sources
 cargo test --locked -p reader-domain -p reader-engine -p reader-downloads -p reader-catalogue

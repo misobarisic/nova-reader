@@ -96,12 +96,16 @@ fn with_context<T>(
     // As in Nova, resolve app classes through this Context's class loader and
     // let Java find the current foreground Activity on its main thread.
     let context = ndk_context::android_context();
+    // SAFETY: android-activity publishes the process's JavaVM, which lives as
+    // long as the process.
     let vm = unsafe { JavaVM::from_raw(context.vm().cast()) }
         .map_err(|error| format!("Android document picker: {error}"))?;
     let mut env = vm
         .attach_current_thread()
         .map_err(|error| format!("Android document picker: {error}"))?;
     let result = env.with_local_frame(24, |env| {
+        // SAFETY: the published context is a global reference that is never
+        // released, and a `JObject` does not delete what it points to.
         let application = unsafe { JObject::from_raw(context.context().cast()) };
         let loader = env
             .call_method(

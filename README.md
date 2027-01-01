@@ -153,7 +153,7 @@ files separately. Imported or downloaded content is not embedded in the JSON.
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy --workspace --locked -- -D warnings
+cargo clippy --workspace --locked -- -D warnings -D clippy::undocumented_unsafe_blocks
 cargo test --workspace --locked
 cargo test --locked --test reading_journey
 cargo test --locked --test ui_navigation

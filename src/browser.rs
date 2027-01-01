@@ -39,6 +39,8 @@ fn shell_open_url(url: &str) -> Result<(), String> {
 
     let operation = [b'o' as u16, b'p' as u16, b'e' as u16, b'n' as u16, 0];
     let file: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: `operation` and `file` are NUL-terminated and outlive the call;
+    // the window, parameters and directory may be null.
     let result = unsafe {
         ShellExecuteW(
             std::ptr::null_mut(),
