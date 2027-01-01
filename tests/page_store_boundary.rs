@@ -121,14 +121,50 @@ fn only_the_page_store_knows_the_container_layout() {
     );
 }
 
-/// First line in `text` that is not inside a `#[cfg(test)]` module, matching
-/// `needle`. Files are treated as test-only code after their first
-/// `#[cfg(test)]`, which every module in this repository places last.
+/// First line in `text` outside `#[cfg(test)]` items that matches `needle`.
+/// Such an item (or enum variant, field or match arm) may sit anywhere in a
+/// file, so each one is skipped by itself.
+/// rustfmt puts its last line at the attribute's own indentation.
 fn production_use(text: &str, needle: &str) -> Option<usize> {
-    let production = text.find("#[cfg(test)]").unwrap_or(text.len());
-    text[..production]
-        .find(needle)
-        .map(|at| text[..at].lines().count() + 1)
+    let mut test_item: Option<usize> = None;
+    for (index, line) in text.lines().enumerate() {
+        let code = line.trim_start();
+        let indent = line.len() - code.len();
+        if let Some(start) = test_item {
+            if indent == start && !code.starts_with("#[") && code.ends_with([';', '}', ',']) {
+                test_item = None;
+            }
+        } else if code.starts_with("#[cfg(test)]") {
+            test_item = Some(indent);
+        } else if code.contains(needle) {
+            return Some(index + 1);
+        }
+    }
+    None
+}
+
+/// Files that are compiled for tests only, by the name of their module.
+fn is_test_file(path: &str) -> bool {
+    path.starts_with("tests/")
+        || path.starts_with("examples/")
+        || path.ends_with("/tests.rs")
+        || path.ends_with("_tests.rs")
+}
+
+#[test]
+fn the_scan_skips_test_items_and_nothing_after_them() {
+    let text = "#[cfg(test)]\n#[path = \"x_tests.rs\"]\nmod x_tests;\n\
+                fn a() {\n    decode();\n}\n";
+    assert_eq!(production_use(text, "decode("), Some(5));
+    let text = "impl A {\n    #[cfg(test)]\n    fn b(\n        c: u8,\n    ) {\n        \
+                if c > 1 {\n            decode();\n        }\n    }\n}\n";
+    assert_eq!(production_use(text, "decode("), None);
+    let variant = "enum E {\n    #[cfg(test)]\n    A(u8),\n    B = decode(),\n}\n";
+    assert_eq!(production_use(variant, "decode("), Some(4));
+    assert_eq!(
+        production_use(&format!("{text}fn d() {{ decode(); }}\n"), "decode("),
+        Some(11)
+    );
 }
 
 #[test]
@@ -156,7 +192,7 @@ fn raw_image_decoders_are_not_called_on_stored_pages_outside_the_boundary() {
         "decode_display_window(",
     ] {
         for (path, text) in &sources {
-            if path.starts_with("tests/") || path.starts_with("examples/") {
+            if is_test_file(path) {
                 continue;
             }
             if allowed.iter().any(|allowed| path.starts_with(allowed)) {
@@ -200,7 +236,7 @@ fn stored_bytes_and_stored_page_constructors_stay_with_the_stores() {
         "src/page_thumbnails.rs",
     ];
     for (path, text) in &sources {
-        if path.starts_with("tests/") || path.starts_with("examples/") {
+        if is_test_file(path) {
             continue;
         }
         if stored_bytes.contains(&path.as_str()) {
@@ -211,7 +247,7 @@ fn stored_bytes_and_stored_page_constructors_stay_with_the_stores() {
             "{path} reads the stored file"
         );
         // A page read back from disk is built only where a store reads it.
-        if !["src/page_inventory.rs", "src/app.rs"].contains(&path.as_str()) {
+        if path != "src/page_inventory.rs" {
             assert!(
                 production_use(text, "PageImage::from_stored(").is_none(),
                 "{path} reads a stored page"
