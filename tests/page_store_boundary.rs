@@ -209,6 +209,10 @@ fn raw_image_decoders_are_not_called_on_stored_pages_outside_the_boundary() {
     // Reader code that has a stored page asks the page, never the codec.
     for path in [
         "src/app.rs",
+        "src/app/image_queue.rs",
+        "src/app/reader_context.rs",
+        "src/app/reading.rs",
+        "src/app/screencap.rs",
         "src/page_inventory.rs",
         "src/reader_capture_sources.rs",
         "src/reader_capture_editor.rs",
