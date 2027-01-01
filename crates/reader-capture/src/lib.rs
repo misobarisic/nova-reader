@@ -73,11 +73,39 @@ struct Raster {
     reference_origin: (f64, f64),
 }
 
-fn geometry_error() -> String {
-    "Chapter capture geometry is unavailable. Use Device resolution.".into()
+/// Why a capture could not be composed. The text is what the editor shows.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("Chapter capture geometry is unavailable. Use Device resolution.")]
+    Geometry,
+    #[error("Chapter capture exceeds supported image or memory limits. Use Device resolution.")]
+    Budget,
+    #[error("Original chapter image exceeds capture admission: {0}. Use Device resolution.")]
+    Admission(reader_engine::Error),
+    /// The same refusal, from the size probe of a page decoded later.
+    #[error("Original chapter image exceeds capture admission: {0}")]
+    AdmissionProbe(reader_engine::Error),
+    #[error("Cannot inspect original chapter image: {0}")]
+    Inspect(reader_engine::Error),
+    #[error("Cannot present original chapter image: {0}")]
+    Present(reader_engine::Error),
+    #[error("Cannot decode original chapter image: {0}. Use Device resolution.")]
+    Decode(reader_engine::Error),
+    /// The caller could not supply a page; its own words.
+    #[error("{0}")]
+    Fetch(String),
 }
-fn budget_error() -> String {
-    "Chapter capture exceeds supported image or memory limits. Use Device resolution.".into()
+impl Error {
+    /// Whether the same capture may succeed with more memory to work in.
+    pub fn exceeds_memory(&self) -> bool {
+        match self {
+            Self::Budget | Self::Admission(_) | Self::AdmissionProbe(_) => true,
+            Self::Inspect(error) | Self::Present(error) | Self::Decode(error) => {
+                matches!(error, reader_engine::Error::Limit)
+            }
+            Self::Geometry | Self::Fetch(_) => false,
+        }
+    }
 }
 
 /// A decoded original, shareable with a caller-owned cache.
@@ -141,7 +169,7 @@ pub fn capture(
     pages: &[PageRect],
     background: [u8; 4],
     fetch: impl FnMut(usize) -> Result<Vec<u8>, String>,
-) -> Result<Capture, String> {
+) -> Result<Capture, Error> {
     capture_with_budget(
         viewport,
         reference_index,
@@ -163,7 +191,7 @@ pub fn capture_with_options(
     background: [u8; 4],
     options: reader_engine::DisplayOptions,
     fetch: impl FnMut(usize) -> Result<Vec<u8>, String>,
-) -> Result<Capture, String> {
+) -> Result<Capture, Error> {
     if options == reader_engine::DisplayOptions::default() {
         return capture(viewport, reference_index, pages, background, fetch);
     }
@@ -189,7 +217,7 @@ fn capture_with_budget<B: reader_engine::PageSource>(
     memory_limit: u64,
     target_scale: Option<f64>,
     fetch: impl FnMut(usize) -> Result<B, String>,
-) -> Result<Capture, String> {
+) -> Result<Capture, Error> {
     capture_core(
         viewport,
         reference_index,
@@ -219,10 +247,10 @@ fn capture_core<B: reader_engine::PageSource>(
         Option<std::ops::Range<u32>>,
         reader_engine::DecodeLimits,
     ) -> DecodeResult,
-) -> Result<Capture, String> {
+) -> Result<Capture, Error> {
     reader_engine::with_current_limits(|| {
         if !viewport.valid() || pages.len() > 10_000 {
-            return Err(geometry_error());
+            return Err(Error::Geometry);
         }
         let mut identities = BTreeSet::new();
         let mut visible = Vec::new();
@@ -232,7 +260,7 @@ fn capture_core<B: reader_engine::PageSource>(
                 || !(viewport.x - page.rect.x).is_finite()
                 || !(viewport.y - page.rect.y).is_finite()
             {
-                return Err(geometry_error());
+                return Err(Error::Geometry);
             }
             if page.rect.intersection(viewport).is_some() {
                 visible.push(page);
@@ -241,13 +269,13 @@ fn capture_core<B: reader_engine::PageSource>(
         let reference = visible
             .iter()
             .find(|page| page.index == reference_index)
-            .ok_or_else(geometry_error)?;
-        let reference_bytes = fetch(reference_index)?;
+            .ok_or(Error::Geometry)?;
+        let reference_bytes = fetch(reference_index).map_err(Error::Fetch)?;
         let reference_encoded = reference_bytes.encoded_len() as u64;
         let limits = reader_engine::DecodeLimits {
             max_decoded_bytes: memory_limit
                 .checked_sub(reference_encoded)
-                .ok_or_else(budget_error)?
+                .ok_or(Error::Budget)?
                 .min(reader_engine::current_limits().max_decoded_bytes),
             ..reader_engine::current_limits()
         };
@@ -260,13 +288,10 @@ fn capture_core<B: reader_engine::PageSource>(
         let early_reference = if reference_rows.is_none()
             && (options.crop_borders || options.split_wide || options.rotate_wide)
         {
-            let image = decode(reference_index, &reference_bytes, None, limits).map_err(|error| {
-            format!(
-                "Original chapter image exceeds capture admission: {error}. Use Device resolution."
-            )
-        })?;
-            let presentation = reader_engine::page_presentation(&image.image, options)
-                .map_err(|error| format!("Cannot present original chapter image: {error}"))?;
+            let image = decode(reference_index, &reference_bytes, None, limits)
+                .map_err(Error::Admission)?;
+            let presentation =
+                reader_engine::page_presentation(&image.image, options).map_err(Error::Present)?;
             Some((image, presentation))
         } else {
             None
@@ -278,9 +303,7 @@ fn capture_core<B: reader_engine::PageSource>(
         let dimensions = if let Some(presentation) = reference_presentation {
             presentation.effective
         } else {
-            reference_bytes
-                .dimensions(limits)
-                .map_err(|error| format!("Cannot inspect original chapter image: {error}"))?
+            reference_bytes.dimensions(limits).map_err(Error::Inspect)?
         };
         let scale = target_scale.unwrap_or(f64::from(dimensions.width) / reference.rect.width);
         let left = ((viewport.x - reference.rect.x) * scale).floor();
@@ -298,7 +321,7 @@ fn capture_core<B: reader_engine::PageSource>(
             || width > 16384.
             || height > 65536.
         {
-            return Err(budget_error());
+            return Err(Error::Budget);
         }
         let (width, height) = (width as u32, height as u32);
         // Anchor pixel centers to the reference source, rather than a fractional
@@ -318,17 +341,17 @@ fn capture_core<B: reader_engine::PageSource>(
             },
         };
         if !raster.viewport.valid() {
-            return Err(geometry_error());
+            return Err(Error::Geometry);
         }
         let pixels = u64::from(width)
             .checked_mul(u64::from(height))
             .filter(|pixels| *pixels <= PIXEL_LIMIT)
-            .ok_or_else(budget_error)?;
-        let output_bytes = pixels.checked_mul(4).ok_or_else(budget_error)?;
+            .ok_or(Error::Budget)?;
+        let output_bytes = pixels.checked_mul(4).ok_or(Error::Budget)?;
         let remaining = memory_limit
             .checked_sub(output_bytes)
             .and_then(|remaining| remaining.checked_sub(reference_encoded))
-            .ok_or_else(budget_error)?;
+            .ok_or(Error::Budget)?;
         let limits = reader_engine::DecodeLimits {
             max_decoded_bytes: remaining.min(limits.max_decoded_bytes),
             ..limits
@@ -341,20 +364,19 @@ fn capture_core<B: reader_engine::PageSource>(
             .is_some_and(|page| page.index == reference_index);
         let reference_image = if let Some((image, _)) = early_reference {
             if image.image.as_raw().len() as u64 > remaining {
-                return Err(budget_error());
+                return Err(Error::Budget);
             }
             reference_first.then_some(image)
         } else if reference_first && reference_rows.is_none() {
-            Some(decode(reference_index, &reference_bytes, None, limits).map_err(|error| {
-            format!(
-                "Original chapter image exceeds capture admission: {error}. Use Device resolution."
+            Some(
+                decode(reference_index, &reference_bytes, None, limits)
+                    .map_err(Error::Admission)?,
             )
-        })?)
         } else {
             // Preserve decode admission without decompressing this source twice.
-            reference_bytes.dimensions(limits).map_err(|error| {
-                format!("Original chapter image exceeds capture admission: {error}")
-            })?;
+            reference_bytes
+                .dimensions(limits)
+                .map_err(Error::AdmissionProbe)?;
             None
         };
         let mut reference_image = reference_image;
@@ -362,7 +384,7 @@ fn capture_core<B: reader_engine::PageSource>(
         let mut output = Vec::new();
         output
             .try_reserve_exact(output_bytes as usize)
-            .map_err(|_| budget_error())?;
+            .map_err(|_| Error::Budget)?;
         output.resize(output_bytes as usize, 0);
         for pixel in output.as_chunks_mut::<4>().0 {
             *pixel = background;
@@ -370,9 +392,9 @@ fn capture_core<B: reader_engine::PageSource>(
         let mut source_start = None;
         for page in visible {
             let (bytes, limits) = if page.index == reference_index {
-                (reference_bytes.take().ok_or_else(geometry_error)?, limits)
+                (reference_bytes.take().ok_or(Error::Geometry)?, limits)
             } else {
-                let bytes = fetch(page.index)?;
+                let bytes = fetch(page.index).map_err(Error::Fetch)?;
                 let live_reference = reference_bytes
                     .as_ref()
                     .map_or(0, |bytes| bytes.encoded_len() as u64);
@@ -381,7 +403,7 @@ fn capture_core<B: reader_engine::PageSource>(
                         .checked_sub(output_bytes)
                         .and_then(|remaining| remaining.checked_sub(live_reference))
                         .and_then(|remaining| remaining.checked_sub(bytes.encoded_len() as u64))
-                        .ok_or_else(budget_error)?
+                        .ok_or(Error::Budget)?
                         .min(reader_engine::current_limits().max_decoded_bytes),
                     ..limits
                 };
@@ -398,11 +420,7 @@ fn capture_core<B: reader_engine::PageSource>(
                 let geometry = paint_geometry(&raster, page, presentation)?;
                 let image = needed_rows(&geometry, presentation)
                     .map(|rows| {
-                        decode(page.index, &bytes, Some(rows), limits).map_err(|error| {
-                            format!(
-                                "Cannot decode original chapter image: {error}. Use Device resolution."
-                            )
-                        })
+                        decode(page.index, &bytes, Some(rows), limits).map_err(Error::Decode)
                     })
                     .transpose()?;
                 (image, presentation)
@@ -412,11 +430,7 @@ fn capture_core<B: reader_engine::PageSource>(
                     .flatten()
                 {
                     Some(image) => image,
-                    None => decode(page.index, &bytes, None, limits).map_err(|error| {
-                        format!(
-                            "Cannot decode original chapter image: {error}. Use Device resolution."
-                        )
-                    })?,
+                    None => decode(page.index, &bytes, None, limits).map_err(Error::Decode)?,
                 };
                 let presentation = if page.index == reference_index {
                     reference_presentation
@@ -425,7 +439,7 @@ fn capture_core<B: reader_engine::PageSource>(
                 } else {
                     reader_engine::page_presentation(&image.image, options)
                 }
-                .map_err(|error| format!("Cannot present original chapter image: {error}"))?;
+                .map_err(Error::Present)?;
                 (Some(image), presentation)
             };
             let geometry = paint_geometry(&raster, page, presentation)?;
@@ -525,7 +539,7 @@ fn paint_geometry(
     raster: &Raster,
     page: &PageRect,
     presentation: reader_engine::PagePresentation,
-) -> Result<PaintGeometry, String> {
+) -> Result<PaintGeometry, Error> {
     let Raster {
         width,
         height,
@@ -534,7 +548,7 @@ fn paint_geometry(
         ..
     } = *raster;
     let rect = page.rect;
-    let clip = rect.intersection(viewport).ok_or_else(geometry_error)?;
+    let clip = rect.intersection(viewport).ok_or(Error::Geometry)?;
     let start_x = ((clip.x - viewport.x) * scale - 0.5)
         .ceil()
         .clamp(0., f64::from(width)) as u32;
@@ -571,7 +585,7 @@ fn paint_geometry(
         .iter()
         .any(|value| !value.is_finite())
     {
-        return Err(geometry_error());
+        return Err(Error::Geometry);
     }
     Ok(PaintGeometry {
         start_x,
@@ -755,6 +769,52 @@ mod tests {
         [(x % 256) as u8, (y / 256) as u8, (y % 256) as u8, 255]
     }
 
+    #[test]
+    fn errors_keep_their_words_and_say_when_memory_ran_out() {
+        use reader_engine::Error::{Layout, Limit};
+        // The app translates these sentences, so their text is a contract.
+        for (error, text, memory) in [
+            (
+                Error::Geometry,
+                "Chapter capture geometry is unavailable. Use Device resolution.",
+                false,
+            ),
+            (
+                Error::Budget,
+                "Chapter capture exceeds supported image or memory limits. Use Device resolution.",
+                true,
+            ),
+            (
+                Error::Admission(Layout),
+                "Original chapter image exceeds capture admission: invalid layout dimensions. Use Device resolution.",
+                true,
+            ),
+            (
+                Error::AdmissionProbe(Layout),
+                "Original chapter image exceeds capture admission: invalid layout dimensions",
+                true,
+            ),
+            (
+                Error::Decode(Limit),
+                "Cannot decode original chapter image: image exceeds supported limits. Use Device resolution.",
+                true,
+            ),
+            (
+                Error::Present(Layout),
+                "Cannot present original chapter image: invalid layout dimensions",
+                false,
+            ),
+            (
+                Error::Inspect(Limit),
+                "Cannot inspect original chapter image: image exceeds supported limits",
+                true,
+            ),
+            (Error::Fetch("offline".into()), "offline", false),
+        ] {
+            assert_eq!(error.to_string(), text);
+            assert_eq!(error.exceeds_memory(), memory, "{text}");
+        }
+    }
     #[test]
     fn tall_original_keeps_native_strokes_and_crops_only_visible_rows() {
         let original = png(720, 20_000, pattern);
@@ -1071,7 +1131,7 @@ mod tests {
             )
             .err()
             .unwrap();
-            assert!(error.contains("Use Device"));
+            assert!(error.to_string().contains("Use Device"));
             assert_eq!(calls, 1);
         }
         for pages in [
@@ -1383,7 +1443,7 @@ mod tests {
         .err()
         .unwrap();
         assert_eq!(fetched, [0, 1]);
-        assert!(error.contains("limits"));
+        assert!(error.to_string().contains("limits"));
         // The unchanged Default path retains its previous reduced decode budget.
         assert!(
             capture_with_budget(
@@ -1411,7 +1471,7 @@ pub fn capture_at_scale(
     options: reader_engine::DisplayOptions,
     scale: Option<f64>,
     fetch: impl FnMut(usize) -> Result<Vec<u8>, String>,
-) -> Result<Capture, String> {
+) -> Result<Capture, Error> {
     capture_with_budget(
         viewport,
         reference,
@@ -1438,7 +1498,7 @@ pub fn capture_at_scale_with_memory<B: reader_engine::PageSource>(
     scale: Option<f64>,
     memory_limit: u64,
     fetch: impl FnMut(usize) -> Result<B, String>,
-) -> Result<Capture, String> {
+) -> Result<Capture, Error> {
     capture_with_budget(
         viewport,
         reference,
@@ -1475,7 +1535,7 @@ pub fn capture_at_scale_with_decoder<B: reader_engine::PageSource>(
         Option<std::ops::Range<u32>>,
         reader_engine::DecodeLimits,
     ) -> Result<DecodedRows, reader_engine::Error>,
-) -> Result<Capture, String> {
+) -> Result<Capture, Error> {
     capture_core(
         viewport,
         reference,

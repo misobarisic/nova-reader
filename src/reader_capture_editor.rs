@@ -109,13 +109,48 @@ fn check(cancel: &CancelToken, ticket: Option<&Ticket>) -> Result<()> {
 }
 /// Resolve only pages about to enter the canvas. Placeholder rectangles are
 /// navigation hints, never a destination into which original artwork is fit.
+/// A failed render: the message shown, and whether memory was the reason.
+#[derive(Debug)]
+struct Failure {
+    message: String,
+    memory: bool,
+}
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            memory: false,
+        }
+    }
+}
+impl From<reader_engine::Error> for Failure {
+    fn from(error: reader_engine::Error) -> Self {
+        Self {
+            message: error.to_string(),
+            memory: matches!(error, reader_engine::Error::Limit),
+        }
+    }
+}
+impl From<reader_capture::Error> for Failure {
+    fn from(error: reader_capture::Error) -> Self {
+        Self {
+            message: error.to_string(),
+            memory: error.exceeds_memory(),
+        }
+    }
+}
+impl From<Failure> for String {
+    fn from(failure: Failure) -> Self {
+        failure.message
+    }
+}
 fn prepare(
     capture: &mut ChapterScreencap,
     selection: &mut Selection,
     extension: Option<bool>,
     cancel: &CancelToken,
     ticket: Option<&Ticket>,
-) -> Result<BTreeMap<usize, PageImage>> {
+) -> std::result::Result<BTreeMap<usize, PageImage>, Failure> {
     let mut encoded = BTreeMap::new();
     let mut encoded_bytes = 0usize;
     loop {
@@ -176,16 +211,12 @@ fn prepare(
             || capture.options.split_wide
             || capture.options.rotate_wide
         {
-            let image = capture
-                .originals
-                .decode(index, &bytes, None, limits)
-                .map_err(error)?;
+            let image = capture.originals.decode(index, &bytes, None, limits)?;
             check(cancel, ticket)?;
-            let presentation =
-                reader_engine::page_presentation(&image.image, capture.options).map_err(error)?;
+            let presentation = reader_engine::page_presentation(&image.image, capture.options)?;
             (presentation.effective, presentation.split)
         } else {
-            (bytes.dimensions(limits).map_err(error)?, false)
+            (bytes.dimensions(limits)?, false)
         };
         check(cancel, ticket)?;
         let previous = capture.pages.clone();
@@ -256,7 +287,7 @@ fn refresh(
             let originals = capture.originals.clone();
             let initial_capture = capture.clone();
             let initial_selection = selection.clone();
-            let render = || -> Result<_> {
+            let render = || -> std::result::Result<_, Failure> {
                 capture = initial_capture.clone();
                 selection = initial_selection.clone();
                 let encoded = prepare(
@@ -437,31 +468,26 @@ pub(super) fn render_capture(
         })
     })
 }
+/// Render, and once more without the retained originals if memory ran out.
 fn with_memory_fallback<T>(
     originals: &reader_capture_sources::Session,
-    mut render: impl FnMut() -> Result<T>,
+    mut render: impl FnMut() -> std::result::Result<T, Failure>,
 ) -> Result<T> {
-    match render() {
-        Err(message)
-            if originals.reservation() > 0
-                && (message.contains("capture admission")
-                    || message.contains("memory limits")
-                    || message.contains("decoded image")
-                    || message.contains("decode limit")
-                    || message.contains("exceeds supported limits")) =>
-        {
+    let result = match render() {
+        Err(failure) if failure.memory && originals.reservation() > 0 => {
             originals.release();
             render()
         }
         result => result,
-    }
+    };
+    result.map_err(String::from)
 }
 fn render_prepared(
     capture: &ChapterScreencap,
     cancel: &CancelToken,
     ticket: Option<&Ticket>,
     mut encoded: BTreeMap<usize, PageImage>,
-) -> Result<(ReaderScreencap, FrozenExportName)> {
+) -> std::result::Result<(ReaderScreencap, FrozenExportName), Failure> {
     check(cancel, ticket)?;
     let reserved = encoded
         .values()
