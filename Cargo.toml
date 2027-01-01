@@ -16,6 +16,7 @@ nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "e4c05212a
 nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "e4c05212a0a15fdfa745fbdef8f8e1fe69ccf810" }
 nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "e4c05212a0a15fdfa745fbdef8f8e1fe69ccf810", default-features = false }
 nova-update = { git = "https://github.com/misobarisic/nova-kit", rev = "e4c05212a0a15fdfa745fbdef8f8e1fe69ccf810" }
+nova-diagnostics = { git = "https://github.com/misobarisic/nova-kit", rev = "e4c05212a0a15fdfa745fbdef8f8e1fe69ccf810" }
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "accessibility"] }
 slint-build = "=1.19.1"
 
@@ -45,6 +46,7 @@ nova-net = { workspace = true }
 nova-image = { workspace = true }
 nova-sync = { workspace = true }
 nova-backup = { workspace = true }
+nova-diagnostics = { workspace = true }
 anyhow = "1"
 qrcode = { version = "0.14", default-features = false }
 # Nova's embedded license catalog uses the same zstd implementation as storage.
@@ -70,11 +72,6 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 webp = { version = "=0.3.1", default-features = false }
 tempfile = "3"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
-
-[target.'cfg(unix)'.dependencies]
-# stderr capture for the saved log (log_file.rs).
-libc = "0.2"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal", "wayland"] }

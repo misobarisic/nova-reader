@@ -20,7 +20,6 @@ mod chapter_capture;
 mod chapter_list;
 mod chapter_news;
 mod cli;
-mod connectivity;
 pub mod content_presentation;
 mod decode_admission;
 #[cfg(not(target_os = "android"))]
@@ -35,9 +34,6 @@ mod i18n;
 pub mod image_limits;
 mod image_limits_ui;
 pub mod image_storage;
-#[cfg(any(target_os = "android", test))]
-mod last_exit;
-mod log_file;
 mod logs;
 mod metadata_refresh;
 pub mod page_inventory;
@@ -61,13 +57,22 @@ mod source_browser;
 mod source_catalogs;
 pub mod source_compression;
 mod source_filters;
-pub mod startup_trace;
 pub mod sync;
 pub mod sync_addons;
 pub mod sync_settings;
 mod sync_ui;
 mod timeline;
 mod updates;
+pub(crate) use nova_diagnostics::{last_exit, log_file};
+
+/// Kit's cold-start timeline, for this application.
+pub mod startup_trace {
+    pub use nova_diagnostics::startup_trace::*;
+    /// First line of each entry point; names the product for Kit's `begin`.
+    pub fn begin(entry: &'static str) {
+        nova_diagnostics::startup_trace::begin(&crate::diagnostics::PRODUCT, entry);
+    }
+}
 
 pub fn main_entry() -> Result<(), Box<dyn std::error::Error>> {
     // The updater's swap helper is a copy of the new nova-reader.exe: it
@@ -79,7 +84,6 @@ pub fn main_entry() -> Result<(), Box<dyn std::error::Error>> {
     diagnostics::init();
     // The data dir is known from here on (Android set it in `android_main`).
     // last_exit reads the old log's age before the file is reopened.
-    #[cfg(target_os = "android")]
     last_exit::begin();
     log_file::start();
     if cli::run()? {

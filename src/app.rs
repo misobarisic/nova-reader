@@ -3264,9 +3264,8 @@ impl Controller {
             ui.set_source_catalog_open(false);
         }
         // About's "why it last closed" (Android keeps the reasons).
-        #[cfg(target_os = "android")]
         if section == 13 {
-            crate::last_exit::publish(ui);
+            crate::diagnostics::publish_last_exit(ui);
         }
         self.flush_in_background(ui);
         self.invalidate();
@@ -7930,7 +7929,7 @@ pub fn run(services: Services) -> Result<()> {
     // About's update controls and the update dialog (nova-update). The
     // timer lives as long as the window.
     let _updates_timer = crate::updates::install(&ui);
-    crate::connectivity::start(ui.as_weak());
+    crate::diagnostics::watch_connectivity(ui.as_weak());
     {
         let app = app.clone();
         // Library Back on Android yields to the system, which finishes the

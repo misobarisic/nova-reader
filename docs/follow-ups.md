@@ -6,7 +6,7 @@ Each entry records why it was deferred and what it would unlock.
 ## Cold start
 
 **Status:** reviewed on 2026-12-12 while porting Nova's cold-start work
-(`src/startup_trace.rs`). Queued downloads and sync now start after the first
+(`startup_trace`). Queued downloads and sync now start after the first
 frame, and the startup metadata refresh renders each title as its source
 answers. Nothing below has been measured on a device yet; read the timeline
 first (`NOVA_READER_STARTUP_TRACE=1`, or `adb logcat -s ReaderStartup`).
